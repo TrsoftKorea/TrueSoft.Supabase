@@ -94,6 +94,7 @@ from (
       ('user_data_resets'),
       ('game_items'),
       ('mail_batches'),
+      ('mail_batch_skips'),
       ('mail_schedules'),
       ('mail_categories'),
       ('leaderboard_tables'),

@@ -11,7 +11,7 @@ using TrueBase.Core.Http;
 namespace TrueBase.Core.Data
 {
     /// <summary>
-    /// 최소 판·점검 상태 조회(RPC <c>ts_app_status</c>). 로그인 전에도 부른다 — 로그인 중이면 그 계정이 점검·버전 통과 운영 계정인지도 받는다.
+    /// 최소 판·점검 상태 조회(RPC <c>ts_app_status</c>). 로그인 전에도 부른다 — 로그인 중이면 그 계정이 점검·버전 통과 테스트 플레이어인지도 받는다.
     /// </summary>
     public sealed class SupabaseAppStatusService
     {

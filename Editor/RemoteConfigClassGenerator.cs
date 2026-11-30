@@ -85,10 +85,10 @@ namespace TrueBase.Editor
             JObject metaHints = null, Dictionary<string, int> order = null, Dictionary<string, string> descriptions = null)
         {
             string PathOf(string name) => pathPrefix.Length > 0 ? pathPrefix + "." + name : name;
-            var props = obj.Properties().Select((p, idx) => (p, idx))
-                .OrderBy(t => order != null && order.TryGetValue(PathOf(t.p.Name), out var o) ? o : int.MaxValue)
-                .ThenBy(t => t.idx)
-                .Select(t => t.p);
+            // 콘솔에서 정한 차례가 먼저, 나머지는 글자 코드순 — 콘솔 표(FieldMeta.ts childOrder)와 같은 규칙.
+            var props = obj.Properties()
+                .OrderBy(p => order != null && order.TryGetValue(PathOf(p.Name), out var o) ? o : int.MaxValue)
+                .ThenBy(p => p.Name, StringComparer.Ordinal);
             string DescOf(string path) => descriptions != null && descriptions.TryGetValue(path, out var d) ? d : null;
             foreach (var prop in props)
             {

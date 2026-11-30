@@ -164,14 +164,15 @@ alter table public.game_settings add column if not exists withdrawal_delay_days 
   check (withdrawal_delay_days between 1 and 90);
 -- guest_inactive_days — 게스트 계정을 지우기까지 접속이 없는 일수(9절 ts_guest_inactive_sweep). 0 이면 지우지 않는다.
 alter table public.game_settings add column if not exists guest_inactive_days int not null default 365;
--- web_withdrawal — 고객센터 웹 「계정 삭제」에서 예약·취소를 받는지. 플레이나누 병행 게임은 끈다 — 웹은 Supabase 쪽만
--- 바꿔 나누 계정과 삭제·취소가 갈린다. 끄면 그 화면은 게임 설정에서 지우라고만 안내한다.
+-- web_withdrawal — 고객센터 웹 「계정 삭제」에서 예약·취소를 받는지. 끄면 그 화면은 게임 설정에서 지우라고만 안내한다.
+-- 플레이나누 병행 게임(아래 playnanoo)은 이 값과 상관없이 받지 않는다 — 웹은 Supabase 쪽만 바꿔 나누 계정과 삭제·취소가 갈린다.
 alter table public.game_settings add column if not exists web_withdrawal boolean not null default true;
 -- playnanoo — 플레이나누 병행 게임인지. 켜면 운영 콘솔이 Supabase 쪽만 바꿔 나누와 갈리는 일을 막는다.
 -- 탈퇴 취소(나누 탈퇴가 남아 유예 동안 로그인 못 함)·바로 삭제와 플레이어 전체 초기화(다음 로그인에 나누 데이터가 새 계정으로
 -- 돌아옴)·닉네임 변경(로그인마다 나누 닉네임으로 다시 덮임)·오래 접속하지 않은 게스트 정리(같은 까닭으로 되돌아옴).
 -- 게임 안 취소·탈퇴·닉네임 변경은 나누까지 함께 처리한다. 취소·닉네임은 admin-api 가, 삭제는 ts_admin_withdrawal_delete_now,
--- 전체 초기화는 ts_admin_reset_all_players, 게스트 정리는 ts_guest_inactive_sweep 이 막는다.
+-- 전체 초기화는 ts_admin_reset_all_players, 게스트 정리는 ts_guest_inactive_sweep 이 막는다. 고객센터 웹 계정 삭제도 받지 않고
+-- 게스트 자동 삭제를 안내하지 않는다(22절 ts_support_withdrawal_status·request). 바꾸는 것은 마스터만(admin-api).
 alter table public.game_settings add column if not exists playnanoo boolean not null default false;
 insert into public.game_settings (id) values (1) on conflict (id) do nothing;
 alter table public.game_settings enable row level security;
@@ -1572,7 +1573,34 @@ as $$
                         where i.user_id = p_account and i.identity_data ->> 'sub' = o.user_id)));
 $$;
 
--- 통계·순위에서 뺄 계정(hide_from_stats). 지금 프로필에 걸린 계정만 — 계정을 바꾸기 전 기록은 그대로 센다.
+-- 그 권한을 가진 운영 계정의 계정 번호 전부 — ts_operator_has 와 같은 규칙(계정 번호 자체·프로필 유저 ID·연동된 구글·애플
+-- 계정 번호). 게스트 때 유저 ID 로 등록한 뒤 연동해 프로필 유저 ID 가 바뀌어도 이어진다. 지금 있는 계정만 — 계정을 바꾸기 전
+-- 기록은 그대로 센다.
+create or replace function public.ts_operator_account_ids(p_flag text)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with o as (
+    select o.user_id from public.operator_accounts o
+     where case p_flag
+             when 'maintenance_bypass' then o.maintenance_bypass
+             when 'version_bypass'     then o.version_bypass
+             when 'hide_from_stats'    then o.hide_from_stats
+             when 'config_preview'     then o.config_preview
+             when 'test_recipient'     then o.test_recipient
+             else false end
+  )
+  select u.id from o join auth.users u on u.id::text = o.user_id
+  union
+  select p.account_id from o join public.user_profiles p on p.user_id = o.user_id where p.account_id is not null
+  union
+  select i.user_id from o join auth.identities i on i.identity_data ->> 'sub' = o.user_id;
+$$;
+
+-- 통계·순위에서 뺄 계정(hide_from_stats).
 create or replace function public.ts_stats_hidden_accounts()
 returns setof uuid
 language sql
@@ -1580,9 +1608,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select p.account_id from public.operator_accounts o
-    join public.user_profiles p on p.user_id = o.user_id
-   where o.hide_from_stats and p.account_id is not null;
+  select public.ts_operator_account_ids('hide_from_stats');
 $$;
 
 -- 앱 판 비교 — SDK AppVersion.IsLower 와 같은 규칙. 점으로 나눈 마디마다 앞쪽 숫자(9자리까지)만 읽고, 없는 마디는 0.
@@ -1616,11 +1642,13 @@ begin
 end;
 $$;
 
-comment on table public.operator_accounts is '운영 계정과 계정별 권한. 운영 콘솔 "설정 › 운영 계정".';
+comment on table public.operator_accounts is '운영 계정(콘솔 이름 「테스트 플레이어」)과 계정별 권한. 운영 콘솔 "설정 › 접속".';
 comment on function public.ts_operator_has(uuid, text) is '이 계정이 그 권한(operator_accounts 의 칸 이름)을 가진 운영 계정인지.';
+comment on function public.ts_operator_account_ids(text) is '그 권한을 가진 운영 계정의 계정 번호 전부(ts_operator_has 와 같은 규칙).';
 comment on function public.ts_stats_hidden_accounts() is '통계·순위에서 뺄 운영 계정(hide_from_stats)의 account_id.';
 comment on function public.ts_version_lower(text, text) is '앱 판이 최소 판보다 낮은지(SDK AppVersion.IsLower 와 같은 규칙). 못 읽으면 false.';
 revoke all on function public.ts_operator_has(uuid, text)    from public, anon, authenticated;
+revoke all on function public.ts_operator_account_ids(text)  from public, anon, authenticated;
 revoke all on function public.ts_stats_hidden_accounts()     from public, anon, authenticated;
 revoke all on function public.ts_version_lower(text, text)   from public, anon, authenticated;
 
@@ -3274,12 +3302,16 @@ begin
 
   v_scheduled_at := public.ts_withdrawal_deadline(v_delay_days);
 
+  -- 삭제 시각이 이미 지난 계정(운영 콘솔 「바로 삭제」 뒤 정리 작업을 기다리는 중)은 그대로 둔다 — 다시 예약하면 삭제가
+  -- 유예 일수 뒤로 밀리고 취소할 수 있게 된다.
   insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
   values (v_user_id, v_account_id, v_scheduled_at, now(), 'game')
   on conflict (account_id) do update set
-    withdrawn_at = excluded.withdrawn_at,
-    withdrawal_requested_at = excluded.withdrawal_requested_at,
-    withdrawal_source = excluded.withdrawal_source
+    withdrawn_at = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawn_at else excluded.withdrawn_at end,
+    withdrawal_requested_at = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawal_requested_at
+                                   else excluded.withdrawal_requested_at end,
+    withdrawal_source = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawal_source
+                             else excluded.withdrawal_source end
   returning withdrawn_at into scheduled_at;
 
   if scheduled_at is null then
@@ -7051,12 +7083,17 @@ as $$
            'maintenance_bypass', o.maintenance_bypass, 'version_bypass', o.version_bypass,
            'hide_from_stats', o.hide_from_stats, 'config_preview', o.config_preview, 'test_recipient', o.test_recipient,
            'created_at', o.created_at, 'created_by', o.created_by, 'updated_at', o.updated_at,
-           'account_id', (select p.account_id from public.user_profiles p where p.user_id = o.user_id and p.account_id is not null limit 1),
-           'display_name', (select d.display_name from public.user_profiles p
-                              join public.display_names d on d.account_id = p.account_id
-                             where p.user_id = o.user_id limit 1))
+           'account_id', a.account_id,
+           'display_name', (select d.display_name from public.display_names d where d.account_id = a.account_id))
            order by o.created_at), '[]'::jsonb)
-    from public.operator_accounts o;
+    from public.operator_accounts o
+    -- 계정은 ts_operator_has 와 같은 규칙으로 찾는다 — 게스트 때 유저 ID 로 등록한 뒤 연동해도 이어진다.
+    left join lateral (
+      select coalesce(
+        (select p.account_id from public.user_profiles p where p.user_id = o.user_id and p.account_id is not null limit 1),
+        (select u.id from auth.users u where u.id::text = o.user_id),
+        (select i.user_id from auth.identities i where i.identity_data ->> 'sub' = o.user_id limit 1)) as account_id
+    ) a on true;
 $$;
 
 -- 등록·수정 한 번에. 권한은 화면의 값 그대로 덮어쓴다.
@@ -7074,7 +7111,11 @@ as $$
 declare
   v_id text := btrim(coalesce(p_user_id, ''));
 begin
-  if not exists (select 1 from public.user_profiles where user_id = v_id) then
+  -- 프로필이 없어도 로그인한 적 있는 계정(계정 번호·연동된 구글·애플 계정 번호)이면 받는다 — 플레이어 전체 초기화 뒤
+  -- 점검 중에는 로그인 후처리가 막혀 프로필이 생기지 않는다(ts_operator_has 와 같은 규칙).
+  if not exists (select 1 from public.user_profiles where user_id = v_id)
+     and not exists (select 1 from auth.users where id::text = v_id)
+     and not exists (select 1 from auth.identities where identity_data ->> 'sub' = v_id) then
     raise exception 'operator_user_not_found';
   end if;
   insert into public.operator_accounts
@@ -7918,7 +7959,7 @@ as $$
 declare
   -- 지우는 순서: 서로 가리키는 표는 가리키는 쪽 먼저, 프로필은 마지막(다른 표가 프로필로 잇는다).
   v_tables text[] := array[
-    'mail_self_once', 'mails', 'user_data_resets', 'user_data', 'user_data_logs', 'display_names',
+    'mail_self_once', 'mail_batch_skips', 'mails', 'user_data_resets', 'user_data', 'user_data_logs', 'display_names',
     'leaderboard_scores', 'match_results', 'match_lobby_members', 'match_lobbies', 'friend_requests',
     'chat_messages', 'chat_mutes', 'push_outbox', 'push_devices', 'push_preferences',
     'request_limit_blocks', 'request_limit_counters', 'user_ban_messages', 'apple_auth_tokens',
@@ -8220,8 +8261,7 @@ begin
       p_target_mode = 'all'
       or (p_target_mode = 'server'  and p.server_id = p_server_id)
       or (p_target_mode = 'players' and p.account_id = any (v_account_ids))
-      or (p_target_mode = 'operators' and exists (
-            select 1 from public.operator_accounts o where o.user_id = p.user_id and o.test_recipient))
+      or (p_target_mode = 'operators' and p.account_id in (select public.ts_operator_account_ids('test_recipient')))
     );
 
   get diagnostics v_count = row_count;
@@ -8235,9 +8275,22 @@ comment on function public.ts_admin_send_mail(text,text,timestamptz,jsonb,uuid,t
   '어드민 우편 발송. 대상 all/server/players(account_id jsonb 배열)/operators(시험 발송 운영 계정) 해석(탈퇴 제외) → 수신자별 mails INSERT + mail_batches 스냅샷. items는 game_items 검증(우회 플래그). p_category 비었거나 null이면 default. p_localized는 언어별 제목·본문 오버라이드(없으면 base fallback). p_open_for_new 면 수령 기한까지 나중에 대상이 된 플레이어에게도 ts_deliver_open_mail_batches 가 보낸다(players·operators 대상에는 무시).';
 
 -- ---------------------------------------------------------------------------
+-- mail_batch_skips — 운영 콘솔이 지운 묶음 우편의 받는 사람(ts_admin_mail_delete 가 남긴다). 우편 행이 없어져도
+-- 아래 배달이 이 사람을 "아직 안 받은 사람"으로 보고 다시 넣지 않게 한다.
+create table if not exists public.mail_batch_skips (
+  batch_id   uuid        not null references public.mail_batches (id) on delete cascade,
+  user_id    text        not null,
+  created_at timestamptz not null default now(),
+  primary key (batch_id, user_id)
+);
+alter table public.mail_batch_skips enable row level security;
+-- [의도적] 정책 없음 — 아래 함수만 쓴다.
+revoke all on table public.mail_batch_skips from anon, authenticated;
+
 -- ts_deliver_open_mail_batches — "나중에 들어온 플레이어도 받기"로 보낸 우편을 아직 없는 대상에게 넣는다(크론 매분).
 -- 받았는지는 그 사람에게 이 발송의 우편 행이 있는지로 본다. 플레이어가 지운 우편도 숨김일 뿐 행은 남고,
 -- 행이 지워지는 건 수령 기한(= open_until)이 지나 보관 기간까지 끝난 뒤라 다시 보내지 않는다.
+-- 운영 콘솔이 지운 우편은 행이 없어지므로 mail_batch_skips 로 건너뛴다.
 -- 탈퇴 후 재가입: 게스트는 새 user_id 라 다시 받는다(새로 가입한 사람과 구분할 수 없다). 구글·애플은 user_id 가
 -- 그 계정 번호라 그대로여서, 옛 우편 행이 남아 있는 동안은 다시 받지 않는다.
 -- ---------------------------------------------------------------------------
@@ -8271,6 +8324,9 @@ begin
       -- 그 계정의 우편도 함께 옮긴다. (batch_id, user_id) 색인으로 받친다.
       and not exists (
         select 1 from public.mails m where m.batch_id = b.id and m.user_id = p.user_id
+      )
+      and not exists (
+        select 1 from public.mail_batch_skips s where s.batch_id = b.id and s.user_id = p.user_id
       );
     get diagnostics v_n = row_count;
     if v_n > 0 then
@@ -8352,7 +8408,9 @@ grant execute on function public.ts_admin_mail_batch_close(uuid)  to service_rol
 grant execute on function public.ts_admin_mail_batch_recall(uuid) to service_role;
 
 -- 운영 콘솔 우편 내역에서 고른 우편을 지운다. 발송 묶음이 없는 우편(게임이 플레이어 자신에게 보낸 우편 등)도 지운다.
--- 회수처럼 안 받은 우편만 지운다 — 받은 우편은 지급 기록이라 남긴다. 묶음 우편이면 그 묶음의 회수 수에 더한다.
+-- 회수처럼 안 받은 우편만 지운다 — 받은 우편은 지급 기록이라 남긴다. 묶음 우편이면 그 묶음의 회수 수에 더하고,
+-- 받는 사람을 mail_batch_skips 에 남겨 "나중에 들어온 플레이어도 받기" 배달이 다시 넣지 않게 한다.
+-- 그 사람 몫의 아직 안 나간 푸시(23절)도 거둔다.
 create or replace function public.ts_admin_mail_delete(p_mail_ids uuid[])
 returns int
 language plpgsql
@@ -8369,11 +8427,18 @@ begin
     raise exception 'mail_delete_too_many';
   end if;
 
+  -- 배달 크론과 겹치지 않게 묶음 행을 먼저 잡는다(회수와 같다).
+  perform 1 from public.mail_batches
+   where id in (select batch_id from public.mails where id = any(p_mail_ids) and batch_id is not null)
+   order by id
+   for update;
+
+  -- 쓰는 CTE 는 참조하지 않아도 모두 실행된다.
   with gone as (
     delete from public.mails
      where id = any(p_mail_ids)
        and items_claimed_at is null
-    returning batch_id
+    returning batch_id, user_id
   ), per_batch as (
     select batch_id, count(*)::int as n from gone where batch_id is not null group by batch_id
   ), upd as (
@@ -8381,6 +8446,17 @@ begin
        set recalled_count = b.recalled_count + p.n
       from per_batch p
      where b.id = p.batch_id
+    returning 1
+  ), skip as (
+    insert into public.mail_batch_skips (batch_id, user_id)
+    select distinct batch_id, user_id from gone where batch_id is not null
+    on conflict do nothing
+    returning 1
+  ), push as (
+    update public.push_outbox o
+       set status = 'skipped', result = '우편 삭제', done_at = now()
+      from (select distinct batch_id, user_id from gone where batch_id is not null) g
+     where o.batch_id = g.batch_id and o.user_id = g.user_id and o.status = 'pending'
     returning 1
   )
   select count(*)::int into v_n from gone;
@@ -8538,8 +8614,7 @@ as $$
   where p.account_id is not null
     and p.withdrawn_at is null
     and (p_target_mode = 'all' or (p_target_mode = 'server' and p.server_id = p_server_id)
-         or (p_target_mode = 'operators' and exists (
-               select 1 from public.operator_accounts o where o.user_id = p.user_id and o.test_recipient)));
+         or (p_target_mode = 'operators' and p.account_id in (select public.ts_operator_account_ids('test_recipient'))));
 $$;
 
 comment on function public.ts_admin_count_recipients(text,uuid) is
@@ -16481,12 +16556,14 @@ security definer
 set search_path = public
 as $$
   -- 삭제 시각이 지났는데 아직 안 지워진 계정(정리 작업 사이 최대 30분)도 예약된 것으로 보인다.
+  -- 플레이나누 병행 게임(1절 playnanoo)은 게스트를 지우지 않고(9절 ts_guest_inactive_sweep) 웹에서 예약·취소도 받지 않는다 —
+  -- 화면이 안내하는 값을 실제로 적용되는 값으로 돌려준다. support-api 의 취소도 이 web_withdrawal 을 본다.
   select jsonb_build_object(
     'scheduled_at', (select max(p.withdrawn_at) from public.user_profiles p
                       where p.account_id = p_account and p.withdrawn_at is not null),
-    'guest_inactive_days', g.guest_inactive_days,
+    'guest_inactive_days', case when g.playnanoo then 0 else g.guest_inactive_days end,
     'withdrawal_delay_days', g.withdrawal_delay_days,
-    'web_withdrawal', g.web_withdrawal)
+    'web_withdrawal', g.web_withdrawal and not g.playnanoo)
     from public.game_settings g where g.id = 1;
 $$;
 
@@ -16502,7 +16579,7 @@ begin
   if p_account is null or not exists (select 1 from auth.users where id = p_account) then
     raise exception 'support_account_missing';
   end if;
-  if not coalesce((select web_withdrawal from public.game_settings where id = 1), true) then
+  if not coalesce((select web_withdrawal and not playnanoo from public.game_settings where id = 1), true) then
     raise exception 'support_withdrawal_disabled';
   end if;
   -- 이미 예약했으면(시각이 지나 지워지기를 기다리는 것 포함) 그 시각을 그대로 돌려준다 — 두 번 눌러도 미뤄지지 않게.
@@ -17111,7 +17188,8 @@ grant execute on function public.ts_admin_legal_delete(bigint)                  
 
 -- ---------------------------------------------------------------------------
 -- 약관 동의 기록 — 게임 첫 실행 동의 화면에서 플레이어가 동의한 이용약관·개인정보처리방침 판과 만 14세 이상 확인.
--- 동의 증거라 지우지 않는다: 탈퇴·플레이어 전체 초기화에도 남고(외래 키 없음), 유저 ID 로 찾는다.
+-- 동의 증거라 지우지 않는다: 탈퇴·플레이어 전체 초기화에도 남고(외래 키 없음), 유저 ID 로 찾는다 — 게스트가 연동해
+-- 유저 ID 가 바뀌면 그 전 동의는 계정 번호로 찾는다.
 -- 바뀔 때만 한 줄 더 쌓는다(같은 판을 다시 보내면 쌓지 않음). 게시한 판이 바뀌면(시행일이 지나면) 다시 묻는다 —
 -- 판단은 ts_legal_consent_get 의 needs_consent.
 -- 광고성·야간 알림 동의는 23절 push_preferences 가 맡는다.
@@ -17126,6 +17204,8 @@ create table if not exists public.legal_consents (
   agreed_at       timestamptz not null default now()
 );
 create index if not exists legal_consents_user_idx on public.legal_consents (user_id, agreed_at desc);
+-- 게스트가 구글·애플을 연동하면 프로필의 유저 ID 가 바뀐다. 계정 번호는 그대로라 게스트 때 동의는 이것으로 찾는다.
+create index if not exists legal_consents_account_idx on public.legal_consents (account_id, agreed_at desc);
 alter table public.legal_consents enable row level security;
 -- [의도적] 정책 없음 — 아래 함수만 쓴다.
 revoke all on table public.legal_consents from anon, authenticated;
@@ -17182,8 +17262,9 @@ declare
   v_privacy jsonb := public.ts_legal_current('privacy');
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  -- 지금 유저 ID 또는 이 계정 번호로 남은 동의(연동 전 게스트 때 것).
   select * into v_c from public.legal_consents
-   where user_id = public.ts_legal_consent_user_id()
+   where user_id = public.ts_legal_consent_user_id() or account_id = auth.uid()
    order by agreed_at desc, id desc limit 1;
   return jsonb_build_object(
     'consent', case when v_c.id is null then null else jsonb_build_object(
@@ -17197,7 +17278,7 @@ begin
 end;
 $$;
 
--- 동의 남기기. 판은 게시한 판이어야 한다(legal_version_not_published) — 게시한 판이 하나도 없는 종류는 0 을 받는다.
+-- 동의 남기기. 판은 게시한 판이어야 한다(legal_version_not_published) — 시행 중인 판이 없는 종류는 0 을 받는다.
 create or replace function public.ts_legal_consent_save(p_terms_version int, p_privacy_version int, p_age_confirmed boolean)
 returns jsonb
 language plpgsql
@@ -17209,19 +17290,20 @@ declare
   v_last public.legal_consents%rowtype;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not ((coalesce(p_terms_version, 0) = 0
-             and not exists (select 1 from public.legal_documents where kind = 'terms' and published_at is not null))
+  -- 0 은 지금 시행 중인 판이 없을 때 받는다 — 첫 판을 앞날 시행으로 게시해 두면 그날까지 게임은 판 0 을 받는다.
+  if not ((coalesce(p_terms_version, 0) = 0 and public.ts_legal_current('terms') is null)
           or exists (select 1 from public.legal_documents
                       where kind = 'terms' and version = p_terms_version and published_at is not null))
-     or not ((coalesce(p_privacy_version, 0) = 0
-             and not exists (select 1 from public.legal_documents where kind = 'privacy' and published_at is not null))
+     or not ((coalesce(p_privacy_version, 0) = 0 and public.ts_legal_current('privacy') is null)
           or exists (select 1 from public.legal_documents
                       where kind = 'privacy' and version = p_privacy_version and published_at is not null)) then
     raise exception 'legal_version_not_published';
   end if;
 
   v_user := public.ts_legal_consent_user_id();
-  select * into v_last from public.legal_consents where user_id = v_user order by agreed_at desc, id desc limit 1;
+  select * into v_last from public.legal_consents
+   where user_id = v_user or account_id = auth.uid()
+   order by agreed_at desc, id desc limit 1;
   if v_last.id is null
      or v_last.terms_version <> coalesce(p_terms_version, 0)
      or v_last.privacy_version <> coalesce(p_privacy_version, 0)
@@ -17233,8 +17315,10 @@ begin
 end;
 $$;
 
--- 콘솔 플레이어 상세 — 그 유저 ID 의 동의 기록 전부(최근 순).
-create or replace function public.ts_admin_legal_consents(p_user_id text)
+-- 콘솔 플레이어 상세 — 그 유저 ID 또는 그 계정 번호(연동 전 게스트 때)의 동의 기록 전부(최근 순).
+-- 옛 콘솔 서버는 p_user_id 만 넘긴다.
+drop function if exists public.ts_admin_legal_consents(text);
+create or replace function public.ts_admin_legal_consents(p_user_id text, p_account_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -17245,7 +17329,8 @@ as $$
            'terms_version', c.terms_version, 'privacy_version', c.privacy_version,
            'age_confirmed', c.age_confirmed, 'agreed_at', c.agreed_at, 'account_id', c.account_id)
            order by c.agreed_at desc, c.id desc), '[]'::jsonb)
-    from public.legal_consents c where c.user_id = p_user_id;
+    from public.legal_consents c
+   where c.user_id = p_user_id or (p_account_id is not null and c.account_id = p_account_id);
 $$;
 
 comment on table public.legal_consents is '약관 동의 기록(동의 증거, 지우지 않음). 유저 ID 로 묶는다.';
@@ -17254,17 +17339,17 @@ comment on function public.ts_legal_versions() is '지금 시행 중인 이용�
 comment on function public.ts_legal_consent_user_id() is '동의 기록을 묶는 유저 ID(프로필 유저 ID, 없으면 계정 번호).';
 comment on function public.ts_legal_consent_get() is '내 마지막 약관 동의와 지금 판, 다시 물어야 하는지(needs_consent).';
 comment on function public.ts_legal_consent_save(int, int, boolean) is '약관 동의 남기기(게시한 판만, 바뀔 때만 쌓음). 결과는 ts_legal_consent_get 과 같다.';
-comment on function public.ts_admin_legal_consents(text) is '그 유저 ID 의 약관 동의 기록 전부. service_role 전용.';
+comment on function public.ts_admin_legal_consents(text, uuid) is '그 유저 ID 또는 그 계정 번호의 약관 동의 기록 전부. service_role 전용.';
 revoke all on function public.ts_legal_current(text)                      from public, anon, authenticated;
 revoke all on function public.ts_legal_versions()                         from public, anon, authenticated;
 revoke all on function public.ts_legal_consent_user_id()                  from public, anon, authenticated;
 revoke all on function public.ts_legal_consent_get()                      from public, anon, authenticated;
 revoke all on function public.ts_legal_consent_save(int, int, boolean)    from public, anon, authenticated;
-revoke all on function public.ts_admin_legal_consents(text)               from public, anon, authenticated;
+revoke all on function public.ts_admin_legal_consents(text, uuid)         from public, anon, authenticated;
 grant execute on function public.ts_legal_versions()                      to anon, authenticated;
 grant execute on function public.ts_legal_consent_get()                   to authenticated;
 grant execute on function public.ts_legal_consent_save(int, int, boolean) to authenticated;
-grant execute on function public.ts_admin_legal_consents(text)            to service_role;
+grant execute on function public.ts_admin_legal_consents(text, uuid)      to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 문의 보관 기간 — 처리가 끝난 문의는 3년 뒤 문의·답변·첨부 그림을 지운다. 개인정보처리방침에 적는 기간이라
