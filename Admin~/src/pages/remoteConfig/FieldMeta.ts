@@ -11,7 +11,13 @@ const splitPath = (path: string) => {
   return i < 0 ? { parent: '', name: path } : { parent: path.slice(0, i), name: path.slice(i + 1) }
 }
 
-/** 한 부모 아래 필드 차례 — 적어 둔 차례가 먼저, 나머지는 이름순. 값에 없는 path 는 무시. 맨 위의 __meta 는 숨긴다. */
+/**
+ * 차례를 정하지 않은 필드의 차례 — 글자 코드순. 에디터 클래스 생성기(RemoteConfigClassGenerator, StringComparer.Ordinal)와
+ * 같은 비교라 콘솔과 생성 클래스의 필드 차례가 같다. localeCompare 는 언어 규칙을 따라 대소문자·밑줄 차례가 갈린다.
+ */
+export const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** 한 부모 아래 필드 차례 — 적어 둔 차례가 먼저, 나머지는 글자 코드순. 값에 없는 path 는 무시. 맨 위의 __meta 는 숨긴다. */
 function childOrder(obj: Record<string, unknown>, parent: string, meta: FieldMeta[]): string[] {
   const names = Object.keys(obj).filter((k) => !(parent === '' && k === '__meta'))
   const present = new Set(names)
@@ -20,7 +26,7 @@ function childOrder(obj: Record<string, unknown>, parent: string, meta: FieldMet
     const { parent: p, name } = splitPath(m.path)
     if (p === parent && present.has(name) && !listed.includes(name)) listed.push(name)
   }
-  return [...listed, ...names.filter((n) => !listed.includes(n)).sort((a, b) => a.localeCompare(b))]
+  return [...listed, ...names.filter((n) => !listed.includes(n)).sort(byCodeUnit)]
 }
 
 export type FieldRow = { path: string; name: string; parent: string; depth: number; value: unknown; hasChildren: boolean }
@@ -45,17 +51,23 @@ export function descriptionAt(meta: FieldMeta[] | null | undefined, path: string
   return meta?.find((m) => m.path === path)?.description || null
 }
 
+/** 값 안 필드의 path 전부(중첩 포함, 맨 위 __meta 제외). */
+export function fieldPaths(value: Record<string, unknown> | null | undefined): Set<string> {
+  return new Set(value ? fieldRows(value, null).map((r) => r.path) : [])
+}
+
 /**
- * 화면 차례(rows)와 설명으로 저장할 목록을 만든다. 설명이 빈 필드도 차례를 남기려고 path 만 넣고,
- * 지금 값에 없는 필드(게시 전에 지운 것 등)의 옛 항목은 잃지 않게 뒤에 남긴다.
+ * 화면 차례(rows)와 설명으로 저장할 목록을 만든다. 설명이 빈 필드도 차례를 남기려고 path 만 넣는다.
+ * 화면 밖 옛 항목은 keep(게시된 값에 있는 필드 — 대기 값에서 지웠지만 아직 게시 전인 것)에 있을 때만 뒤에 남긴다.
+ * 게시된 값에도 대기 값(rows)에도 없는 필드는 버린다 — 남기면 한도까지 쌓이고, 같은 이름으로 다시 만들면 옛 설명이 되살아난다.
  */
-export function metaFrom(rows: FieldRow[], descriptions: Record<string, string | null>, old: FieldMeta[] | null | undefined): FieldMeta[] {
+export function metaFrom(rows: FieldRow[], descriptions: Record<string, string | null>, old: FieldMeta[] | null | undefined, keep: Set<string>): FieldMeta[] {
   const shown = new Set(rows.map((r) => r.path))
   const next: FieldMeta[] = rows.map((r) => {
     const d = (descriptions[r.path] ?? '').trim()
     return d ? { path: r.path, description: d } : { path: r.path }
   })
-  for (const m of old ?? []) if (!shown.has(m.path)) next.push(m)
+  for (const m of old ?? []) if (!shown.has(m.path) && keep.has(m.path)) next.push(m)
   return next
 }
 

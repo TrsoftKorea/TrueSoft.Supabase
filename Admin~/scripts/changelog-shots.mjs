@@ -96,6 +96,19 @@ const SHOTS = [
   },
   { name: '2026-11-25-dashboard-refunds', go: '/', pick: `[...document.querySelectorAll('button, a, div')].filter((e) => e.innerText?.startsWith('최근 7일 환불')).sort((a, b) => a.innerText.length - b.innerText.length)[0].parentElement` },
   { name: '2026-11-25-legal-consents', go: '/players?account=a9', pick: `__card('약관 동의')` },
+  { name: '2026-11-30-min-version', go: '/settings?tab=access', setup: `__btn('적용 대상').click(); await __w(400);`, pick: `__card('SDK 0.6.0 이상 빌드는')` },
+  // 플레이나누 병행을 켠 채 끝나 그 뒤 그림의 버튼이 잠긴다 — 늘 맨 끝에 둔다(가짜 데이터는 다음 실행에서 처음 값으로 돌아간다).
+  {
+    name: '2026-11-30-playnanoo-web', go: '/settings?tab=general&sub=playnanoo',
+    setup: `const sw = document.querySelector('main [role=switch]');
+      if (sw.getAttribute('aria-checked') !== 'true') {
+        sw.click(); await __w(200);
+        __btn('저장').click(); await __w(400);
+        [...document.querySelectorAll('button')].filter((b) => b.innerText.trim() === '저장').at(-1).click(); await __w(1200);
+      }
+      await __go('/settings?tab=player&sub=withdrawal');`,
+    pick: `__card('웹에서 계정 삭제')`,
+  },
 ]
 
 const only = process.argv[2]

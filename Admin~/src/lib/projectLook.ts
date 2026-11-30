@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { callAdminPublic } from './api'
 import { getProject, PROJECTS, type ProjectTarget } from './projectTarget'
+import { UNNAMED_PROJECT } from './unnamedProject'
 import { darkVariant } from './color'
 import { isDarkMode, subscribeTheme } from './theme'
 
@@ -50,7 +51,7 @@ export function projectColor(target: ProjectTarget): string {
 
 /** 콘솔에 보이는 프로젝트 이름. 기본 이름은 없다 — 아직 정하지 않았으면 그 사실이 보이게 한다. */
 export function projectName(target: ProjectTarget): string {
-  return looks[target]?.name ?? '이름 없는 프로젝트'
+  return looks[target]?.name ?? UNNAMED_PROJECT
 }
 
 /** 게임 아이콘 그림(data URL). 없으면 null — 화면은 이름 첫 글자로 대신한다. */

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
 import { PLAYNANOO_BLOCKED } from '../../lib/playnanoo'
@@ -29,10 +29,15 @@ function Who({ who }: { who: AccountTarget }) {
   )
 }
 
-function useRun(target: ProjectTarget, onUnauthenticated: () => void) {
+/** 창은 늘 붙어 있다 — 대상이 바뀌면(열고 닫을 때 포함) 앞 계정의 오류를 지운다. 요청 중에 다시 부르면 무시한다(Enter 연타). */
+function useRun(target: ProjectTarget, onUnauthenticated: () => void, accountId: string | undefined) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const running = useRef(false)
+  useEffect(() => { setError('') }, [accountId])
   const run = async <T,>(action: string, accountId: string, fallback: string, done: (data: T) => void) => {
+    if (running.current) return
+    running.current = true
     setBusy(true)
     setError('')
     try {
@@ -41,6 +46,7 @@ function useRun(target: ProjectTarget, onUnauthenticated: () => void) {
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
       setError(reasonText(e, fallback))
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
@@ -57,7 +63,7 @@ export function CancelWithdrawalDialog({
   onClose: () => void
   onDone: () => void
 }) {
-  const { busy, error, run } = useRun(target, onUnauthenticated)
+  const { busy, error, run } = useRun(target, onUnauthenticated, who?.accountId)
   return (
     <ConfirmDialog
       open={!!who}
@@ -87,12 +93,13 @@ export function DeleteAccountDialog({
   onClose: () => void
   onDone: (deleted: boolean) => void
 }) {
-  const { busy, error, run } = useRun(target, onUnauthenticated)
+  const { busy, error, run } = useRun(target, onUnauthenticated, who?.accountId)
   const [typed, setTyped] = useState('')
+  useEffect(() => { setTyped('') }, [who?.accountId])
   const expected = who ? who.userId ?? who.accountId : ''
   const ok = !!who && typed.trim() === expected
   const submit = () => {
-    if (!who || !ok) return
+    if (!who || !ok || busy) return
     void run<{ deleted: boolean }>('withdrawals.deleteNow', who.accountId, '삭제하지 못했습니다.', (d) => { setTyped(''); onDone(!!d?.deleted) })
   }
   return (

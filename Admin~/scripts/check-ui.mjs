@@ -314,7 +314,7 @@ function changedSinceCommit() {
     const out = execFileSync('git', ['status', '--porcelain'], { cwd: REPO, encoding: 'utf8' })
     return out.split('\n').some((l) => {
       const p = l.slice(3).trim().replace(/^"|"$/g, '')
-      return p.startsWith('Admin~/src/') || p.startsWith('Admin~/scripts/check-ui')
+      return p.startsWith('Admin~/src/') || p.startsWith('Admin~/scripts/check-ui') || p.startsWith('Admin~/supabase/functions/admin-api/')
     })
   } catch { return true } // git 을 못 부르면 판정을 포기하고 검사한다
 }
@@ -334,6 +334,21 @@ if (args.has('--if-changed') && !changedSinceCommit()) process.exit(0)
 // 검사기 자체 점검 — 규칙 하나라도 제 예시를 못 가르면 결과를 믿을 수 없다.
 const broken = RULES.filter((r) => r.find(r.bad).length === 0 || r.find(r.good).length > 0).map((r) => r.id)
 if (broken.length) fail([`[check-ui] 검사기 고장 — ${broken.join(', ')} 규칙이 제 예시를 못 가른다. scripts/check-ui.mjs 를 고친다.`])
+
+// 화면과 콘솔 서버에 복제한 글자 — 서버(Deno)는 화면 코드를 가져다 쓸 수 없어 두 곳에 둔다. 어긋나면 이름을
+// 정하지 않은 프로젝트의 전체 초기화가 늘 「이름이 맞지 않음」으로 막힌다. 어느 쪽이든 못 찾으면 실패다.
+const SHARED_TEXT = [
+  { name: 'UNNAMED_PROJECT', files: ['src/lib/unnamedProject.ts', 'supabase/functions/admin-api/index.ts'] },
+]
+for (const s of SHARED_TEXT) {
+  const re = new RegExp(`\\b${s.name}\\s*=\\s*(['"])(.*?)\\1`)
+  const found = s.files.map((f) => {
+    const p = path.join(ADMIN, f)
+    return fs.existsSync(p) ? re.exec(fs.readFileSync(p, 'utf8'))?.[2] : undefined
+  })
+  if (found.some((v) => v === undefined)) fail([`[check-ui] ${s.name} 를 못 찾았다 — ${s.files.filter((_, i) => found[i] === undefined).join(', ')}`])
+  if (new Set(found).size > 1) fail([`[check-ui] ${s.name} 글자가 다르다 — ${s.files.map((f, i) => `${f} 「${found[i]}」`).join(' · ')}`])
+}
 
 // 현재 어긋남 모으기
 const hits = [] // { rule, file, line }

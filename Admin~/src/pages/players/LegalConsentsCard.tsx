@@ -21,7 +21,8 @@ const age = (v: boolean) => (v ? '확인함' : '확인 안 함')
 
 /**
  * 플레이어 상세 › 기본 정보의 약관 동의. 동의는 유저 ID 로 묶여 탈퇴·전체 초기화 뒤에도 남는 증거라,
- * 예전 계정으로 남긴 동의도 함께 보인다. 맨 위 줄이 지금 적용 중인 동의다(서버가 최근 순으로 준다).
+ * 예전 계정으로 남긴 동의도 함께 보인다. 이 계정 번호로 남은 동의(연동 전 게스트 때)도 함께 온다 — 계정 번호가 같아 「지금 계정」이다.
+ * 맨 위 줄이 지금 적용 중인 동의다(서버가 최근 순으로 준다).
  */
 export default function LegalConsentsCard({ target, accountId, onUnauthenticated }: {
   target: ProjectTarget

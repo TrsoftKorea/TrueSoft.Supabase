@@ -18,6 +18,7 @@ type ResetResult = { deleted: Record<string, number>; by: string | null; at: str
 const REASON_TEXT: Record<string, string> = {
   reset_all_requires_maintenance: '점검 중일 때만 초기화할 수 있습니다. 접속 탭에서 점검을 켠 뒤 다시 시도해 주세요.',
   reset_all_confirm_mismatch: '확인 글자가 맞지 않아 초기화하지 않았습니다.',
+  reset_all_name_mismatch: '프로젝트 이름이 맞지 않아 초기화하지 않았습니다. 새로고침한 뒤 다시 시도해 주세요.',
   reset_all_playnanoo: PLAYNANOO_BLOCKED.reset_all_playnanoo,
 }
 const reasonText = (e: unknown) => {
@@ -58,7 +59,7 @@ export default function ResetAllPlayersCard({ target, report, onOpenGate }: { ta
     setBusy(true)
     setError('')
     try {
-      setResult(await callAdmin<ResetResult>(target, 'players.resetAll'))
+      setResult(await callAdmin<ResetResult>(target, 'players.resetAll', { projectName: typed }))
       setOpen(false)
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) report(e, '')

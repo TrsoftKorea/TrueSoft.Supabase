@@ -74,6 +74,9 @@ const json = (body: unknown, status = 200) =>
 
 const fail = (error: string, status: number) => json({ ok: false, error }, status);
 
+// 이름을 정하지 않은 프로젝트에 콘솔이 보이는 이름(src/lib/unnamedProject.ts 와 같은 글자 — scripts/check-ui.mjs 가 대조한다).
+const UNNAMED_PROJECT = "이름 없는 프로젝트";
+
 type Params = Record<string, unknown>;
 const str = (p: Params, k: string): string => {
   const v = p[k];
@@ -1019,13 +1022,14 @@ async function handleAction(
 
       // 약관 동의 기록 — 유저 ID 로 묶여 탈퇴·전체 초기화에도 남는다. 화면은 계정 ID 만 알아서 여기서 유저 ID 로 바꾼다.
       // 바꾸는 규칙은 동의를 남길 때(ts_legal_consent_user_id)와 같다: 프로필의 유저 ID, 없으면 계정 번호.
+      // 계정 번호도 함께 넘겨 그 계정으로 남은 동의까지 받는다 — 게스트가 구글·애플을 연동하면 유저 ID 가 바뀌어 게스트 때 동의가 빠졌다.
       case "legalConsents.list": {
         const accountId = str(params, "accountId");
         if (!UUID_RE.test(accountId)) throw new Error("계정 ID 가 올바르지 않습니다.");
         const { data: prof, error: profError } = await db.from("user_profiles").select("user_id").eq("account_id", accountId).maybeSingle();
         if (profError) throw new Error(profError.message);
         const userId = (prof?.user_id as string | null | undefined) || accountId;
-        const { data, error } = await db.rpc("ts_admin_legal_consents", { p_user_id: userId });
+        const { data, error } = await db.rpc("ts_admin_legal_consents", { p_user_id: userId, p_account_id: accountId });
         if (error) throw new Error(error.message);
         return json({ ok: true, data: { userId, rows: data ?? [] } });
       }
@@ -1850,6 +1854,14 @@ async function handleAction(
         if (!timeZone && !defaultLanguage && delayDays === null && guestDays === null && webWithdrawal === null && playnanoo === null) {
           throw new Error("바꿀 설정 값이 필요합니다.");
         }
+        // 끄면 막아 둔 기능(탈퇴 취소·계정 삭제 등)이 바로 풀린다 — 바꾸는 건 마스터만. 같은 값을 다시 보내는 건 막지 않는다.
+        if (playnanoo !== null && !isMaster) {
+          const { data: now, error: nowError } = await db.rpc("ts_admin_game_settings_get");
+          if (nowError) throw new Error(nowError.message);
+          if (((now as { playnanoo?: boolean } | null)?.playnanoo === true) !== playnanoo) {
+            return fail("플레이나누 병행은 마스터만 바꿀 수 있습니다.", 403);
+          }
+        }
         const { data, error } = await db.rpc("ts_admin_game_settings_update", {
           ...(timeZone ? { p_time_zone: timeZone } : {}),
           ...(defaultLanguage ? { p_default_language: defaultLanguage } : {}),
@@ -1866,8 +1878,13 @@ async function handleAction(
       // 플레이어 전체 초기화 — 마스터 전용(MASTER_ONLY_ACTIONS). 프로젝트 이름 확인은 화면이 하고, DB 의 확인 글자는
       // 여기서 고정으로 넘긴다 — 화면 값을 그대로 넘기면 확인 글자가 요청 한 줄로 우회된다. 점검 중이 아니면 DB 가 거절한다.
       // 플레이나누 병행 게임은 DB 가 'reset_all_playnanoo' 로 거절한다(나누 데이터가 남아 다음 로그인에 돌아온다) — 같은 사유로 미리 거절.
+      // 화면이 받은 프로젝트 이름이 콘솔에 보이는 이름과 같을 때만 지운다 — 화면만 확인하면 다른 프로젝트 창의 요청도 통과한다.
       case "players.resetAll": {
         await rejectIfPlaynanoo(db, "reset_all_playnanoo");
+        const { data: look, error: lookError } = await db.rpc("ts_admin_console_settings_get");
+        if (lookError) throw new Error(lookError.message);
+        const shownName = ((look as { display_name?: string | null } | null)?.display_name) ?? UNNAMED_PROJECT;
+        if (optStr(params, "projectName") !== shownName) throw new Error("reset_all_name_mismatch");
         const { data, error } = await db.rpc("ts_admin_reset_all_players", {
           p_confirm: "DELETE ALL PLAYERS",
           p_by: email,

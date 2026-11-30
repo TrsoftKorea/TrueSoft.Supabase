@@ -16,6 +16,9 @@ export const PLAYNANOO_BLOCKED = {
 /** 게스트 정리 일수 칸 아래 — 플레이나누 병행이면 DB(ts_guest_inactive_sweep)가 아무것도 지우지 않는다. */
 export const PLAYNANOO_GUEST_NOTE = '플레이나누 병행 게임은 정리하지 않습니다.'
 
+/** 「웹에서 계정 삭제」 스위치 아래 — 플레이나누 병행이면 DB 가 웹의 탈퇴 예약·취소를 거절한다(ts_support_withdrawal_status). */
+export const PLAYNANOO_WEB_WITHDRAWAL_NOTE = '플레이나누 병행 게임은 웹에서 받지 않습니다.'
+
 /** 서버 오류가 플레이나누로 막힌 것이면 그 까닭, 아니면 null. */
 export function playnanooReason(e: unknown): string | null {
   const msg = e instanceof Error ? e.message : ''

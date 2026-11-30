@@ -2,6 +2,7 @@
 // 일반 빌드에는 들어가지 않는다(lib/api 가 __MOCK__ 일 때만 이 파일을 불러온다).
 // 새 화면을 가짜 데이터로 보려면 HANDLERS 에 그 화면의 action 을 더한다. 없는 action 은 빈 목록으로 답한다.
 import type { ProjectTarget } from '../lib/projectTarget'
+import { UNNAMED_PROJECT } from '../lib/unnamedProject'
 import { elementField, elementFits, type CollectionKind } from '../lib/gameItems'
 import { normFieldType } from '../lib/fieldType'
 
@@ -1563,8 +1564,9 @@ const HANDLERS: Record<string, Handler> = {
     return appGateView()
   },
   // 지운 수만 돌려준다 — 다른 화면의 가짜 데이터까지 비우면 미리보기에서 나머지 화면을 볼 수 없다.
-  'players.resetAll': () => {
+  'players.resetAll': (target, p) => {
     if (gameSettings.playnanoo) throw new Error('reset_all_playnanoo')
+    if (p['projectName'] !== (mockLook(target).display_name ?? UNNAMED_PROJECT)) throw new Error('reset_all_name_mismatch')
     if (!appGateView().maintenance_active) throw new Error('reset_all_requires_maintenance')
     // 두 번 나갔는지 보려고 센다 — 브라우저 콘솔에서 __mockResetCalls.
     const g = globalThis as { __mockResetCalls?: number }

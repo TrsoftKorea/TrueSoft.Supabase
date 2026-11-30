@@ -68,7 +68,7 @@ export function LimitsForm({
   confirmTitle?: string
   /** 저장이 끝난 뒤 — 같은 화면의 다른 카드가 바뀐 값을 다시 읽어야 할 때(요청 제한을 끄면 제한 목록이 빈다). */
   onSaved?: () => void
-  /** 칸 이름(param) → 까닭. 그 칸은 잠기고 안내 자리에 까닭이 보인다 — 값은 그대로 저장된다. */
+  /** 칸·스위치 이름(param) → 까닭. 그 칸은 잠기고 안내 자리에 까닭이 보인다 — 값은 그대로 저장된다. */
   blocked?: Record<string, string> | undefined
 }) {
   const toggles = useMemo(() => (toggle ? (Array.isArray(toggle) ? toggle : [toggle]) : []), [toggle])
@@ -143,10 +143,10 @@ export function LimitsForm({
         <div key={t.param} className="space-y-1">
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-neutral-800">{t.label}</span>
-            <Switch label={t.label} value={enabled[t.param] ?? false} disabled={loading || !current}
+            <Switch label={t.label} value={enabled[t.param] ?? false} disabled={loading || !current || !!blocked?.[t.param]}
               onChange={(v) => { setEnabled((prev) => ({ ...prev, [t.param]: v })); setSaved(false) }} />
           </div>
-          <p className="text-xs text-neutral-500">{t.hint}</p>
+          <p className="text-xs text-neutral-500">{blocked?.[t.param] ?? t.hint}</p>
         </div>
       ))}
 

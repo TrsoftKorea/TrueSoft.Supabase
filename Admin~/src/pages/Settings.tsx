@@ -18,7 +18,7 @@ import { formatDateTime } from '../components/ui/format'
 import { LastEdited } from '../components/ui/LastEdited'
 import { contrastWithWhite } from '../lib/color'
 import { forgetGameSettings, TIME_ZONES, timeZoneName, type GameSettings } from '../lib/gameTime'
-import { PLAYNANOO_GUEST_NOTE, usePlaynanoo } from '../lib/playnanoo'
+import { PLAYNANOO_GUEST_NOTE, PLAYNANOO_WEB_WITHDRAWAL_NOTE, usePlaynanoo } from '../lib/playnanoo'
 import { LANGS, langLabel } from '../lib/languages'
 import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, ExternalLink, KeyRound, Loader2, Pencil, Plus, Trash2, Unlock } from 'lucide-react'
 import { copyToClipboard } from '../lib/clipboard'
@@ -686,10 +686,10 @@ const WITHDRAWAL_TOGGLES: LimitToggle[] = [
   {
     param: 'webWithdrawal', field: 'web_withdrawal',
     label: '웹에서 계정 삭제',
-    hint: '끄면 고객센터 웹에서는 삭제를 요청할 수 없고 게임 설정에서만 삭제합니다. 플레이나누를 함께 쓰는 프로젝트는 끕니다.',
+    hint: '끄면 고객센터 웹에서는 삭제를 요청할 수 없고 게임 설정에서만 삭제합니다.',
   },
 ]
-const GUEST_BLOCKED = { guestInactiveDays: PLAYNANOO_GUEST_NOTE }
+const PLAYNANOO_WITHDRAWAL_BLOCKED = { guestInactiveDays: PLAYNANOO_GUEST_NOTE, webWithdrawal: PLAYNANOO_WEB_WITHDRAWAL_NOTE }
 
 /** 탈퇴 작은 탭 — 열 때마다 새로 붙어 일반 탭에서 바꾼 플레이나누 병행을 다시 읽는다. */
 function WithdrawalSettings({ target, report }: { target: ProjectTarget; report: (e: unknown, fallback: string) => void }) {
@@ -706,7 +706,7 @@ function WithdrawalSettings({ target, report }: { target: ProjectTarget; report:
       toggle={WITHDRAWAL_TOGGLES}
       confirmTitle="탈퇴 설정을 바꿀까요?"
       onSaved={() => forgetGameSettings(target)}
-      blocked={playnanoo ? GUEST_BLOCKED : undefined}
+      blocked={playnanoo ? PLAYNANOO_WITHDRAWAL_BLOCKED : undefined}
     />
   )
 }
@@ -717,6 +717,8 @@ const PLAYNANOO_TOGGLE: LimitToggle = {
   label: '플레이나누 병행',
   hint: '켜면 플레이나누와 어긋나는 콘솔 기능을 막습니다.',
 }
+// 끄면 막아 둔 기능이 바로 풀려 마스터만 바꾼다 — 서버(admin-api game.settingsUpdate)도 거절한다.
+const PLAYNANOO_MASTER_ONLY = { playnanoo: '마스터만 바꿀 수 있습니다.' }
 
 const FRIEND_FIELDS: LimitField[] = [
   {
@@ -1484,6 +1486,7 @@ export default function Settings({
             toggle={PLAYNANOO_TOGGLE}
             confirmTitle="플레이나누 설정을 바꿀까요?"
             onSaved={() => forgetGameSettings(target)}
+            blocked={isMaster ? undefined : PLAYNANOO_MASTER_ONLY}
           />}
           {/* 마스터만 본다 — 서버도 마스터가 아니면 거절한다(admin-api MASTER_ONLY_ACTIONS). */}
           {generalSub === 'reset' && isMaster && <ResetAllPlayersCard target={target} report={report} onOpenGate={() => setTab('access', 'maintenance')} />}

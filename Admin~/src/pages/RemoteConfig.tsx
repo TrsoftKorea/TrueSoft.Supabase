@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { GripVertical, Plus, Pencil, Trash2 } from 'lucide-react'
-import { FIELD_DESCRIPTION_MAX, FIELD_META_MAX, descriptionAt, fieldRows, metaFrom, moveField, type FieldMeta, type FieldRow } from './remoteConfig/FieldMeta'
+import { FIELD_DESCRIPTION_MAX, FIELD_META_MAX, descriptionAt, fieldPaths, fieldRows, metaFrom, moveField, type FieldMeta, type FieldRow } from './remoteConfig/FieldMeta'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { usePendingChanges } from '../lib/pendingChanges'
@@ -131,11 +131,13 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
   /** 주면 설명 칸이 보인다. 게시 전인 키처럼 설명을 적을 곳이 없으면 주지 않는다. */
   descriptions?: DescriptionEdit
 }) {
-  const isNew = itemKey === null
+  // 추가 창에서 값을 담은 뒤에는 그 필드의 수정 창이 된다 — 설명만 실패해 다시 누를 때 방금 담은 이름에 「이미 있는 필드명」으로 막히지 않게.
+  const [editingKey, setEditingKey] = useState(itemKey)
+  const isNew = editingKey === null
   const [key, setKey] = useState(itemKey ?? '')
-  const [type, setType] = useState<ValueType>(() => (isNew ? 'string' : detectValueType(currentValue)))
+  const [type, setType] = useState<ValueType>(() => (itemKey === null ? 'string' : detectValueType(currentValue)))
   const [text, setText] = useState(() => {
-    if (isNew) return ''
+    if (itemKey === null) return ''
     if (type === 'json') return JSON.stringify(currentValue, null, 2)
     return String(currentValue)
   })
@@ -146,8 +148,8 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
   const [ownDesc, setOwnDesc] = useState(() => (itemKey ? descriptions?.initial[itemKey] ?? '' : ''))
   const [subDesc, setSubDesc] = useState<Record<string, string>>(() =>
     Object.fromEntries((descriptions?.subFields ?? []).map((f) => [f.path, descriptions?.initial[f.path] ?? ''])))
-  // 값은 담겼는데 설명 저장만 실패했을 때 다시 눌러도 같은 값을 또 담지 않게.
-  const [valueStaged, setValueStaged] = useState(false)
+  // 마지막으로 담은 필드명·값 — 설명 저장만 실패해 다시 누를 때 같은 값은 또 담지 않고, 값을 고쳤으면 새 값을 담는다.
+  const [staged, setStaged] = useState<{ key: string; json: string } | null>(null)
   const tooLong = (s: string) => s.trim().length > FIELD_DESCRIPTION_MAX
   const anyTooLong = tooLong(ownDesc) || Object.values(subDesc).some(tooLong)
 
@@ -164,7 +166,10 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       setError(parsed.error)
       return
     }
-    const valueChanged = !valueStaged && (isNew || JSON.stringify(parsed.value) !== JSON.stringify(currentValue))
+    const valueJson = JSON.stringify(parsed.value)
+    const valueChanged = staged
+      ? staged.key !== key.trim() || staged.json !== valueJson
+      : isNew || valueJson !== JSON.stringify(currentValue)
     const nextDesc: Record<string, string> = descriptions ? { ...subDesc, [key.trim()]: ownDesc } : {}
     const descChanged = !!descriptions && Object.entries(nextDesc).some(([p, d]) => d.trim() !== (descriptions.initial[p] ?? '').trim())
     if (!valueChanged && !descChanged) { onSaved(); return }
@@ -173,12 +178,13 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       if (valueChanged) {
         if (save) await save(key.trim(), parsed.value)
         else await callAdmin(target, 'remoteConfig.stageItem', { key: configKey, itemKey: key.trim(), itemValue: parsed.value })
-        setValueStaged(true)
+        setStaged({ key: key.trim(), json: valueJson })
+        if (isNew) setEditingKey(key.trim())
       }
       if (descChanged) {
         const failed = await descriptions!.save(nextDesc)
         if (failed) {
-          setError(valueChanged || valueStaged ? `값은 변경 관리에 담았지만 설명은 저장하지 못했습니다. ${failed}` : failed)
+          setError(valueChanged || staged ? `값은 변경 관리에 담았지만 설명은 저장하지 못했습니다. ${failed}` : failed)
           return
         }
       }
@@ -189,15 +195,18 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
     } finally { setLoading(false) }
   }
 
+  // 값을 담은 적이 있으면 닫을 때도 저장처럼 마친다 — 화면이 변경 관리를 다시 읽어 담긴 값이 표·미게시 목록에 보인다.
+  const close = staged ? onSaved : onClose
+
   return (
     <EditDialog
       error={error || undefined}
       title={isNew ? (titles?.add ?? '필드 추가') : (titles?.edit ?? '필드 수정')}
-      description={isNew ? undefined : itemKey}
+      description={isNew ? undefined : editingKey ?? undefined}
       busy={loading}
-      onClose={onClose}
+      onClose={close}
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
+        <Button variant="outline" onClick={close} disabled={loading}>취소</Button>
         <Button variant="primary" onClick={() => { void submit() }} disabled={loading || !key.trim() || anyTooLong}>
           {loading ? '저장 중…' : '저장'}
         </Button>
@@ -381,13 +390,15 @@ export default function RemoteConfig({
     const next = [...liveKeys]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved!)
+    // 실패하면 다시 불러오지 않고 곧바로 되돌린다 — 다시 불러오기까지 실패하면 화면과 서버 순서가 갈린다.
+    const before = rows
     setRows((prev) => prev.map((r) => ({ ...r, sort_order: next.indexOf(r.key) + 1 })))
     setReordering(true)
     try {
       await callAdmin(target, 'remoteConfig.reorder', { keys: next })
     } catch (e: unknown) {
+      setRows(before)
       report(e, '순서를 저장하지 못했습니다.')
-      await reloadRows()
     } finally {
       setReordering(false)
     }
@@ -494,6 +505,8 @@ export default function RemoteConfig({
   const selected = selectedKey ? effectiveOf(selectedKey) : null
   const selectedMeta = selectedKey ? rows.find((r) => r.key === selectedKey)?.field_meta ?? null : null
   const selectedFields = selected ? fieldRows(selected.value_json, selectedMeta) : []
+  // 설명·차례를 저장할 때 화면(대기 값) 밖에서 남길 필드 — 게시된 값에 아직 있는 것만.
+  const selectedLivePaths = fieldPaths(selectedKey ? rows.find((r) => r.key === selectedKey)?.value_json : null)
   const selectedItems: [string, unknown][] = selectedFields.filter((f) => f.depth === 0).map((f) => [f.name, f.value])
   // 게시 전인 키는 서버에 없어 설명·차례를 적을 곳이 없다.
   const fieldMetaEditable = !!selectedKey && liveKeys.includes(selectedKey) && !selected?.deleted
@@ -507,7 +520,7 @@ export default function RemoteConfig({
     const moved = moveField(selectedFields, from, to)
     if (!moved) return
     setFieldError('')
-    void saveFieldMeta(selectedKey, metaFrom(moved, descriptionsOf(selectedMeta), selectedMeta)).then((failed) => { if (failed) setFieldError(failed) })
+    void saveFieldMeta(selectedKey, metaFrom(moved, descriptionsOf(selectedMeta), selectedMeta, selectedLivePaths)).then((failed) => { if (failed) setFieldError(failed) })
   }
 
   /**
@@ -522,7 +535,7 @@ export default function RemoteConfig({
       initial: Object.fromEntries((selectedMeta ?? []).map((m) => [m.path, m.description ?? ''])),
       save: (next) => {
         const merged = { ...descriptionsOf(selectedMeta), ...next }
-        const meta = metaFrom(selectedFields, merged, selectedMeta).map((m) =>
+        const meta = metaFrom(selectedFields, merged, selectedMeta, selectedLivePaths).map((m) =>
           m.path in next ? (next[m.path]!.trim() ? { path: m.path, description: next[m.path]!.trim() } : { path: m.path }) : m)
         for (const [path, d] of Object.entries(next)) {
           if (!meta.some((m) => m.path === path) && d.trim()) meta.push({ path, description: d.trim() })

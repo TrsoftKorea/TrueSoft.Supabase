@@ -224,8 +224,8 @@ function VersionCard({ gate, loading, save, report, bypass }: {
       <div className="space-y-2">
         <CardHeader title="최소 버전" description="이보다 낮은 버전의 게임은 업데이트 안내를 띄우고 들어가지 않습니다." />
         <AppliesTo bypass={bypass}>
-          <p>SDK 0.5.0 이상으로 만들고 게임이 앱 상태 확인을 부르는 빌드에만 안내가 뜹니다.</p>
-          <p>그보다 옛 빌드는 버전이 낮아도 그대로 들어옵니다 — 서버는 버전으로 요청을 막지 않습니다.</p>
+          <p>SDK 0.6.0 이상 빌드는 서버가 요청을 막아, 게임 중인 플레이어도 1분 안에 끊깁니다.</p>
+          <p>그보다 옛 빌드는 서버가 막지 못합니다. SDK 0.5.0 이상으로 만들고 게임이 앱 상태 확인을 부르는 빌드만 업데이트 안내를 봅니다.</p>
         </AppliesTo>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -250,7 +250,7 @@ function VersionCard({ gate, loading, save, report, bypass }: {
       <ConfirmDialog
         open={flow.confirming}
         title="버전을 바꿀까요?"
-        description="새로 들어오는 플레이어부터 곧바로 적용됩니다."
+        description="SDK 0.6.0 이상 빌드는 버전이 낮으면 들어오지 못하고, 게임 중인 플레이어도 다음 요청부터 막힙니다."
         confirmLabel="저장"
         busy={flow.saving}
         error={flow.error}
