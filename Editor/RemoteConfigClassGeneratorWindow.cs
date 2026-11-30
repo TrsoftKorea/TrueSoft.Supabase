@@ -266,7 +266,7 @@ namespace TrueBase.Editor
                 EditorPrefs.SetString(PrefsKeyRcClassName, _rcClassName);
             }
 
-            _rcFields = RemoteConfigClassGenerator.ParseJsonToFields(row.ValueJson);
+            _rcFields = RemoteConfigClassGenerator.ParseJsonToFields(row.ValueJson, row.FieldMeta);
             if (_rcFields.Count == 0)
             {
                 EditorUtility.DisplayDialog(RcDialogTitle, "파싱할 필드가 없습니다. value_json을 확인하세요.", "확인");

@@ -167,6 +167,12 @@ alter table public.game_settings add column if not exists guest_inactive_days in
 -- web_withdrawal — 고객센터 웹 「계정 삭제」에서 예약·취소를 받는지. 플레이나누 병행 게임은 끈다 — 웹은 Supabase 쪽만
 -- 바꿔 나누 계정과 삭제·취소가 갈린다. 끄면 그 화면은 게임 설정에서 지우라고만 안내한다.
 alter table public.game_settings add column if not exists web_withdrawal boolean not null default true;
+-- playnanoo — 플레이나누 병행 게임인지. 켜면 운영 콘솔이 Supabase 쪽만 바꿔 나누와 갈리는 일을 막는다.
+-- 탈퇴 취소(나누 탈퇴가 남아 유예 동안 로그인 못 함)·바로 삭제와 플레이어 전체 초기화(다음 로그인에 나누 데이터가 새 계정으로
+-- 돌아옴)·닉네임 변경(로그인마다 나누 닉네임으로 다시 덮임)·오래 접속하지 않은 게스트 정리(같은 까닭으로 되돌아옴).
+-- 게임 안 취소·탈퇴·닉네임 변경은 나누까지 함께 처리한다. 취소·닉네임은 admin-api 가, 삭제는 ts_admin_withdrawal_delete_now,
+-- 전체 초기화는 ts_admin_reset_all_players, 게스트 정리는 ts_guest_inactive_sweep 이 막는다.
+alter table public.game_settings add column if not exists playnanoo boolean not null default false;
 insert into public.game_settings (id) values (1) on conflict (id) do nothing;
 alter table public.game_settings enable row level security;
 -- [의도적] 정책 없음 — 아래 함수만 쓴다.
@@ -239,6 +245,7 @@ begin
   return (select jsonb_build_object('time_zone', s.time_zone, 'default_language', s.default_language,
                                     'withdrawal_delay_days', s.withdrawal_delay_days,
                                     'guest_inactive_days', s.guest_inactive_days, 'web_withdrawal', s.web_withdrawal,
+                                    'playnanoo', s.playnanoo,
                                     'updated_at', s.updated_at, 'updated_by', s.updated_by,
                                     'example_deadline', public.ts_withdrawal_deadline(s.withdrawal_delay_days))
             from public.game_settings s where s.id = 1);
@@ -249,9 +256,11 @@ $$;
 drop function if exists public.ts_admin_game_settings_update(text, text);
 drop function if exists public.ts_admin_game_settings_update(text, text, text);
 drop function if exists public.ts_admin_game_settings_update(text, text, text, int);
+drop function if exists public.ts_admin_game_settings_update(text, text, text, int, int, boolean);
 create or replace function public.ts_admin_game_settings_update(
   p_time_zone text default null, p_by text default null, p_default_language text default null,
-  p_withdrawal_delay_days int default null, p_guest_inactive_days int default null, p_web_withdrawal boolean default null)
+  p_withdrawal_delay_days int default null, p_guest_inactive_days int default null, p_web_withdrawal boolean default null,
+  p_playnanoo boolean default null)
 returns jsonb
 language plpgsql
 security definer
@@ -281,6 +290,7 @@ begin
          withdrawal_delay_days = coalesce(p_withdrawal_delay_days, withdrawal_delay_days),
          guest_inactive_days = coalesce(p_guest_inactive_days, guest_inactive_days),
          web_withdrawal = coalesce(p_web_withdrawal, web_withdrawal),
+         playnanoo = coalesce(p_playnanoo, playnanoo),
          updated_at = now(), updated_by = p_by
    where id = 1;
   return public.ts_admin_game_settings_get();
@@ -288,11 +298,11 @@ end;
 $$;
 
 comment on function public.ts_admin_game_settings_get() is '게임 시간대·기본 언어·탈퇴 설정 조회. service_role 전용.';
-comment on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean) is '게임 시간대·기본 언어·탈퇴 설정 변경(넘긴 값만). 바꿔도 지난 날짜별 기록·이미 예약된 탈퇴·이미 만든 예약은 그대로다. service_role 전용.';
+comment on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean, boolean) is '게임 시간대·기본 언어·탈퇴 설정 변경(넘긴 값만). 바꿔도 지난 날짜별 기록·이미 예약된 탈퇴·이미 만든 예약은 그대로다. service_role 전용.';
 revoke all on function public.ts_admin_game_settings_get() from public, anon, authenticated;
-revoke all on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean) from public, anon, authenticated;
+revoke all on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.ts_admin_game_settings_get() to service_role;
-grant execute on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean) to service_role;
+grant execute on function public.ts_admin_game_settings_update(text, text, text, int, int, boolean, boolean) to service_role;
 
 
 -- #############################################################################
@@ -333,6 +343,16 @@ alter table public.user_profiles add column if not exists user_id text;
 alter table public.user_profiles add column if not exists account_id uuid;
 alter table public.user_profiles add column if not exists server_id uuid;
 alter table public.user_profiles add column if not exists withdrawn_at timestamptz;
+-- 탈퇴 신청 시각·신청한 곳(콘솔 탈퇴 신청 목록 전용, 플레이어 읽기 grant 에 넣지 않는다). 이 칸이 생기기 전 신청은 null.
+alter table public.user_profiles add column if not exists withdrawal_requested_at timestamptz;
+alter table public.user_profiles add column if not exists withdrawal_source text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'user_profiles_withdrawal_source_check') then
+    alter table public.user_profiles add constraint user_profiles_withdrawal_source_check
+      check (withdrawal_source is null or withdrawal_source in ('game', 'web', 'guest_inactive', 'admin'));
+  end if;
+end $$;
 alter table public.user_profiles add column if not exists last_activity_at timestamptz default now();
 alter table public.user_profiles add column if not exists country_code text;
 alter table public.user_profiles add column if not exists platform text;
@@ -3140,7 +3160,7 @@ begin
 
   -- 탈퇴 예약 취소(해당 계정의 모든 프로필 행)
   update public.user_profiles
-  set withdrawn_at = null
+  set withdrawn_at = null, withdrawal_requested_at = null, withdrawal_source = null
   where account_id = p_account_id;
 
   return jsonb_build_object('ok', true);
@@ -3254,10 +3274,12 @@ begin
 
   v_scheduled_at := public.ts_withdrawal_deadline(v_delay_days);
 
-  insert into public.user_profiles (user_id, account_id, withdrawn_at)
-  values (v_user_id, v_account_id, v_scheduled_at)
+  insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
+  values (v_user_id, v_account_id, v_scheduled_at, now(), 'game')
   on conflict (account_id) do update set
-    withdrawn_at = excluded.withdrawn_at
+    withdrawn_at = excluded.withdrawn_at,
+    withdrawal_requested_at = excluded.withdrawal_requested_at,
+    withdrawal_source = excluded.withdrawal_source
   returning withdrawn_at into scheduled_at;
 
   if scheduled_at is null then
@@ -5160,15 +5182,54 @@ alter table public.remote_config add column if not exists enabled boolean not nu
 -- category, poll_interval_seconds, client_version_min/max, max_stale_seconds 컬럼 제거됨
 alter table public.remote_config add column if not exists description text;
 alter table public.remote_config add column if not exists requires_auth boolean not null default false;
+-- 콘솔 표의 순서. 처음엔 등록한 순서이고 운영자가 끌어 바꾼다. 게임은 읽지 않는다.
+alter table public.remote_config add column if not exists sort_order int;
+-- 값 안 필드의 설명·순서. [{"path":"battle.hp","description":"…"}, …] — 배열 순서가 같은 부모 아래 필드의 순서.
+-- jsonb 는 필드 순서를 지키지 않아 값과 따로 둔다. 게임은 읽지 않고 콘솔과 클래스 생성기만 쓴다.
+alter table public.remote_config add column if not exists field_meta jsonb;
 
--- updated_at 자동 갱신 (Retool UPDATE 시에도 일관되게 갱신)
+-- 새 키는 맨 뒤 순번을 받는다 — 순서를 정하지 않은 표가 등록한 순서로 보이게.
+create or replace function public.ts_remote_config_set_sort_order()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.sort_order is null then
+    select coalesce(max(sort_order), 0) + 1 into new.sort_order from public.remote_config;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists tr_remote_config_set_sort_order on public.remote_config;
+create trigger tr_remote_config_set_sort_order
+  before insert on public.remote_config
+  for each row
+  execute function public.ts_remote_config_set_sort_order();
+revoke all on function public.ts_remote_config_set_sort_order() from public, anon, authenticated;
+
+-- 순번이 없는 옛 키는 마지막 수정 시각 순으로 뒤에 붙인다(등록 시각은 남아 있지 않다).
+with todo as (
+  select rc.key,
+         (select coalesce(max(sort_order), 0) from public.remote_config)
+           + row_number() over (order by rc.updated_at, rc.key) as ord
+    from public.remote_config rc
+   where rc.sort_order is null
+)
+update public.remote_config rc set sort_order = t.ord from todo t where rc.key = t.key;
+
+-- updated_at 은 게임이 받는 값(값·켜짐·로그인 필요)이 바뀔 때만 올린다 — 설명·순서만 바꿨는데
+-- 올리면 게임의 "바뀐 것만 받기"가 헛되이 다시 받는다.
 create or replace function public.ts_remote_config_set_updated_at()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
 begin
-  new.updated_at := now();
+  if (new.value_json, new.enabled, new.requires_auth) is distinct from (old.value_json, old.enabled, old.requires_auth) then
+    new.updated_at := now();
+  end if;
   return new;
 end;
 $$;
@@ -5290,6 +5351,80 @@ grant execute on function public.ts_remote_config_get(text[])                   
 grant execute on function public.ts_admin_remote_config_operator_values()               to service_role;
 grant execute on function public.ts_admin_remote_config_operator_set(text, jsonb, text) to service_role;
 
+-- 콘솔 표의 설명·순서는 게임이 받는 값이 아니라 게시를 거치지 않고 바로 저장한다.
+create or replace function public.ts_admin_remote_config_set_description(p_key text, p_description text, p_by text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v text := nullif(btrim(coalesce(p_description, '')), '');
+begin
+  if v is not null and char_length(v) > 200 then
+    raise exception 'remote_config_description_too_long';
+  end if;
+  update public.remote_config set description = v where key = p_key;
+  if not found then
+    raise exception 'remote_config_key_not_found: %', p_key;
+  end if;
+end;
+$$;
+
+-- 목록에 없는 키는 그대로 둔다.
+create or replace function public.ts_admin_remote_config_reorder(p_keys text[], p_by text default null)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.remote_config rc
+     set sort_order = o.ord
+    from unnest(p_keys) with ordinality as o(key, ord)
+   where rc.key = o.key
+     and rc.sort_order is distinct from o.ord::int;
+$$;
+
+create or replace function public.ts_admin_remote_config_set_field_meta(p_key text, p_meta jsonb, p_by text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare e jsonb;
+begin
+  if p_meta is not null and jsonb_typeof(p_meta) <> 'array' then
+    raise exception 'remote_config_field_meta_invalid';
+  end if;
+  if p_meta is not null and jsonb_array_length(p_meta) > 500 then
+    raise exception 'remote_config_field_meta_invalid';
+  end if;
+  for e in select value from jsonb_array_elements(coalesce(p_meta, '[]'::jsonb)) loop
+    if jsonb_typeof(e) <> 'object' or jsonb_typeof(e->'path') <> 'string' or btrim(e->>'path') = ''
+       or (e ? 'description' and jsonb_typeof(e->'description') not in ('string', 'null'))
+       or char_length(coalesce(e->>'description', '')) > 200 then
+      raise exception 'remote_config_field_meta_invalid';
+    end if;
+  end loop;
+  update public.remote_config
+     set field_meta = case when p_meta is null or jsonb_array_length(p_meta) = 0 then null else p_meta end
+   where key = p_key;
+  if not found then
+    raise exception 'remote_config_key_not_found: %', p_key;
+  end if;
+end;
+$$;
+
+comment on function public.ts_admin_remote_config_set_field_meta(text, jsonb, text) is '원격 설정 값 안 필드의 설명·순서 바로 저장. service_role 전용.';
+revoke all on function public.ts_admin_remote_config_set_field_meta(text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_remote_config_set_field_meta(text, jsonb, text) to service_role;
+
+comment on function public.ts_admin_remote_config_set_description(text, text, text) is '원격 설정 키 설명 바로 저장(200자). service_role 전용.';
+comment on function public.ts_admin_remote_config_reorder(text[], text) is '원격 설정 콘솔 표 순서 바로 저장. service_role 전용.';
+revoke all on function public.ts_admin_remote_config_set_description(text, text, text) from public, anon, authenticated;
+revoke all on function public.ts_admin_remote_config_reorder(text[], text)             from public, anon, authenticated;
+grant execute on function public.ts_admin_remote_config_set_description(text, text, text) to service_role;
+grant execute on function public.ts_admin_remote_config_reorder(text[], text)             to service_role;
+
 
 -- #############################################################################
 -- 09. 자동화 크론 잡
@@ -5346,6 +5481,88 @@ $$;
 comment on function public.ts_withdrawal_due_accounts(int) is '탈퇴 유예가 지났는데 아직 지워지지 않은 계정. withdrawal-sweep 전용.';
 revoke all on function public.ts_withdrawal_due_accounts(int) from public, anon, authenticated;
 grant execute on function public.ts_withdrawal_due_accounts(int) to service_role;
+
+-- 위와 같은 조건(유예가 지난 계정만)으로 한 계정 — withdrawal-sweep 의 바로 삭제가 인증 없이 불려도 일정보다 일찍 지우지 않게.
+create or replace function public.ts_withdrawal_due_account(p_account uuid)
+returns table (account_id uuid, user_id text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.account_id, p.user_id
+  from public.user_profiles p
+  where p.account_id = p_account
+    and p.withdrawn_at is not null
+    and p.withdrawn_at <= now()
+  limit 1;
+$$;
+
+comment on function public.ts_withdrawal_due_account(uuid) is '그 계정이 유예가 지나 지울 차례면 한 줄. withdrawal-sweep 의 바로 삭제 전용.';
+revoke all on function public.ts_withdrawal_due_account(uuid) from public, anon, authenticated;
+grant execute on function public.ts_withdrawal_due_account(uuid) to service_role;
+
+-- 운영 콘솔 「플레이어 › 탈퇴 신청」. 삭제 예정 시각이 지나 정리를 기다리는 계정(최대 30분)도 보인다.
+create or replace function public.ts_admin_withdrawal_list()
+returns table (
+  account_id   uuid,
+  user_id      text,
+  display_name text,
+  requested_at timestamptz,
+  withdrawn_at timestamptz,
+  source       text
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.account_id, p.user_id, d.display_name, p.withdrawal_requested_at, p.withdrawn_at, p.withdrawal_source
+  from public.user_profiles p
+  left join lateral (
+    select x.display_name from public.display_names x
+     where x.account_id = p.account_id order by x.updated_at desc limit 1) d on true
+  where p.withdrawn_at is not null
+    and p.account_id is not null
+  order by p.withdrawn_at
+  limit 1000;
+$$;
+
+comment on function public.ts_admin_withdrawal_list() is '탈퇴 신청(삭제 대기) 계정 목록, 삭제 임박 순. 운영 콘솔 전용.';
+revoke all on function public.ts_admin_withdrawal_list() from public, anon, authenticated;
+grant execute on function public.ts_admin_withdrawal_list() to service_role;
+
+-- 콘솔 플레이어 상세의 「삭제」(마스터 전용) — 삭제 시각을 지금으로 적는다. 지우는 것은 admin-api 가 이어서 부르는
+-- withdrawal-sweep(그 계정 하나). 그 호출이 실패해도 시각이 지났으므로 30분마다 도는 정리 작업이 지운다.
+-- 탈퇴 신청 중이 아니던 계정은 신청한 곳을 'admin' 으로 남기고, 신청 중이면 신청 기록을 그대로 둔다.
+create or replace function public.ts_admin_withdrawal_delete_now(p_account uuid, p_by text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_account is null or not exists (select 1 from auth.users where id = p_account) then
+    raise exception 'withdrawal_delete_account_missing';
+  end if;
+  -- 플레이나누 병행 게임은 Supabase 계정만 지우면 다음 로그인에 나누 데이터가 새 계정으로 돌아온다(1절 playnanoo).
+  if coalesce((select playnanoo from public.game_settings where id = 1), false) then
+    raise exception 'withdrawal_delete_playnanoo';
+  end if;
+  insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
+  values (p_account::text, p_account, now(), now(), 'admin')
+  on conflict (account_id) do update set
+    withdrawn_at            = least(coalesce(public.user_profiles.withdrawn_at, now()), now()),
+    withdrawal_requested_at = case when public.user_profiles.withdrawn_at is null then now()
+                                   else public.user_profiles.withdrawal_requested_at end,
+    withdrawal_source       = case when public.user_profiles.withdrawn_at is null then 'admin'
+                                   else public.user_profiles.withdrawal_source end;
+end;
+$$;
+
+comment on function public.ts_admin_withdrawal_delete_now(uuid, text) is '계정의 삭제 시각을 지금으로 적는다(콘솔 플레이어 상세의 삭제, 마스터 전용). 지우는 건 withdrawal-sweep.';
+revoke all on function public.ts_admin_withdrawal_delete_now(uuid, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_withdrawal_delete_now(uuid, text) to service_role;
 
 -- withdrawal-sweep 은 인증 없이 열려 있다 — 마지막 시작 시각으로 짧은 간격의 재호출을 건너뛴다.
 create table if not exists public.withdrawal_sweep_state (
@@ -5678,6 +5895,10 @@ begin
   if coalesce(v_days, 0) <= 0 then
     return 0;
   end if;
+  -- 플레이나누 병행 게임(1절 playnanoo)은 지우지 않는다 — 돌아온 게스트가 나누 데이터로 새 계정이 돼 신규 플레이어로 처리된다.
+  if coalesce((select playnanoo from public.game_settings where id = 1), false) then
+    return 0;
+  end if;
 
   -- 마지막 접속 = 로그인·토큰 갱신·접속 신호·세션 등록·저장·날짜별 접속 기록 중 가장 늦은 것.
   -- 옛 빌드(접속 신호 없음)는 자동 로그인 복원만으로 들어와 일부 기록만 남기므로 남는 기록을 전부 본다.
@@ -5700,9 +5921,10 @@ begin
      order by u.created_at
      limit greatest(1, least(coalesce(p_limit, 40), 200))
   )
-  insert into public.user_profiles (user_id, account_id, withdrawn_at)
-  select c.id::text, c.id, now() from cand c
-  on conflict (account_id) do update set withdrawn_at = excluded.withdrawn_at;
+  insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
+  select c.id::text, c.id, now(), now(), 'guest_inactive' from cand c
+  on conflict (account_id) do update set withdrawn_at = excluded.withdrawn_at,
+    withdrawal_requested_at = excluded.withdrawal_requested_at, withdrawal_source = excluded.withdrawal_source;
   get diagnostics v_n = row_count;
   return v_n;
 end;
@@ -6460,6 +6682,7 @@ declare
 begin
   select jsonb_build_object(
     'account_id',       p.account_id,
+    'user_id',          p.user_id,
     'display_name',     d.display_name,
     'is_guest',         u.is_anonymous,
     'platform',         p.platform,
@@ -7681,7 +7904,7 @@ grant execute on function public.ts_admin_user_data_reset(uuid, text) to service
 -- 문의(support_*) — 법정 보관이라 계정 칸만 비고 유저 ID 로 남는다, 통계(일별 접속·동시접속자·채팅 수·사용량), 쿠폰 사용 기록
 -- (이미 쓴 코드가 다시 쓰이지 않게), 우편 발송 내역(mail_batches — 나중에 들어온 플레이어에게 보내던 배달은 멈춘다, 안 그러면
 -- 다시 가입한 베타 플레이어가 그 우편을 또 받는다), 운영 계정(구글·애플 계정은 다시 가입해도 유저 ID 가 같아 그대로 통한다).
--- 플레이나누 병행 게임은 나누 쪽 데이터가 남아 다음 로그인에 되돌아온다 — 그쪽은 따로 지운다.
+-- 플레이나누 병행 게임(1절 playnanoo)은 막는다 — 나누 쪽 데이터가 남아 다음 로그인에 되돌아온다.
 -- 안전장치: 점검 중에만 돈다(접속한 플레이어가 지우는 사이에 다시 쓰지 않게), 확인 글자가 정확히 맞아야 한다.
 -- 콘솔은 마스터만 부르고 프로젝트 이름을 한 번 더 입력받는다.
 -- [주의] 콘솔(PostgREST)을 거치면 조건 없는 delete 를 막는 장치(safeupdate)가 켜져 있어 모든 delete 에 where 를 단다.
@@ -7709,6 +7932,9 @@ begin
   end if;
   if not public.ts_maintenance_active() then
     raise exception 'reset_all_requires_maintenance';
+  end if;
+  if coalesce((select playnanoo from public.game_settings where id = 1), false) then
+    raise exception 'reset_all_playnanoo';
   end if;
 
   foreach v_t in array v_tables loop
@@ -10890,7 +11116,7 @@ begin
               d.params->>'description')
       on conflict (key) do update set
         value_json = excluded.value_json, enabled = excluded.enabled,
-        requires_auth = excluded.requires_auth, description = excluded.description,
+        requires_auth = excluded.requires_auth,
         updated_at = now(), version = public.remote_config.version + 1;
 
     elsif v_key = 'remote_config.update' then
@@ -10902,7 +11128,7 @@ begin
               d.params->>'description')
       on conflict (key) do update set
         value_json = excluded.value_json, enabled = excluded.enabled,
-        requires_auth = excluded.requires_auth, description = excluded.description,
+        requires_auth = excluded.requires_auth,
         updated_at = now(), version = public.remote_config.version + 1;
 
     elsif v_key = 'remote_config.delete' then
@@ -11024,7 +11250,7 @@ begin
       select * from jsonb_populate_record(null::public.remote_config, v_before)
       on conflict (key) do update set
         value_json = excluded.value_json, updated_at = excluded.updated_at, version = excluded.version,
-        enabled = excluded.enabled, description = excluded.description, requires_auth = excluded.requires_auth;
+        enabled = excluded.enabled, requires_auth = excluded.requires_auth;
 
     else
       raise exception 'schema_revert_not_implemented: %', v_key;
@@ -16283,9 +16509,10 @@ begin
   select max(withdrawn_at) into v_at from public.user_profiles where account_id = p_account and withdrawn_at is not null;
   if v_at is null then
     v_at := public.ts_withdrawal_deadline(public.ts_withdrawal_delay_days());
-    insert into public.user_profiles (user_id, account_id, withdrawn_at)
-    values (p_account::text, p_account, v_at)
-    on conflict (account_id) do update set withdrawn_at = excluded.withdrawn_at;
+    insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
+    values (p_account::text, p_account, v_at, now(), 'web')
+    on conflict (account_id) do update set withdrawn_at = excluded.withdrawn_at,
+      withdrawal_requested_at = excluded.withdrawal_requested_at, withdrawal_source = excluded.withdrawal_source;
     -- 게임 안 탈퇴 예약과 같이 재설치 복구를 막는다.
     delete from public.anonymous_recovery_tokens where account_id = p_account;
   end if;

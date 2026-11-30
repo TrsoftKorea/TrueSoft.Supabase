@@ -8,6 +8,10 @@
 // 유예가 지나면 취소도 막힌다) 10분 안의 재호출은 건너뛰므로 인증 없이 받는다(verify_jwt 끔). cron 이 키 없이 부를 수 있게 하려는 것이다.
 // 응답에는 성공 여부만 싣는다. 실패는 로그에 남기고, 2시간 뒤 ts_withdrawal_overdue_check 가 남은 계정을 보고 실패로 끝낸다.
 //
+// 본문에 { account_id } 가 있으면 그 계정 하나만 지운다 — 운영 콘솔의 「바로 삭제」(admin-api 가 삭제 시각을 지금으로 당긴 뒤 부른다).
+// 이때도 유예가 지난 계정만 지우므로(ts_withdrawal_due_account) 인증 없이 받아도 일정보다 일찍 지워지는 계정은 없고,
+// 콘솔이 기다리고 있으므로 10분 간격 검사는 건너뛴다.
+//
 // 필요한 값: APPLE_TEAM_ID·APPLE_KEY_ID·APPLE_PRIVATE_KEY (운영 콘솔 "설정" 또는 Edge Function Secrets, apple-token 과 같은 값).
 // 없으면 애플 철회만 건너뛰고 삭제는 한다.
 
@@ -119,6 +123,64 @@ function countCall(name: string, req: Request): void {
 }
 // ═══ END usage-count ═══
 
+type Db = ReturnType<typeof createClient>;
+type DueRow = { account_id: string; user_id: string };
+type AppleCtx = { keys: AppleKeys | null; configured: boolean };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function appleCtx(): Promise<AppleCtx> {
+  const keys = {
+    teamId: await serverConfig("APPLE_TEAM_ID"),
+    keyId: await serverConfig("APPLE_KEY_ID"),
+    privateKey: await serverConfig("APPLE_PRIVATE_KEY"),
+  };
+  return { keys, configured: !!(keys.teamId && keys.keyId && keys.privateKey) };
+}
+
+// 한 계정 지우기 — 탈퇴 기록 → 애플 연결 끊기 → 계정 삭제. 정기 정리와 콘솔의 「바로 삭제」가 함께 쓴다.
+async function closeAccount(db: Db, row: DueRow, apple: AppleCtx, note: string): Promise<"deleted" | "failed"> {
+  try {
+    await db.from("account_closures").upsert(
+      { user_id: row.user_id, account_id: row.account_id, closed_at: new Date().toISOString(), note },
+      { onConflict: "user_id" },
+    );
+
+    // 계정이 지워지면 보관한 애플 토큰도 함께 지워져 다시는 끊을 수 없다 — 여기가 마지막 기회다.
+    // 그래서 토큰을 읽지 못했으면 이번에는 지우지 않는다("토큰 없음"으로 읽고 지우면 영영 못 끊는다).
+    const { data: token, error: tokenError } = await db
+      .from("apple_auth_tokens").select("client_id, refresh_token").eq("account_id", row.account_id).maybeSingle();
+    if (tokenError) {
+      console.error(`[withdrawal-sweep] 애플 토큰 조회 실패 — 다음 회차로 미룸: ${tokenError.message}, account=${row.account_id}`);
+      return "failed";
+    }
+    if (token) {
+      if (!apple.configured) {
+        console.warn(`[withdrawal-sweep] APPLE_* 값이 없어 애플 연결을 끊지 못했습니다. account=${row.account_id}`);
+      } else {
+        // 철회는 이용자 요청인 삭제를 막지 않는다 — 키 형식 오류·시간 초과로 던져도 삭제는 진행한다(withdrawal-guard 와 같다).
+        try {
+          const r = await revokeRefreshToken(apple.keys!, token.client_id, token.refresh_token);
+          if (!r.ok) console.warn(`[withdrawal-sweep] 애플 철회 실패(삭제는 진행): ${r.detail}, account=${row.account_id}`);
+        } catch (e) {
+          console.warn(`[withdrawal-sweep] 애플 철회 중 예외(삭제는 진행): ${e instanceof Error ? e.message : e}, account=${row.account_id}`);
+        }
+      }
+    }
+
+    const del = await db.auth.admin.deleteUser(row.account_id, false);
+    // 그 사이 재로그인의 withdrawal-guard 가 먼저 지웠으면 결과는 같다.
+    if (del.error && !/not.?found/i.test(del.error.message)) {
+      console.error(`[withdrawal-sweep] 삭제 실패: ${del.error.message}, account=${row.account_id}`);
+      return "failed";
+    }
+    return "deleted";
+  } catch (e) {
+    console.error(`[withdrawal-sweep] 처리 중 예외: ${e instanceof Error ? e.message : e}, account=${row.account_id}`);
+    return "failed";
+  }
+}
+
 Deno.serve(async (req) => {
   countCall("withdrawal-sweep", req);
   const reply = (status: number, body: Record<string, unknown>) =>
@@ -127,6 +189,23 @@ Deno.serve(async (req) => {
   const db = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
+
+  // 콘솔의 「바로 삭제」 — 그 계정 하나만.
+  const body = await req.json().catch(() => null) as { account_id?: unknown } | null;
+  const only = typeof body?.account_id === "string" ? body.account_id : null;
+  if (only !== null) {
+    if (!UUID_RE.test(only)) return reply(400, { ok: false });
+    const { data: due, error: dueError } = await db.rpc("ts_withdrawal_due_account", { p_account: only });
+    if (dueError) {
+      console.error(`[withdrawal-sweep] 대상 조회 실패: ${dueError.message}`);
+      return reply(500, { ok: false });
+    }
+    const row = ((due ?? []) as DueRow[])[0];
+    if (!row) return reply(200, { ok: true, deleted: 0, failed: 0 });
+    const result = await closeAccount(db, row, await appleCtx(), "admin_delete_now");
+    console.log(`[withdrawal-sweep] 바로 삭제 ${result} account=${only}`);
+    return reply(result === "deleted" ? 200 : 500, { ok: result === "deleted", deleted: result === "deleted" ? 1 : 0, failed: result === "failed" ? 1 : 0 });
+  }
 
   // 동시에 여러 번 불리면 같은 목록을 두 번 처리해 애플 철회가 겹치고 두 번째 삭제가 실패로 남는다.
   const { data: started, error: startError } = await db.rpc("ts_withdrawal_sweep_try_start", { p_min_gap_seconds: MIN_GAP_SECONDS });
@@ -139,8 +218,7 @@ Deno.serve(async (req) => {
   const startedAt = Date.now();
   // 이번 호출에서 실패한 계정은 다시 집지 않는다 — 앞자리에 남아 같은 계정만 되풀이하지 않게.
   const attempted = new Set<string>();
-  let keys: AppleKeys | null = null;
-  let appleConfigured = false;
+  let apple: AppleCtx | null = null;
   let deleted = 0;
   let failed = 0;
 
@@ -152,64 +230,18 @@ Deno.serve(async (req) => {
       console.error(`[withdrawal-sweep] 대상 조회 실패: ${dueError.message}`);
       return reply(500, { ok: false });
     }
-    const rows = ((due ?? []) as { account_id: string; user_id: string }[])
+    const rows = ((due ?? []) as DueRow[])
       .filter((r) => !attempted.has(r.account_id))
       .slice(0, BATCH);
     if (rows.length === 0) break;
 
-    if (!keys) {
-      keys = {
-        teamId: await serverConfig("APPLE_TEAM_ID"),
-        keyId: await serverConfig("APPLE_KEY_ID"),
-        privateKey: await serverConfig("APPLE_PRIVATE_KEY"),
-      };
-      appleConfigured = !!(keys.teamId && keys.keyId && keys.privateKey);
-    }
+    apple ??= await appleCtx();
 
     for (const row of rows) {
       if (Date.now() - startedAt >= TIME_BUDGET_MS) break;
       attempted.add(row.account_id);
-      try {
-        await db.from("account_closures").upsert(
-          { user_id: row.user_id, account_id: row.account_id, closed_at: new Date().toISOString(), note: "withdrawal_sweep" },
-          { onConflict: "user_id" },
-        );
-
-        // 계정이 지워지면 보관한 애플 토큰도 함께 지워져 다시는 끊을 수 없다 — 여기가 마지막 기회다.
-        // 그래서 토큰을 읽지 못했으면 이번에는 지우지 않는다("토큰 없음"으로 읽고 지우면 영영 못 끊는다).
-        const { data: token, error: tokenError } = await db
-          .from("apple_auth_tokens").select("client_id, refresh_token").eq("account_id", row.account_id).maybeSingle();
-        if (tokenError) {
-          failed++;
-          console.error(`[withdrawal-sweep] 애플 토큰 조회 실패 — 다음 회차로 미룸: ${tokenError.message}, account=${row.account_id}`);
-          continue;
-        }
-        if (token) {
-          if (!appleConfigured) {
-            console.warn(`[withdrawal-sweep] APPLE_* 값이 없어 애플 연결을 끊지 못했습니다. account=${row.account_id}`);
-          } else {
-            // 철회는 이용자 요청인 삭제를 막지 않는다 — 키 형식 오류·시간 초과로 던져도 삭제는 진행한다(withdrawal-guard 와 같다).
-            try {
-              const r = await revokeRefreshToken(keys!, token.client_id, token.refresh_token);
-              if (!r.ok) console.warn(`[withdrawal-sweep] 애플 철회 실패(삭제는 진행): ${r.detail}, account=${row.account_id}`);
-            } catch (e) {
-              console.warn(`[withdrawal-sweep] 애플 철회 중 예외(삭제는 진행): ${e instanceof Error ? e.message : e}, account=${row.account_id}`);
-            }
-          }
-        }
-
-        const del = await db.auth.admin.deleteUser(row.account_id, false);
-        // 그 사이 재로그인의 withdrawal-guard 가 먼저 지웠으면 결과는 같다.
-        if (del.error && !/not.?found/i.test(del.error.message)) {
-          failed++;
-          console.error(`[withdrawal-sweep] 삭제 실패: ${del.error.message}, account=${row.account_id}`);
-        } else {
-          deleted++;
-        }
-      } catch (e) {
-        failed++;
-        console.error(`[withdrawal-sweep] 처리 중 예외: ${e instanceof Error ? e.message : e}, account=${row.account_id}`);
-      }
+      if ((await closeAccount(db, row, apple, "withdrawal_sweep")) === "deleted") deleted++;
+      else failed++;
     }
   }
 

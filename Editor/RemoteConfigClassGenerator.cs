@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using UnityEngine.Networking;
@@ -35,7 +36,8 @@ namespace TrueBase.Editor
                 {
                     Key         = item["key"]?.Value<string>() ?? "",
                     ValueJson   = vj,
-                    Description = item["description"]?.Value<string>() ?? ""
+                    Description = item["description"]?.Value<string>() ?? "",
+                    FieldMeta   = item["field_meta"] as JArray
                 });
             }
             return result;
@@ -47,7 +49,8 @@ namespace TrueBase.Editor
         /// 중첩 객체는 IsObjectNode 항목(Depth N) + 자식 필드(Depth N+1)로 삽입됩니다.
         /// <c>__meta</c> 키는 건너뜁니다. <c>__meta</c>에 타입 힌트가 있으면 해당 필드의 TypeIndex를 설정합니다.
         /// </summary>
-        public static List<RcEditableField> ParseJsonToFields(string valueJson)
+        /// <param name="fieldMeta">콘솔에서 정한 필드 설명·순서(<c>[{"path","description"}]</c>). 배열 순서가 같은 부모 아래 필드의 순서이고, 없는 필드는 그 뒤에 원래 순서로 둔다.</param>
+        public static List<RcEditableField> ParseJsonToFields(string valueJson, JArray fieldMeta = null)
         {
             var result = new List<RcEditableField>();
             if (string.IsNullOrWhiteSpace(valueJson))
@@ -57,16 +60,37 @@ namespace TrueBase.Editor
             try { root = JObject.Parse(valueJson); }
             catch { return result; }
 
+            var order = new Dictionary<string, int>(StringComparer.Ordinal);
+            var descriptions = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (fieldMeta != null)
+            {
+                foreach (var e in fieldMeta)
+                {
+                    if (!(e is JObject o) || !(o["path"] is JValue pv) || pv.Type != JTokenType.String) continue;
+                    var path = (string)pv;
+                    if (string.IsNullOrWhiteSpace(path) || order.ContainsKey(path)) continue;
+                    order[path] = order.Count;
+                    var d = o["description"]?.Type == JTokenType.String ? (string)o["description"] : null;
+                    if (!string.IsNullOrWhiteSpace(d)) descriptions[path] = d.Trim();
+                }
+            }
+
             // __meta 에서 타입 힌트를 추출하여 필드 파싱에 전달
             var metaHints = root["__meta"] as JObject;
-            AppendFields(result, root, depth: 0, pathPrefix: "", metaHints: metaHints);
+            AppendFields(result, root, depth: 0, pathPrefix: "", metaHints: metaHints, order: order, descriptions: descriptions);
             return result;
         }
 
         private static void AppendFields(List<RcEditableField> list, JObject obj, int depth, string pathPrefix,
-            JObject metaHints = null)
+            JObject metaHints = null, Dictionary<string, int> order = null, Dictionary<string, string> descriptions = null)
         {
-            foreach (var prop in obj.Properties())
+            string PathOf(string name) => pathPrefix.Length > 0 ? pathPrefix + "." + name : name;
+            var props = obj.Properties().Select((p, idx) => (p, idx))
+                .OrderBy(t => order != null && order.TryGetValue(PathOf(t.p.Name), out var o) ? o : int.MaxValue)
+                .ThenBy(t => t.idx)
+                .Select(t => t.p);
+            string DescOf(string path) => descriptions != null && descriptions.TryGetValue(path, out var d) ? d : null;
+            foreach (var prop in props)
             {
                 var jsonKey  = prop.Name;
 
@@ -84,13 +108,14 @@ namespace TrueBase.Editor
                         {
                             JsonKey         = jsonKey,
                             FullPath        = fullPath,
+                            Description     = DescOf(fullPath),
                             Depth           = depth,
                             IsObjectNode    = true,
                             NestedClassName = nestedClassName,
                             Include         = true
                         });
                         // 중첩 객체는 자체 __meta가 없으므로 metaHints 전달하지 않음
-                        AppendFields(list, (JObject)prop.Value, depth + 1, fullPath);
+                        AppendFields(list, (JObject)prop.Value, depth + 1, fullPath, order: order, descriptions: descriptions);
                         break;
                     }
 
@@ -101,6 +126,7 @@ namespace TrueBase.Editor
                         {
                             JsonKey      = jsonKey,
                             FullPath     = fullPath,
+                            Description  = DescOf(fullPath),
                             Depth        = depth,
                             IsObjectNode = false,
                             IsAmbiguous  = ambiguous,
@@ -121,6 +147,7 @@ namespace TrueBase.Editor
                         {
                             JsonKey      = jsonKey,
                             FullPath     = fullPath,
+                            Description  = DescOf(fullPath),
                             Depth        = depth,
                             IsObjectNode = false,
                             IsAmbiguous  = ambiguous,
@@ -261,6 +288,9 @@ namespace TrueBase.Editor
                 if (f.Depth != depth) { i++; continue; }
                 if (!f.Include)       { i++; SkipSubtree(allFields, ref i, depth); continue; }
 
+                if (!string.IsNullOrWhiteSpace(f.Description))
+                    sb.AppendLine(ind + "    /// <summary>" + EscapeXml(f.Description.Trim()) + "</summary>");
+
                 if (f.IsObjectNode)
                 {
                     // 필드 선언 (자식 클래스 타입)
@@ -328,7 +358,7 @@ namespace TrueBase.Editor
             foreach (var guid in UnityEditor.AssetDatabase.FindAssets(configClassName))
             {
                 var path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith(configClassName + ".cs", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(System.IO.Path.GetFileName(path), configClassName + ".cs", StringComparison.OrdinalIgnoreCase))
                 {
                     assetPath = path;
                     break;
@@ -370,12 +400,14 @@ namespace TrueBase.Editor
         public string Key;
         public string ValueJson;
         public string Description;
+        public JArray FieldMeta;
     }
 
     internal sealed class RcEditableField
     {
         public string           JsonKey;
         public string           FullPath;
+        public string           Description;              // 콘솔에서 적은 필드 설명(필드 주석)
         public int              Depth;
         public bool             IsObjectNode;
         public string           NestedClassName;          // IsObjectNode일 때만 사용

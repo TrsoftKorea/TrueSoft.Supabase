@@ -772,7 +772,8 @@ namespace TrueBase.Editor
             foreach (var guid in AssetDatabase.FindAssets(ClassName))
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith(ClassName + ".cs", StringComparison.OrdinalIgnoreCase))
+                // 끝 글자만 비교하면 GenPlayerSave.cs 같은 다른 파일에 덮어쓴다.
+                if (string.Equals(Path.GetFileName(path), ClassName + ".cs", StringComparison.OrdinalIgnoreCase))
                     return path;
             }
             return null;
