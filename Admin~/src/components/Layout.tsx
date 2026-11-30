@@ -5,8 +5,9 @@ import {
   MessageSquare, Send, Inbox, Tags, CalendarClock, ScrollText, History, UserCog,
   Swords, Medal, SlidersHorizontal, Server, ClipboardList, ShieldBan,
   UserRound, MessagesSquare, Mail, Gift, Crown, Settings2, Gauge,
-  ChevronDown, LogOut, AlertTriangle, BookOpen, Timer, BarChart3, Headset, Activity, Palette, Menu, PanelLeftClose, PanelLeftOpen,
+  ChevronDown, LogOut, AlertTriangle, BookOpen, Timer, BarChart3, Headset, Activity, Palette, Menu, PanelLeftClose, PanelLeftOpen, Sparkles,
 } from 'lucide-react'
+import { LATEST_CHANGE, readSeenChange, SEEN_EVENT } from '../changelog'
 import { type ProjectTarget } from '../lib/projectTarget'
 import { useProjectLook } from '../lib/projectLook'
 import { ProjectIcon } from './ui/ProjectIcon'
@@ -27,7 +28,9 @@ type Icon = ComponentType<{ className?: string }>
 type NavItem = { to: string; label: string; icon: Icon; end?: boolean }
 
 // alert: 처리를 기다리는 일(답변 대기 문의 등) — 빨간 점에 개수. 아니면 노란 개수(미게시 변경처럼 알림 정도).
-function NavLinkRow({ to, label, icon: Icon, end = false, badge, alert = false, accent }: NavItem & { badge?: number | undefined; alert?: boolean; accent: string }) {
+function NavLinkRow({ to, label, icon: Icon, end = false, badge, alert = false, dot = false, accent }: NavItem & {
+  badge?: number | undefined; alert?: boolean; dot?: boolean; accent: string
+}) {
   return (
     <NavLink
       to={to}
@@ -38,8 +41,23 @@ function NavLinkRow({ to, label, icon: Icon, end = false, badge, alert = false, 
       <Icon className="w-4 h-4 shrink-0" />
       <span className="whitespace-nowrap">{label}</span>
       {!!badge && <CountBadge count={badge} tone={alert ? 'alert' : 'warn'} className="ml-auto" />}
+      {dot && <span className="ml-auto w-2 h-2 rounded-full bg-red-500" aria-label="새 항목" />}
     </NavLink>
   )
+}
+
+/** 「새 기능」에 이 브라우저가 아직 안 본 항목이 있는지. 화면을 열면 SEEN_EVENT 로 바로 지운다. */
+function useUnseenChanges(): boolean {
+  const [seen, setSeen] = useState(readSeenChange)
+  useEffect(() => {
+    const update = () => setSeen(readSeenChange())
+    // 「새 기능」 화면으로 바로 들어오면 그 화면의 알림이 이 귀보다 먼저 나간다(안쪽 화면의 효과가 먼저 돈다) — 한 번 다시 읽는다.
+    update()
+    window.addEventListener(SEEN_EVENT, update)
+    window.addEventListener('storage', update)
+    return () => { window.removeEventListener(SEEN_EVENT, update); window.removeEventListener('storage', update) }
+  }, [])
+  return !!LATEST_CHANGE && seen < LATEST_CHANGE
 }
 
 /** 답변 대기 문의 수 — 고객센터 메뉴. */
@@ -245,7 +263,9 @@ export function Layout({
   // 묶음 안 메뉴의 빨간 표시 — 묶음이 접혀 있으면 묶음 줄에 합계를 띄운다.
   const alertBadges: Record<string, number | null> = { '/items': brokenItems }
 
-  const showPendingBanner = !!pendingCount && pendingCount > 0 && location.pathname !== '/schema-changes'
+  const unseenChanges = useUnseenChanges()
+
+  const showPendingBanner =!!pendingCount && pendingCount > 0 && location.pathname !== '/schema-changes'
   const accent = look.color(target)
 
   const [savedOpen, setSavedOpen] = useState<string[]>(loadOpen)
@@ -350,6 +370,7 @@ export function Layout({
           {/* 운영자 관리는 마스터만. 서버도 같은 조건으로 다시 막는다. */}
           <NavLinkRow to="/operators" label="운영자 관리" icon={UserCog} accent={accent} />
           {__MOCK__ && <NavLinkRow to="/design-sample" label="디자인 견본" icon={Palette} accent={accent} />}
+          <NavLinkRow to="/changelog" label="새 기능" icon={Sparkles} dot={unseenChanges} accent={accent} />
           <a
             href="https://trsoftkorea.github.io/TrueSoft.Supabase/"
             target="_blank"

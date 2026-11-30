@@ -40,6 +40,8 @@ export type GameSettings = {
   // 옛 서버 함수는 이 값을 안 돌려준다 — 없으면 화면은 기본 언어를 모르는 채로 그린다.
   default_language?: string | null
   withdrawal_delay_days?: number | null
+  /** 플레이나누 병행 — 켜면 나누와 갈리는 콘솔 작업을 막는다(lib/playnanoo, 서버 admin-api 도 막는다). */
+  playnanoo?: boolean | null
   updated_at: string | null
   updated_by: string | null
   example_deadline: string | null

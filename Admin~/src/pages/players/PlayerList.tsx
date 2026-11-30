@@ -14,6 +14,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../../components/ui/FilterBar'
 import { AccountIdCell } from '../../components/ui/PlayerLink'
 import { Tabs } from '../../components/ui/Tabs'
+import WithdrawalsTab from './WithdrawalsTab'
 
 type PlayerRow = {
   account_id: string
@@ -27,7 +28,8 @@ type PlayerRow = {
 }
 
 type ListResult = { rows: PlayerRow[]; total: number; pageSize: number }
-type Tab = 'all' | 'banned'
+type Tab = 'all' | 'banned' | 'withdrawals'
+const TABS: [Tab, string][] = [['all', '전체 플레이어'], ['banned', '차단 플레이어'], ['withdrawals', '탈퇴 신청']]
 
 export default function PlayerList({
   target,
@@ -39,7 +41,7 @@ export default function PlayerList({
   onSelect: (accountId: string, displayName: string) => void
 }) {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'banned' ? 'banned' : 'all'
+  const tab: Tab = TABS.find(([t]) => t === params.get('tab'))?.[0] ?? 'all'
   const search = params.get('q') ?? ''
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [input, setInput] = useState(search)
@@ -50,7 +52,7 @@ export default function PlayerList({
         const t = next.tab ?? tab
         const q = next.search ?? search
         const pg = next.page ?? page
-        if (t === 'banned') p.set('tab', t)
+        if (t !== 'all') p.set('tab', t)
         else p.delete('tab')
         if (q) p.set('q', q)
         else p.delete('q')
@@ -65,6 +67,7 @@ export default function PlayerList({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [failed, setFailed] = useState(false)
+  const [withdrawalsKey, setWithdrawalsKey] = useState(0)
 
   const report = useCallback(
     (e: unknown, fallback: string) => {
@@ -80,6 +83,7 @@ export default function PlayerList({
   // 쪽을 빠르게 넘기면 늦게 온 앞 쪽 응답이 지금 쪽을 덮는다. 마지막 요청만 반영한다.
   const loadReq = useRef(0)
   const load = useCallback(async () => {
+    if (tab === 'withdrawals') return
     const req = ++loadReq.current
     setLoading(true)
     setError('')
@@ -142,16 +146,23 @@ export default function PlayerList({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="플레이어 목록" description="플레이어를 찾아 계정 정보를 봅니다." />
+      <PageHeader
+        title="플레이어 목록"
+        description="플레이어를 찾아 계정 정보를 봅니다."
+        {...(tab === 'withdrawals' ? { actions: <RefreshButton onClick={() => setWithdrawalsKey((k) => k + 1)} /> } : {})}
+      />
 
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <Tabs
         value={tab}
         onChange={(k) => setListState({ tab: k, page: 1 })}
-        tabs={[['all', '전체 플레이어'], ['banned', '차단 플레이어']]}
+        tabs={TABS}
       />
 
+      {tab === 'withdrawals' ? (
+        <WithdrawalsTab target={target} report={report} onUnauthenticated={onUnauthenticated} reloadKey={withdrawalsKey} />
+      ) : (<>
       <WhiteCard className="p-4">
         <FilterBar>
           <FilterField label="플레이어" className="flex-1 min-w-[260px]">
@@ -180,6 +191,7 @@ export default function PlayerList({
         emptyText="결과가 없습니다."
         footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
       />
+      </>)}
     </div>
   )
 }

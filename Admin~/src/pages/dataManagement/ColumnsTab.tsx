@@ -101,7 +101,8 @@ function ItemImpactNote({ catalog, affected, effect }: { catalog: Catalog; affec
 }
 
 // 스칼라(비 JSON)는 NOT NULL로 만들므로 기본값이 반드시 필요하다(빈 값이면 ALTER ADD COLUMN 실패).
-const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && !value.trim()
+// 문자열은 칸을 비우면 빈 글자('')가 기본값이라 빠진 것이 아니다.
+const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && type !== 'string' && !value.trim()
 
 function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
   if (!pgDefault) return ''
@@ -133,7 +134,7 @@ function defaultLabel(col: Col): string {
 }
 
 function toPgDefault(v: string, t: CSharpType): string | null {
-  if (!v) return null
+  if (!v) return t === 'string' ? "''" : null
   if (isDateTimeType(t) && v !== 'now()') return `'${v.replace('T', ' ')}'`
   if (t === 'DateOnly' && v !== 'CURRENT_DATE') return `'${v}'`
   if (t === 'TimeOnly') return `'${v}'`
@@ -199,7 +200,12 @@ function DefaultValueInput({ type, value, onChange }: { type: CSharpType; value:
       </div>
     )
   }
-  return <input type="text" value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} w-full`} />
+  return (
+    <div className="space-y-1">
+      <input type="text" value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} w-full`} />
+      <p className="text-xs text-neutral-500">비우면 빈 글자로 시작합니다.</p>
+    </div>
+  )
 }
 
 function DeleteColumnModal({

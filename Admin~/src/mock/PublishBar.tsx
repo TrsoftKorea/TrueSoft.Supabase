@@ -18,6 +18,8 @@ type Batch = {
   /** 한 세션이 넣은 줄이 그 뒤 다른 세션의 수정으로 사라진 파일(덮어쓰기 의심). after 가 null 이면 기록 밖에서 사라졌다. */
   lost: { path: string; by: string; after: string | null; missing: string[] }[]
   sdkChanged: boolean
+  /** 콘솔 화면이 들었는데 「새 기능」(src/changelog.ts)에 오늘 항목이 없다. 알리기만 한다. */
+  changelogMissing?: boolean
 }
 type PublishStatus = {
   ok: boolean; error?: string
@@ -255,6 +257,7 @@ export function PublishBar() {
     .map((x) => ({ file: x.file, labels: x.labels.filter((_, i) => !picked.includes(x.by[i] ?? '')) }))
     .filter((x) => x.labels.length))
   const blocked = chosen.flatMap((b) => b.blocked)
+  const changelogMissing = chosen.some((b) => b.changelogMissing)
   // 두 묶음에 다 든 파일은 같은 의심이 두 번 온다 — 파일·사라진 줄로 한 번만.
   const lost = [...new Map(chosen.flatMap((b) => b.lost).map((c) => [`${c.path}|${c.missing.join('\n')}`, c])).values()]
   const [ackLost, setAckLost] = useState(false)
@@ -485,6 +488,11 @@ export function PublishBar() {
           <p className="text-sm text-neutral-600">게시할 변경이 없습니다.</p>
         ) : (
           <div className="space-y-2">
+            {changelogMissing && (
+              <p className="text-sm text-amber-700">
+                콘솔 화면이 바뀌었는데 「새 기능」에 오늘 항목이 없습니다. 운영자가 알아챌 변화면 src/changelog.ts 맨 위에 더해 주세요.
+              </p>
+            )}
             {blocked.length > 0 && (
               <p className="text-sm text-red-600">
                 비밀값이 들었을 수 있는 새 파일이 있어 게시할 수 없습니다: {blocked.join(', ')}

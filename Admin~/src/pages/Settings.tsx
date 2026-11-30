@@ -18,6 +18,7 @@ import { formatDateTime } from '../components/ui/format'
 import { LastEdited } from '../components/ui/LastEdited'
 import { contrastWithWhite } from '../lib/color'
 import { forgetGameSettings, TIME_ZONES, timeZoneName, type GameSettings } from '../lib/gameTime'
+import { PLAYNANOO_GUEST_NOTE, usePlaynanoo } from '../lib/playnanoo'
 import { LANGS, langLabel } from '../lib/languages'
 import { Check, ChevronDown, ChevronUp, CircleHelp, Copy, ExternalLink, KeyRound, Loader2, Pencil, Plus, Trash2, Unlock } from 'lucide-react'
 import { copyToClipboard } from '../lib/clipboard'
@@ -680,10 +681,41 @@ const WITHDRAWAL_FIELDS: LimitField[] = [
   },
 ]
 
-const WITHDRAWAL_TOGGLE: LimitToggle = {
-  param: 'webWithdrawal', field: 'web_withdrawal',
-  label: '웹에서 계정 삭제',
-  hint: '끄면 고객센터 웹에서는 삭제를 요청할 수 없고 게임 설정에서만 삭제합니다. 플레이나누를 함께 쓰는 프로젝트는 끕니다.',
+// 화면 밖 상수로 둔다 — 그리는 때마다 새 배열이면 폼이 값을 다시 불러오기를 되풀이한다.
+const WITHDRAWAL_TOGGLES: LimitToggle[] = [
+  {
+    param: 'webWithdrawal', field: 'web_withdrawal',
+    label: '웹에서 계정 삭제',
+    hint: '끄면 고객센터 웹에서는 삭제를 요청할 수 없고 게임 설정에서만 삭제합니다. 플레이나누를 함께 쓰는 프로젝트는 끕니다.',
+  },
+]
+const GUEST_BLOCKED = { guestInactiveDays: PLAYNANOO_GUEST_NOTE }
+
+/** 탈퇴 작은 탭 — 열 때마다 새로 붙어 일반 탭에서 바꾼 플레이나누 병행을 다시 읽는다. */
+function WithdrawalSettings({ target, report }: { target: ProjectTarget; report: (e: unknown, fallback: string) => void }) {
+  const playnanoo = usePlaynanoo(target)
+  return (
+    <LimitsForm
+      target={target}
+      report={report}
+      title="탈퇴"
+      description="탈퇴를 요청한 계정과 오래 접속하지 않은 게스트 계정을 언제 지울지 정합니다."
+      getAction="game.settingsGet"
+      updateAction="game.settingsUpdate"
+      fields={WITHDRAWAL_FIELDS}
+      toggle={WITHDRAWAL_TOGGLES}
+      confirmTitle="탈퇴 설정을 바꿀까요?"
+      onSaved={() => forgetGameSettings(target)}
+      blocked={playnanoo ? GUEST_BLOCKED : undefined}
+    />
+  )
+}
+
+const NO_FIELDS: LimitField[] = []
+const PLAYNANOO_TOGGLE: LimitToggle = {
+  param: 'playnanoo', field: 'playnanoo',
+  label: '플레이나누 병행',
+  hint: '켜면 플레이나누와 어긋나는 콘솔 기능을 막습니다.',
 }
 
 const FRIEND_FIELDS: LimitField[] = [
@@ -1379,11 +1411,11 @@ const TABS: readonly (readonly [Tab, string])[] = [
   ['push', '푸시 알림'],
 ]
 // 한 화면에 안 들어가는 큰 탭만 작은 탭으로 가른다(서비스 연결·푸시 알림은 한 화면에 들어간다).
-type GeneralSub = 'identity' | 'color' | 'locale' | 'reset'
+type GeneralSub = 'identity' | 'color' | 'locale' | 'playnanoo' | 'reset'
 type AccessSub = 'version' | 'maintenance' | 'limit' | 'blocked' | 'operators'
 type PlayerSub = 'withdrawal' | 'friend'
 const GENERAL_SUBS: readonly (readonly [GeneralSub, string])[] = [
-  ['identity', '이름·아이콘'], ['color', '색'], ['locale', '시간대·언어'], ['reset', '전체 초기화'],
+  ['identity', '이름·아이콘'], ['color', '색'], ['locale', '시간대·언어'], ['playnanoo', '플레이나누'], ['reset', '전체 초기화'],
 ]
 const ACCESS_SUBS: readonly (readonly [AccessSub, string])[] = [
   ['version', '버전'], ['maintenance', '점검'], ['limit', '요청 제한'], ['blocked', '제한 중인 계정'], ['operators', '테스트 플레이어'],
@@ -1441,6 +1473,18 @@ export default function Settings({
             <TimeZoneCard target={target} report={report} />
             <LanguageCard target={target} report={report} />
           </>}
+          {generalSub === 'playnanoo' && <LimitsForm
+            target={target}
+            report={report}
+            title="플레이나누"
+            description="플레이나누를 함께 쓰는 프로젝트인지 정합니다."
+            getAction="game.settingsGet"
+            updateAction="game.settingsUpdate"
+            fields={NO_FIELDS}
+            toggle={PLAYNANOO_TOGGLE}
+            confirmTitle="플레이나누 설정을 바꿀까요?"
+            onSaved={() => forgetGameSettings(target)}
+          />}
           {/* 마스터만 본다 — 서버도 마스터가 아니면 거절한다(admin-api MASTER_ONLY_ACTIONS). */}
           {generalSub === 'reset' && isMaster && <ResetAllPlayersCard target={target} report={report} onOpenGate={() => setTab('access', 'maintenance')} />}
         </div>
@@ -1469,18 +1513,7 @@ export default function Settings({
       {tab === 'player' && (
         <div className="space-y-4">
           <SubTabs value={playerSub} onChange={setPlayerSub} tabs={PLAYER_SUBS} />
-          {playerSub === 'withdrawal' && <LimitsForm
-            target={target}
-            report={report}
-            title="탈퇴"
-            description="탈퇴를 요청한 계정과 오래 접속하지 않은 게스트 계정을 언제 지울지 정합니다."
-            getAction="game.settingsGet"
-            updateAction="game.settingsUpdate"
-            fields={WITHDRAWAL_FIELDS}
-            toggle={WITHDRAWAL_TOGGLE}
-            confirmTitle="탈퇴 유예 기간을 바꿀까요?"
-            onSaved={() => forgetGameSettings(target)}
-          />}
+          {playerSub === 'withdrawal' && <WithdrawalSettings target={target} report={report} />}
           {playerSub === 'friend' && <LimitsForm
             target={target}
             report={report}

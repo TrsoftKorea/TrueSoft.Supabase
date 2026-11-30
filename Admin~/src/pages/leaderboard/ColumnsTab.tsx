@@ -91,7 +91,8 @@ const isDecimalType = (t: CSharpType) => ['float', 'double', 'decimal'].includes
 const isDateTimeType = (t: CSharpType) => ['DateTimeOffset', 'DateTime'].includes(t)
 
 // 스칼라(비 JSON)는 NOT NULL로 만들므로 기본값이 반드시 필요합니다(빈 값이면 ALTER ADD COLUMN 실패).
-const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && !value.trim()
+// 문자열은 칸을 비우면 빈 글자('')가 기본값이라 빠진 것이 아니다.
+const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && type !== 'string' && !value.trim()
 
 function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
   if (!pgDefault) return ''
@@ -115,6 +116,7 @@ function defaultText(col: Col): string {
   if (v === 'now()') return '저장되는 시각'
   if (v === 'CURRENT_DATE') return '저장되는 날짜'
   if (t === 'bool') return v === 'true' ? '참' : v === 'false' ? '거짓' : v
+  if (t === 'string' && col.column_default && v === '') return '(빈 글자)'
   if (isDateTimeType(t)) return v.replace('T', ' ')
   return v
 }
@@ -123,7 +125,7 @@ function defaultText(col: Col): string {
 const typeText = pgTypeLabel
 
 function toPgDefault(v: string, t: CSharpType): string | null {
-  if (!v) return null
+  if (!v) return t === 'string' ? "''" : null
   if (isDateTimeType(t) && v !== 'now()') return `'${v.replace('T', ' ')}'`
   if (t === 'DateOnly' && v !== 'CURRENT_DATE') return `'${v}'`
   if (t === 'TimeOnly') return `'${v}'`
@@ -234,12 +236,15 @@ function DefaultValueInput({
   }
 
   return (
-    <input
-      type="text"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={inputCls + ' w-full'}
-    />
+    <div className="space-y-1">
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={inputCls + ' w-full'}
+      />
+      <p className="text-xs text-neutral-500">비우면 빈 글자로 시작합니다.</p>
+    </div>
   )
 }
 

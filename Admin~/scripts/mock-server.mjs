@@ -25,6 +25,19 @@ const REPO = path.resolve(ADMIN_DIR, '..')
 const SCOPE = 'Admin~/'
 // 실제 콘솔(Cloudflare Pages)에 배포되는 건 화면 코드뿐이다 — 콘솔 서버(admin-api)는 따로 올린다.
 const SERVER_SCOPE = 'Admin~/supabase/'
+// 「새 기능」 화면 내용. 콘솔 화면이 든 묶음인데 오늘(한국 날짜) 항목이 없으면 게시 창이 알린다 — 막지는 않는다
+// (화면에 안 보이는 정리만 한 게시도 있다). 날짜는 그 파일에 'YYYY-MM-DD' 글자로 적힌다.
+const CHANGELOG_FILE = 'Admin~/src/changelog.ts'
+const kstToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date())
+function changelogMissing(files) {
+  const screens = files.some((f) => f.file.startsWith('Admin~/src/') && !f.file.startsWith('Admin~/src/mock/'))
+  if (!screens) return false
+  try {
+    return !fs.readFileSync(path.join(REPO, CHANGELOG_FILE), 'utf8').includes(`'${kstToday()}'`)
+  } catch {
+    return true
+  }
+}
 // 게시 묶음. 에이전트가 일을 마치면 올릴 파일 목록(files, 한 줄에 저장소 기준 경로 하나)과 커밋 요약(message 콘솔 ·
 // message-sdk 그 밖)을 적어 둔다. 역할을 선언한 세션은 Admin~/.publish/<역할>/ 에, 역할 없는 세션은 아래 옛 파일에 쓴다
 // (어느 쪽에 쓸지는 전역 훅 ~/.claude/hooks/zone-guard.mjs 가 zones.json 의 batches 로 막아서 지킨다). 게시는 고른 묶음만 올리고 나머지 변경은 그대로 둔다.
@@ -638,10 +651,13 @@ function serveStatic(req, res) {
   if (ext === '.html') {
     body = Buffer.from(body.toString('utf8').replace('<head>', `<head><script>window.__PUBLISH_TOKEN=${JSON.stringify(TOKEN)}</script>`))
   }
+  // 빌드가 이름에 내용 지문을 붙인 /assets/ 만 오래 둔다. 그 밖(public 의 그림 등)은 같은 이름으로 내용이 바뀌어
+  // 캐시하면 다시 찍은 그림 대신 옛 그림이 한 시간 보인다.
+  const hashed = url.pathname.startsWith('/assets/') && file !== path.join(DIST, 'index.html')
   // 다른 사이트가 이 화면을 틀(iframe) 안에 넣어 게시 버튼을 몰래 누르게 하지 못하게 막는다.
   res.writeHead(200, {
     'Content-Type': TYPES[ext] ?? 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-store' : 'max-age=3600',
+    'Cache-Control': hashed ? 'max-age=3600' : 'no-store',
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': "frame-ancestors 'none'",
   })
@@ -674,6 +690,7 @@ http.createServer(async (req, res) => {
             blocked: secretLike(b.files),
             lost: lostIn(b.files, lost).map(lostView),
             sdkChanged: hasSdkCode(b.files),
+            changelogMissing: changelogMissing(consoleFiles),
           }
         }),
         others: p.others,

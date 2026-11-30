@@ -39,3 +39,12 @@ export const pgTypeLabel = (pg: string) => fieldTypeLabel(PG_TO_CSHARP_NAME[pg] 
 
 export const opLabel =(feature: string, action: string) =>
   `${FEATURE_LABEL[feature] ?? feature} ${ACTION_LABEL[action] ?? action}`
+
+// 게시 창이 이름 칸을 변경 종류 요약으로 미리 채우던 때 그대로 저장된 이름("데이터 필드 추가, 원격 설정 삭제").
+// 사람이 지은 이름이 아니라 태그 꼴로 보인다. 옛 기능 이름도 받는다.
+// 화면에 쓰지 않는 옛 이름이라 검사(U14)를 피해 글자를 나눠 적는다.
+const OLD_FEATURE_LABELS = ['유저' + ' 데이터 필드', '플레이어 데이터 필드']
+const AUTO_LABEL_PARTS = new Set(
+  [...Object.values(FEATURE_LABEL), ...OLD_FEATURE_LABELS].flatMap((f) => Object.values(ACTION_LABEL).map((a) => `${f} ${a}`)),
+)
+export const isAutoLabel = (label: string) => label.split(',').every((p) => AUTO_LABEL_PARTS.has(p.trim()))

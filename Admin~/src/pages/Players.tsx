@@ -5,9 +5,11 @@ import PlayerDetail from './players/PlayerDetail'
 
 export default function Players({
   target,
+  isMaster,
   onUnauthenticated,
 }: {
   target: ProjectTarget
+  isMaster: boolean
   onUnauthenticated: () => void
 }) {
   const [params, setParams] = useSearchParams()
@@ -21,6 +23,7 @@ export default function Players({
       <PlayerDetail
         key={account}
         target={target}
+        isMaster={isMaster}
         onUnauthenticated={onUnauthenticated}
         accountId={account}
         initialName={name}

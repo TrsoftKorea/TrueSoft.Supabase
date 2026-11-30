@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Pencil, Check, X, Loader2, Send, Receipt, History, MessagesSquare, Headset } from 'lucide-react'
+import { ArrowLeft, Pencil, Check, X, Loader2, Send, Receipt, History, MessagesSquare, Headset, Trash2, Undo2 } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
 import { useServerName } from '../../lib/serverNames'
@@ -24,6 +24,8 @@ import MatchRecordsTab from './MatchRecordsTab'
 import MailsTab from './MailsTab'
 import CouponsTab from './CouponsTab'
 import LegalConsentsCard from './LegalConsentsCard'
+import { CancelWithdrawalDialog, DeleteAccountDialog, type AccountTarget } from './AccountDialogs'
+import { PLAYNANOO_BLOCKED, playnanooReason, usePlaynanoo } from '../../lib/playnanoo'
 
 type Tab = 'info' | 'userData' | 'mails' | 'coupons' | 'friends' | 'matches'
 
@@ -38,6 +40,8 @@ function permanentUntil(): string {
 
 type Profile = {
   account_id: string
+  /** 삭제 확인 창이 보이고 입력받는 값. 옛 서버는 돌려주지 않는다 — 그때는 계정 ID 로 대신한다. */
+  user_id?: string | null
   display_name: string | null
   is_guest: boolean | null
   platform: string | null
@@ -68,12 +72,14 @@ function isPermanent(iso: string | null): boolean {
 
 export default function PlayerDetail({
   target,
+  isMaster,
   onUnauthenticated,
   accountId,
   initialName,
   onBack,
 }: {
   target: ProjectTarget
+  isMaster: boolean
   onUnauthenticated: () => void
   accountId: string
   initialName: string
@@ -104,6 +110,10 @@ export default function PlayerDetail({
   const [error, setError] = useState('')
   const [banInputError, setBanInputError] = useState('')
   const [dialogError, setDialogError] = useState('')
+  const [cancelling, setCancelling] = useState<AccountTarget | null>(null)
+  const [deleting, setDeleting] = useState<AccountTarget | null>(null)
+  const [deleteQueued, setDeleteQueued] = useState(false)
+  const playnanoo = usePlaynanoo(target)
 
   const report = useCallback(
     (e: unknown, fallback: string) => {
@@ -159,7 +169,8 @@ export default function PlayerDetail({
       setEditingName(false)
       await reloadProfile()
     } catch (e: unknown) {
-      report(e, '닉네임 변경에 실패했습니다.')
+      const blocked = playnanooReason(e)
+      report(blocked ? new Error(blocked) : e, '닉네임 변경에 실패했습니다.')
     } finally {
       setSavingName(false)
     }
@@ -230,6 +241,9 @@ export default function PlayerDetail({
 
   const shownName = profile?.display_name || initialName
   const shownLabel = playerLabel(shownName, accountId)
+  const who: AccountTarget = { accountId, userId: profile?.user_id ?? null, name: shownName || null }
+  // 삭제 예정 시각이 지난 계정은 게임·웹과 같이 취소할 수 없다.
+  const withdrawalPending = !!profile?.withdrawn_at && Date.parse(profile.withdrawn_at) > Date.now()
   const cancelNameEdit = () => {
     setEditingName(false)
     setNameDraft(shownName)
@@ -240,7 +254,7 @@ export default function PlayerDetail({
       <PageHeader
         title={shownLabel}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={() => {
                 navigate(withPlayer('/mails/send', accountId, shownName))
@@ -249,6 +263,22 @@ export default function PlayerDetail({
               <Send className="w-3.5 h-3.5" />
               우편 보내기
             </Button>
+            {withdrawalPending && (
+              <span title={playnanoo ? PLAYNANOO_BLOCKED.withdrawal_cancel_playnanoo : undefined}>
+                <Button onClick={() => setCancelling(who)} disabled={playnanoo}>
+                  <Undo2 className="w-3.5 h-3.5" />
+                  탈퇴 취소
+                </Button>
+              </span>
+            )}
+            {isMaster && (
+              <span title={playnanoo ? PLAYNANOO_BLOCKED.withdrawal_delete_playnanoo : undefined}>
+                <Button variant="dangerOutline" onClick={() => setDeleting(who)} disabled={!profile || playnanoo}>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  삭제
+                </Button>
+              </span>
+            )}
             <Button onClick={onBack}>
               <ArrowLeft className="w-3.5 h-3.5" />
               플레이어 목록
@@ -256,6 +286,10 @@ export default function PlayerDetail({
           </div>
         }
       />
+
+      {deleteQueued && (
+        <WhiteCard className="p-4 text-sm text-neutral-700">삭제 시각을 지금으로 적었습니다. 30분 안에 삭제됩니다.</WhiteCard>
+      )}
 
       <Tabs
         value={tab}
@@ -351,9 +385,10 @@ export default function PlayerDetail({
               <span>{shownLabel}</span>
               <button
                 onClick={() => setEditingName(true)}
-                className="text-neutral-400 hover:text-[#1677ff]"
+                disabled={playnanoo}
+                className="text-neutral-400 hover:text-[#1677ff] disabled:opacity-40 disabled:hover:text-neutral-400"
                 aria-label="닉네임 수정"
-                title="닉네임 수정"
+                title={playnanoo ? PLAYNANOO_BLOCKED.display_name_playnanoo : '닉네임 수정'}
               >
                 <Pencil className="w-3.5 h-3.5" />
               </button>
@@ -510,6 +545,26 @@ export default function PlayerDetail({
           <div className="text-xs text-neutral-500 mt-1 font-mono">{accountId.slice(0, 8)}</div>
         </div>
       </ConfirmDialog>
+
+      <CancelWithdrawalDialog
+        target={target}
+        who={cancelling}
+        onUnauthenticated={onUnauthenticated}
+        onClose={() => setCancelling(null)}
+        onDone={() => { setCancelling(null); void reloadProfile() }}
+      />
+      <DeleteAccountDialog
+        target={target}
+        who={deleting}
+        onUnauthenticated={onUnauthenticated}
+        onClose={() => setDeleting(null)}
+        onDone={(deleted) => {
+          setDeleting(null)
+          // 지워졌으면 이 화면에 남을 것이 없다. 정리 작업으로 넘어갔으면 시각만 바뀐 프로필을 다시 보인다.
+          if (deleted) onBack()
+          else { setDeleteQueued(true); void reloadProfile() }
+        }}
+      />
     </div>
   )
 }
@@ -517,6 +572,6 @@ export default function PlayerDetail({
 function withdrawalText(withdrawnAt: string | null): ReactNode {
   if (!withdrawnAt) return null
   return new Date(withdrawnAt).getTime() > Date.now()
-    ? <span className="text-red-600 font-medium">탈퇴 예약<span className="block text-xs font-normal">{formatDateTime(withdrawnAt)}에 삭제</span></span>
+    ? <span className="text-red-600 font-medium">탈퇴 예약<span className="block text-xs font-normal whitespace-nowrap">{formatDateTime(withdrawnAt)}에 삭제</span></span>
     : <span className="text-red-600 font-medium">탈퇴 처리 대기<span className="block text-xs font-normal">곧 삭제</span></span>
 }

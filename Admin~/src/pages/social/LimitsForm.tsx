@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Save } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
@@ -54,6 +54,7 @@ export function LimitsForm({
   toggle,
   confirmTitle = '제한값을 바꿀까요?',
   onSaved,
+  blocked,
 }: {
   target: ProjectTarget
   report: (e: unknown, fallback: string) => void
@@ -62,14 +63,18 @@ export function LimitsForm({
   getAction: string
   updateAction: string
   fields: LimitField[]
-  toggle?: LimitToggle
+  /** 하나 또는 여럿. 위에서부터 차례로 보인다. */
+  toggle?: LimitToggle | LimitToggle[]
   confirmTitle?: string
   /** 저장이 끝난 뒤 — 같은 화면의 다른 카드가 바뀐 값을 다시 읽어야 할 때(요청 제한을 끄면 제한 목록이 빈다). */
   onSaved?: () => void
+  /** 칸 이름(param) → 까닭. 그 칸은 잠기고 안내 자리에 까닭이 보인다 — 값은 그대로 저장된다. */
+  blocked?: Record<string, string> | undefined
 }) {
+  const toggles = useMemo(() => (toggle ? (Array.isArray(toggle) ? toggle : [toggle]) : []), [toggle])
   const [current, setCurrent] = useState<LimitsResponse | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
-  const [enabled, setEnabled] = useState(false)
+  const [enabled, setEnabled] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -81,8 +86,8 @@ export function LimitsForm({
     const next: Record<string, string> = {}
     for (const f of fields) next[f.param] = String(s[f.field] ?? '')
     setValues(next)
-    if (toggle) setEnabled(s[toggle.field] === true)
-  }, [fields, toggle])
+    setEnabled(Object.fromEntries(toggles.map((t) => [t.param, s[t.field] === true])))
+  }, [fields, toggles])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -104,8 +109,8 @@ export function LimitsForm({
   for (const f of fields) parsed[f.param] = parseField(values[f.param] ?? '', f)
 
   const invalid = fields.some((f) => parsed[f.param] === null)
-  const toggleChanged = !!current && !!toggle && enabled !== (current[toggle.field] === true)
-  const changed = !!current && (toggleChanged || fields.some((f) => parsed[f.param] !== current[f.field]))
+  const toggleChanged = (t: LimitToggle) => !!current && (enabled[t.param] ?? false) !== (current[t.field] === true)
+  const changed = !!current && (toggles.some(toggleChanged) || fields.some((f) => parsed[f.param] !== current[f.field]))
 
   const edit = (param: string) => (v: string) => {
     setValues((prev) => ({ ...prev, [param]: v }))
@@ -118,7 +123,7 @@ export function LimitsForm({
     setSaved(false)
     setSaveError('')
     try {
-      apply(await callAdmin<LimitsResponse>(target, updateAction, toggle ? { ...parsed, [toggle.param]: enabled } : parsed))
+      apply(await callAdmin<LimitsResponse>(target, updateAction, { ...parsed, ...enabled }))
       setSaved(true)
       setConfirming(false)
       onSaved?.()
@@ -134,25 +139,25 @@ export function LimitsForm({
     <FormCard>
       <CardHeader title={title} description={description} />
 
-      {toggle && (
-        <div className="space-y-1">
+      {toggles.map((t) => (
+        <div key={t.param} className="space-y-1">
           <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-neutral-800">{toggle.label}</span>
-            <Switch label={toggle.label} value={enabled} disabled={loading || !current}
-              onChange={(v) => { setEnabled(v); setSaved(false) }} />
+            <span className="text-sm font-medium text-neutral-800">{t.label}</span>
+            <Switch label={t.label} value={enabled[t.param] ?? false} disabled={loading || !current}
+              onChange={(v) => { setEnabled((prev) => ({ ...prev, [t.param]: v })); setSaved(false) }} />
           </div>
-          <p className="text-xs text-neutral-500">{toggle.hint}</p>
+          <p className="text-xs text-neutral-500">{t.hint}</p>
         </div>
-      )}
+      ))}
 
       {fields.map((f) => (
         <Field
           key={f.param}
           label={f.label}
-          hint={f.hint}
+          hint={blocked?.[f.param] ?? f.hint}
           value={values[f.param] ?? ''}
           onChange={edit(f.param)}
-          disabled={loading || !current}
+          disabled={loading || !current || !!blocked?.[f.param]}
           limits={f}
         />
       ))}
@@ -183,13 +188,13 @@ export function LimitsForm({
       >
         {current && (
           <ul className="space-y-1 text-sm text-neutral-700">
-            {toggle && (
-              <li className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-neutral-500">{toggle.label}</span>
-                <span className={toggleChanged ? 'text-neutral-400 line-through' : 'text-neutral-400'}>{current[toggle.field] === true ? '켬' : '끔'}</span>
-                {toggleChanged && <span className="text-neutral-900 font-medium">→ {enabled ? '켬' : '끔'}</span>}
+            {toggles.map((t) => (
+              <li key={t.param} className="flex items-center gap-2 whitespace-nowrap">
+                <span className="text-neutral-500">{t.label}</span>
+                <span className={toggleChanged(t) ? 'text-neutral-400 line-through' : 'text-neutral-400'}>{current[t.field] === true ? '켬' : '끔'}</span>
+                {toggleChanged(t) && <span className="text-neutral-900 font-medium">→ {enabled[t.param] ? '켬' : '끔'}</span>}
               </li>
-            )}
+            ))}
             {fields.map((f) => (
               <ChangeRow key={f.param} label={f.label} before={Number(current[f.field])} after={parsed[f.param] ?? null} />
             ))}

@@ -197,6 +197,16 @@ async function isEnabledOperator(db: SupabaseClient, email: string): Promise<boo
   return rows.some((r) => r.email === email && r.disabled_at == null);
 }
 
+/**
+ * 플레이나누 병행 게임이면 사유 글자로 던진다 — 콘솔이 나누 쪽을 못 바꿔 두 쪽이 갈리는 작업(탈퇴 취소·삭제·닉네임·전체 초기화)을 막는다.
+ * 설정을 못 읽으면 작업도 멈춘다 — 확인 못 한 채로 지나가면 막아야 할 게임에서 갈린다.
+ */
+async function rejectIfPlaynanoo(db: SupabaseClient, reason: string): Promise<void> {
+  const { data, error } = await db.rpc("ts_admin_game_settings_get");
+  if (error) throw new Error(error.message);
+  if ((data as { playnanoo?: boolean } | null)?.playnanoo === true) throw new Error(reason);
+}
+
 /** 행마다 account_id 의 닉네임을 display_name 으로 붙인다. 닉네임이 없는 계정은 null. */
 async function withDisplayNames<T extends { account_id?: unknown }>(
   db: SupabaseClient,
@@ -674,7 +684,7 @@ Deno.serve(async (req) => {
   return res;
 });
 
-const MASTER_ONLY_ACTIONS = new Set(["operators.setDisabled", "operators.delete", "players.resetAll"]);
+const MASTER_ONLY_ACTIONS = new Set(["operators.setDisabled", "operators.delete", "players.resetAll", "withdrawals.deleteNow"]);
 
 const ACTIVATE_ERRORS: Record<string, string> = {
   console_name_required: "프로젝트 이름을 입력해 주세요.",
@@ -1065,6 +1075,8 @@ async function handleAction(
         const accountId = str(params, "accountId");
         const displayName = str(params, "displayName").trim();
         if (displayName.length > 64) throw new Error("닉네임이 너무 깁니다.");
+        // 플레이나누 병행 게임은 로그인마다 나누 닉네임을 다시 넣어 여기서 바꾼 값이 되돌아간다. 표에 바로 쓰는 경로라 여기서 막는다.
+        await rejectIfPlaynanoo(db, "display_name_playnanoo");
 
         const { data: profile, error: profileError } = await db
           .from("user_profiles")
@@ -1262,10 +1274,53 @@ async function handleAction(
         return json({ ok: true, data: body ?? { ok: false, message: `HTTP ${res.status}` } });
       }
 
+      // 탈퇴 신청 — 삭제를 기다리는 계정(삭제 예정 시각이 지나 정리를 기다리는 계정 포함).
+      case "withdrawals.list": {
+        const { data, error } = await db.rpc("ts_admin_withdrawal_list");
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: data ?? [] });
+      }
+
+      // 취소는 게임·웹 취소와 같은 함수를 부른다 — 결과가 갈리지 않게.
+      // 플레이나누 병행 게임은 막는다 — 콘솔은 나누 쪽 탈퇴를 풀 수 없어 Supabase 만 풀리면 두 쪽이 갈린다. 게임 안에서 취소한다.
+      case "withdrawals.cancel": {
+        const accountId = str(params, "accountId");
+        if (!UUID_RE.test(accountId)) throw new Error("계정 ID 가 올바르지 않습니다.");
+        await rejectIfPlaynanoo(db, "withdrawal_cancel_playnanoo");
+        const { data, error } = await db.rpc("ts_withdrawal_cancel_redeem", { p_account_id: accountId });
+        if (error) throw new Error(error.message);
+        const r = (data ?? {}) as { ok?: boolean; reason?: string };
+        if (!r.ok) throw new Error(r.reason ?? "withdrawal_cancel_failed");
+        return json({ ok: true, data: { ok: true } });
+      }
+
+      // 바로 삭제(마스터 전용) — 삭제 예정 시각을 지금으로 당긴 뒤 withdrawal-sweep 에 그 계정 하나만 지우게 한다.
+      // 지우는 절차(탈퇴 기록·애플 연결 끊기·계정 삭제)를 그 함수 하나에 두려는 것. 호출이 실패해도 시각은 이미 지났으므로
+      // 30분마다 도는 정리 작업이 지운다.
+      // 플레이나누 병행 게임은 막는다 — Supabase 계정만 지우면 다음 로그인에 나누 데이터가 새 계정으로 돌아온다.
+      // DB(ts_admin_withdrawal_delete_now)도 같은 이유로 거절한다.
+      case "withdrawals.deleteNow": {
+        const accountId = str(params, "accountId");
+        if (!UUID_RE.test(accountId)) throw new Error("계정 ID 가 올바르지 않습니다.");
+        await rejectIfPlaynanoo(db, "withdrawal_delete_playnanoo");
+        const { error } = await db.rpc("ts_admin_withdrawal_delete_now", { p_account: accountId, p_by: email });
+        if (error) throw new Error(error.message);
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/withdrawal-sweep`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account_id: accountId }),
+        }).catch(() => null);
+        await res?.body?.cancel().catch(() => {});
+        // 함수의 응답 대신 계정이 실제로 없어졌는지로 본다.
+        const { data: still, error: lookupError } = await db.auth.admin.getUserById(accountId);
+        const deleted = !lookupError ? !still?.user : /not.?found/i.test(lookupError.message);
+        return json({ ok: true, data: { deleted } });
+      }
+
       case "remoteConfig.list": {
         const { data, error } = await db
           .from("remote_config")
-          .select("key, value_json, enabled, requires_auth, description, version, updated_at")
+          .select("key, value_json, enabled, requires_auth, description, sort_order, field_meta, version, updated_at")
           .order("key");
         if (error) throw new Error(error.message);
         return json({ ok: true, data: { rows: data ?? [] } });
@@ -1286,6 +1341,54 @@ async function handleAction(
         const { error } = await db.rpc("ts_admin_remote_config_operator_set", {
           p_key: str(params, "key"), p_value_json: value, p_by: email,
         });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: null });
+      }
+
+      // 설명·순서는 게임이 받는 값이 아니라 게시를 거치지 않고 바로 저장한다.
+      case "remoteConfig.setDescription": {
+        const d = params["description"];
+        if (d !== null && d !== undefined && (typeof d !== "string" || d.trim().length > 200)) {
+          throw new Error("설명은 200자 이내로 적어 주세요.");
+        }
+        const { error } = await db.rpc("ts_admin_remote_config_set_description", {
+          p_key: str(params, "key"),
+          p_description: typeof d === "string" ? d : null,
+          p_by: email,
+        });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: null });
+      }
+
+      // 값 안 필드의 설명·차례 — [{ path, description? }]. 배열 차례가 같은 부모 아래 필드의 차례.
+      case "remoteConfig.setFieldMeta": {
+        const meta = params["meta"];
+        if (
+          !Array.isArray(meta) || meta.length > 500 ||
+          !meta.every((m) => {
+            if (!m || typeof m !== "object" || Array.isArray(m)) return false;
+            const { path, description } = m as Record<string, unknown>;
+            if (typeof path !== "string" || path.trim() === "") return false;
+            return description === undefined || description === null || (typeof description === "string" && description.trim().length <= 200);
+          })
+        ) {
+          throw new Error("필드 설명은 200자 이내로 적어 주세요.");
+        }
+        const { error } = await db.rpc("ts_admin_remote_config_set_field_meta", {
+          p_key: str(params, "key"),
+          p_meta: meta,
+          p_by: email,
+        });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: null });
+      }
+
+      case "remoteConfig.reorder": {
+        const keys = params.keys;
+        if (!Array.isArray(keys) || keys.length === 0 || keys.length > 500 || !keys.every((v) => typeof v === "string" && v.length > 0)) {
+          throw new Error("순서 목록이 올바르지 않습니다.");
+        }
+        const { error } = await db.rpc("ts_admin_remote_config_reorder", { p_keys: keys, p_by: email });
         if (error) throw new Error(error.message);
         return json({ ok: true, data: null });
       }
@@ -1689,7 +1792,7 @@ async function handleAction(
 
       // 원격 설정 생성기 — 키·값·설명.
       case "generator.getRemoteConfig": {
-        const { data, error } = await db.from("remote_config").select("key,value_json,description").order("key");
+        const { data, error } = await db.from("remote_config").select("key,value_json,description,field_meta").order("key");
         if (error) throw new Error(error.message);
         return json({ ok: true, data: { rows: data ?? [] } });
       }
@@ -1742,7 +1845,9 @@ async function handleAction(
         }
         const web = params["webWithdrawal"];
         const webWithdrawal = typeof web === "boolean" ? web : null;
-        if (!timeZone && !defaultLanguage && delayDays === null && guestDays === null && webWithdrawal === null) {
+        const nanoo = params["playnanoo"];
+        const playnanoo = typeof nanoo === "boolean" ? nanoo : null;
+        if (!timeZone && !defaultLanguage && delayDays === null && guestDays === null && webWithdrawal === null && playnanoo === null) {
           throw new Error("바꿀 설정 값이 필요합니다.");
         }
         const { data, error } = await db.rpc("ts_admin_game_settings_update", {
@@ -1751,6 +1856,7 @@ async function handleAction(
           ...(delayDays !== null ? { p_withdrawal_delay_days: delayDays } : {}),
           ...(guestDays !== null ? { p_guest_inactive_days: guestDays } : {}),
           ...(webWithdrawal !== null ? { p_web_withdrawal: webWithdrawal } : {}),
+          ...(playnanoo !== null ? { p_playnanoo: playnanoo } : {}),
           p_by: email,
         });
         if (error) throw new Error(error.message);
@@ -1759,7 +1865,9 @@ async function handleAction(
 
       // 플레이어 전체 초기화 — 마스터 전용(MASTER_ONLY_ACTIONS). 프로젝트 이름 확인은 화면이 하고, DB 의 확인 글자는
       // 여기서 고정으로 넘긴다 — 화면 값을 그대로 넘기면 확인 글자가 요청 한 줄로 우회된다. 점검 중이 아니면 DB 가 거절한다.
+      // 플레이나누 병행 게임은 DB 가 'reset_all_playnanoo' 로 거절한다(나누 데이터가 남아 다음 로그인에 돌아온다) — 같은 사유로 미리 거절.
       case "players.resetAll": {
+        await rejectIfPlaynanoo(db, "reset_all_playnanoo");
         const { data, error } = await db.rpc("ts_admin_reset_all_players", {
           p_confirm: "DELETE ALL PLAYERS",
           p_by: email,

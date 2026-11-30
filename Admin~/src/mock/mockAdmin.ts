@@ -171,6 +171,37 @@ let operatorAccounts: MockOperatorAccount[] = [
     created_at: addDays(kstToday(), -1) + 'T09:30:00+09:00', created_by: MOCK_EMAIL, updated_at: addDays(kstToday(), -1) + 'T09:30:00+09:00',
   },
 ]
+// 탈퇴 신청 — 신청한 곳마다 하나씩, 삭제 예정이 지난 게스트(곧 삭제)와 신청 시각이 없는 옛 신청도.
+// a4 는 플레이어 목록의 탈퇴 예약 계정과 같다.
+const wdAt = (daysAhead: number, hm: string) => `${addDays(kstToday(), daysAhead)}T${hm}:00+09:00`
+let withdrawalRows = [
+  { account_id: 'a4', user_id: '1094420', display_name: '사냥꾼윤', requested_at: wdAt(-2, '15:20'), withdrawn_at: wdAt(5, '00:00'), source: 'game' },
+  { account_id: 'w1', user_id: '1094502', display_name: '검사송', requested_at: wdAt(-6, '21:04'), withdrawn_at: wdAt(1, '00:00'), source: 'web' },
+  { account_id: 'w2', user_id: '1093188', display_name: 'Guest_3301', requested_at: new Date(Date.now() - 12 * 60_000).toISOString(), withdrawn_at: new Date(Date.now() - 12 * 60_000).toISOString(), source: 'guest_inactive' },
+  { account_id: 'w3', user_id: '1092877', display_name: null, requested_at: null, withdrawn_at: wdAt(3, '00:00'), source: null },
+] as { account_id: string; user_id: string; display_name: string | null; requested_at: string | null; withdrawn_at: string; source: string | null }[]
+
+type MockRemoteConfig = {
+  key: string; value_json: Record<string, unknown>; enabled: boolean; requires_auth: boolean
+  description: string | null; version: number; sort_order: number | null; updated_at: string
+  field_meta: { path: string; description?: string | null }[] | null
+}
+// 차례는 서버처럼 등록한 순서대로 붙어 있다. 'game' 은 필드 설명·차례(중첩 포함)가 있는 예, 나머지는 없는 예.
+let remoteConfigRows: MockRemoteConfig[] = [
+  {
+    key: 'game', value_json: { stamina: { max: 120, regen_seconds: 300 }, notice_url: 'https://example.com/notice' }, enabled: true, requires_auth: false, description: '스태미나·공지 주소 등 게임 전반', version: 3, sort_order: 1, updated_at: '2026-11-20T10:00:00+09:00',
+    field_meta: [
+      { path: 'notice_url', description: '공지 페이지 주소' },
+      { path: 'stamina', description: '스태미나 회복 규칙' },
+      { path: 'stamina.max', description: '최대 스태미나' },
+      { path: 'stamina.regen_seconds', description: '1 회복에 걸리는 초' },
+    ],
+  },
+  { key: 'event_winter', value_json: { starts_at: '2026-12-20', reward_gem: 300 }, enabled: true, requires_auth: false, description: '겨울 이벤트 기간과 보상', version: 1, sort_order: 2, updated_at: '2026-11-25T15:00:00+09:00', field_meta: null },
+  { key: 'shop', value_json: { discount_rate: 0.1, featured: ['gem_pack_1'] }, enabled: true, requires_auth: true, description: null, version: 2, sort_order: 3, updated_at: '2026-11-22T11:00:00+09:00', field_meta: null },
+  { key: 'ads', value_json: { interstitial_cooldown_seconds: 180 }, enabled: false, requires_auth: false, description: '광고 노출 간격', version: 1, sort_order: 4, updated_at: '2026-11-18T09:00:00+09:00', field_meta: null },
+]
+
 // 원격 설정의 테스트 플레이어 값 — 'game' 키의 공지 주소만 QA 주소로 덮는다.
 let remoteConfigOperatorValues: Record<string, { value_json: Record<string, unknown>; updated_at: string; updated_by: string | null }> = {
   game: { value_json: { notice_url: 'https://example.com/notice-qa' }, updated_at: addDays(kstToday(), -2) + 'T11:00:00+09:00', updated_by: MOCK_EMAIL },
@@ -192,7 +223,7 @@ let requestLimitBlocks = (() => {
 // ── 게임 시간대 ── 화면에서 바꿔 볼 수 있게 메모리에만 둔다(새로고침하면 처음 값).
 let gameSettings = {
   time_zone: 'Asia/Seoul', default_language: 'ko', withdrawal_delay_days: 7,
-  guest_inactive_days: 365, web_withdrawal: true, updated_at: null as string | null, updated_by: null as string | null,
+  guest_inactive_days: 365, web_withdrawal: true, playnanoo: false, updated_at: null as string | null, updated_by: null as string | null,
   example_deadline: addDays(kstToday(), 8) + 'T00:00:00+09:00',
 }
 
@@ -405,6 +436,10 @@ const PLAYERS = (() => {
       banned_until: at(-7, '00:00'), ban_message: '욕설 반복으로 7일 동안 이용이 제한되었습니다.' }),
     p('a5', '성기사정', { country_code: 'JP', refund_count: 1, refund_krw: 11000, created: 9, active: at(2, '22:10') }),
     p('a4', '사냥꾼윤', { platform: 'ios', signup_platform: 'ios', created: 200, active: at(5, '11:02'), withdrawn_at: at(-5, '00:00') }),
+    // 탈퇴 신청 탭의 나머지 계정 — 상세를 열 수 있게. 삭제 예정 시각은 탈퇴 신청 목록과 같은 값.
+    p('w1', '검사송', { created: 90, active: at(6, '20:30'), withdrawn_at: withdrawalRows.find((r) => r.account_id === 'w1')!.withdrawn_at }),
+    p('w2', 'Guest_3301', { is_guest: true, created: 400, active: at(366, '10:00'), withdrawn_at: withdrawalRows.find((r) => r.account_id === 'w2')!.withdrawn_at }),
+    p('w3', null, { created: 33, active: at(4, '18:15'), withdrawn_at: withdrawalRows.find((r) => r.account_id === 'w3')!.withdrawn_at }),
     p('a3', 'Guest_7712', { is_guest: true, platform: 'windows', signup_platform: 'windows', country_code: 'KR', created: 2, active: at(0, '07:31') }),
     p('a2', '암살자한', { created: 70, active: at(20, '19:45'),
       banned_until: `${new Date().getFullYear() + 100}-01-01T00:00:00+09:00`, ban_message: '부정 결제가 확인되어 영구 이용 정지되었습니다.' }),
@@ -685,6 +720,21 @@ const scheduleActive = new Map<string, boolean>()
 type MockDraft = { id: number; feature: string; action: string; object_name: string; params: Record<string, unknown>; created_at: string; operator: string }
 const mockDrafts: Record<string, MockDraft[]> = {}
 const draftsOf = (target: ProjectTarget) => (mockDrafts[target] ??= [])
+
+/** 원격 설정 키 하나의 대기 변경에 값 고치기를 쌓는다 — 서버처럼 키마다 대기 변경 하나, 전체 값을 들고 있다. */
+function stageConfigItem(target: ProjectTarget, key: string, change: (v: Record<string, unknown>) => Record<string, unknown>) {
+  const drafts = draftsOf(target)
+  let d = drafts.find((x) => x.feature === 'remote_config' && x.object_name === key && x.action !== 'delete')
+  if (!d) {
+    const live = remoteConfigRows.find((r) => r.key === key)
+    if (!live) throw new Error(`remote_config_key_not_found: ${key}`)
+    d = { id: (drafts.at(-1)?.id ?? 0) + 1, feature: 'remote_config', action: 'update', object_name: key,
+      params: { value_json: live.value_json, enabled: live.enabled, requires_auth: live.requires_auth }, created_at: new Date().toISOString(), operator: MOCK_EMAIL }
+    drafts.push(d)
+  }
+  d.params = { ...d.params, value_json: change((d.params['value_json'] as Record<string, unknown>) ?? {}) }
+  return { id: d.id }
+}
 
 // 우편 내역에서 지운 개별 우편(새로고침하면 되살아난다).
 const deletedMailIds = new Set<string>()
@@ -1019,7 +1069,16 @@ const HANDLERS: Record<string, Handler> = {
   'players.list': (_t, p) => playerList(p),
   'players.profile': (_t, p) => {
     const { banned_until: _b, ban_message: _m, ...profile } = playerOf(p)
-    return profile
+    const id = profile.account_id
+    // 유저 ID 는 약관 동의 기록과 같은 값 — 탈퇴 신청 목록에 있으면 그 값.
+    const user_id = withdrawalRows.find((r) => r.account_id === id)?.user_id ?? `10${id.slice(1)}4471`
+    return { ...profile, user_id }
+  },
+  'players.setDisplayName': (_t, p) => {
+    if (gameSettings.playnanoo) throw new Error('display_name_playnanoo')
+    const pl = playerOf(p) as { display_name: string | null }
+    pl.display_name = String(p['displayName'] ?? '').trim()
+    return null
   },
   // 약관 동의 — 용사김은 이력 3건(초기화 전 지워진 계정의 동의 포함), 마법사이는 1건, 나머지는 없음.
   'legalConsents.list': (_t, p) => {
@@ -1213,6 +1272,18 @@ const HANDLERS: Record<string, Handler> = {
   },
   // 가짜 데이터는 게시해도 필드·설정에 반영하지 않는다 — 대기 목록만 비운다.
   'schema.publish': (target) => { draftsOf(target).length = 0; return null },
+  // 게시 이력 — 이름 없음 · 사람이 지은 이름 · 게시 창이 미리 채운 자동 이름이 그대로 저장된 것(태그로 보여야 한다).
+  'schema.getVersions': () => {
+    const at = (d: number, t: string) => addDays(kstToday(), d) + `T${t}+09:00`
+    return { rows: [
+      { id: 3, published_at: at(-1, '15:20:00'), operator: MOCK_EMAIL, label: '데이터 필드 추가, 원격 설정 삭제', reversible: false, status: 'published', reverted_at: null, reverted_by: null, op_count: 2,
+        ops: [{ feature: 'user_data_field', action: 'add', object_name: 'emoticon_loadout', reversible: true }, { feature: 'remote_config', action: 'delete', object_name: 'old_event', reversible: false }] },
+      { id: 2, published_at: at(-5, '11:00:00'), operator: MOCK_EMAIL, label: '겨울 이벤트 준비', reversible: true, status: 'published', reverted_at: null, reverted_by: null, op_count: 1,
+        ops: [{ feature: 'remote_config', action: 'update', object_name: 'game', reversible: true }] },
+      { id: 1, published_at: at(-12, '09:30:00'), operator: MOCK_EMAIL, label: null, reversible: true, status: 'published', reverted_at: null, reverted_by: null, op_count: 1,
+        ops: [{ feature: 'user_data_field', action: 'add', object_name: 'crops', reversible: true }] },
+    ] }
+  },
   // 쿠폰·매치 보상 — 이것도 목록(배열)을 받는 화면이다. 아이템 이름은 두 화면이 같이 쓴다. 지급 방식은 gameItemsOf 위 설명.
   'gameItems.list': (target) => [...gameItemsOf(target)],
   // 서버처럼 같은 코드면 이름만 고치고, 데이터 필드 꼴 판정은 서버 오류 글을 그대로 흉내 낸다.
@@ -1296,11 +1367,52 @@ const HANDLERS: Record<string, Handler> = {
     scheduleActive.set(String(p['id']), p['isActive'] === true)
     return null
   },
-  'remoteConfig.list': () => ({
-    rows: [
-      { key: 'game', value_json: { stamina: { max: 120, regen_seconds: 300 }, notice_url: 'https://example.com/notice' }, enabled: true, requires_auth: false, description: null, version: 3 },
-    ],
-  }),
+  // 순서가 정해진 키 셋 + 아직 순서를 안 정한 키 하나(맨 뒤, 키 이름 순). 설명이 없는 키도 하나 둔다.
+  'withdrawals.list': () => withdrawalRows,
+  'withdrawals.cancel': (_t, p) => {
+    if (gameSettings.playnanoo) throw new Error('withdrawal_cancel_playnanoo')
+    const row = withdrawalRows.find((r) => r.account_id === String(p['accountId'] ?? ''))
+    if (!row) throw new Error('profile_not_found')
+    if (Date.parse(row.withdrawn_at) <= Date.now()) throw new Error('withdrawal_not_scheduled')
+    withdrawalRows = withdrawalRows.filter((r) => r !== row)
+    const pl = PLAYERS.find((x) => x.account_id === row.account_id)
+    if (pl) pl.withdrawn_at = null
+    return { ok: true }
+  },
+  // 어떤 계정이든 지운다(마스터 전용). 가짜 데이터에서는 탈퇴 신청 목록에서만 빠진다.
+  'withdrawals.deleteNow': (_t, p) => {
+    if (gameSettings.playnanoo) throw new Error('withdrawal_delete_playnanoo')
+    const id = String(p['accountId'] ?? '')
+    withdrawalRows = withdrawalRows.filter((r) => r.account_id !== id)
+    return { deleted: true }
+  },
+  'remoteConfig.list': () => ({ rows: remoteConfigRows }),
+  'remoteConfig.setDescription': (_t, p) => {
+    const key = String(p['key'] ?? '')
+    if (!remoteConfigRows.some((r) => r.key === key)) throw new Error(`remote_config_key_not_found: ${key}`)
+    const d = String(p['description'] ?? '').trim()
+    if (d.length > 200) throw new Error('remote_config_description_too_long')
+    remoteConfigRows = remoteConfigRows.map((r) => (r.key === key ? { ...r, description: d || null } : r))
+    return null
+  },
+  'remoteConfig.reorder': (_t, p) => {
+    const keys = Array.isArray(p['keys']) ? (p['keys'] as unknown[]).map(String) : []
+    remoteConfigRows = remoteConfigRows.map((r) => {
+      const i = keys.indexOf(r.key)
+      return { ...r, sort_order: i < 0 ? r.sort_order : i + 1 }
+    })
+    return null
+  },
+  'remoteConfig.setFieldMeta': (_t, p) => {
+    const key = String(p['key'] ?? '')
+    if (!remoteConfigRows.some((r) => r.key === key)) throw new Error(`remote_config_key_not_found: ${key}`)
+    const meta = p['meta']
+    if (!Array.isArray(meta) || meta.length > 500 || meta.some((m) => typeof m?.path !== 'string' || String(m?.description ?? '').length > 200)) {
+      throw new Error('remote_config_field_meta_invalid')
+    }
+    remoteConfigRows = remoteConfigRows.map((r) => (r.key === key ? { ...r, field_meta: meta.length ? (meta as MockRemoteConfig['field_meta']) : null } : r))
+    return null
+  },
   'remoteConfig.getOperatorValues': () => remoteConfigOperatorValues,
   'remoteConfig.setOperatorValue': (_t, p) => {
     const key = String(p['key'] ?? '')
@@ -1315,6 +1427,12 @@ const HANDLERS: Record<string, Handler> = {
     remoteConfigOperatorValues = { ...remoteConfigOperatorValues, [key]: { value_json: v as Record<string, unknown>, updated_at: new Date().toISOString(), updated_by: MOCK_EMAIL } }
     return null
   },
+  // 필드 하나 바꾸기·지우기 — 서버처럼 그 키의 대기 변경 하나에 전체 값을 쌓는다(없으면 라이브 값에서 시작).
+  'remoteConfig.stageItem': (target, p) => stageConfigItem(target, String(p['key'] ?? ''), (v) => ({ ...v, [String(p['itemKey'] ?? '')]: p['itemValue'] })),
+  'remoteConfig.stageItemDelete': (target, p) => stageConfigItem(target, String(p['key'] ?? ''), (v) => {
+    const { [String(p['itemKey'] ?? '')]: _gone, ...rest } = v
+    return rest
+  }),
   'remoteConfig.stageDelete': (target, p) => {
     const drafts = draftsOf(target)
     const id = (drafts.at(-1)?.id ?? 0) + 1
@@ -1446,6 +1564,7 @@ const HANDLERS: Record<string, Handler> = {
   },
   // 지운 수만 돌려준다 — 다른 화면의 가짜 데이터까지 비우면 미리보기에서 나머지 화면을 볼 수 없다.
   'players.resetAll': () => {
+    if (gameSettings.playnanoo) throw new Error('reset_all_playnanoo')
     if (!appGateView().maintenance_active) throw new Error('reset_all_requires_maintenance')
     // 두 번 나갔는지 보려고 센다 — 브라우저 콘솔에서 __mockResetCalls.
     const g = globalThis as { __mockResetCalls?: number }
@@ -1498,7 +1617,8 @@ const HANDLERS: Record<string, Handler> = {
     const delay = p['withdrawalDelayDays'] == null || p['withdrawalDelayDays'] === '' ? null : Number(p['withdrawalDelayDays'])
     const guest = p['guestInactiveDays'] == null || p['guestInactiveDays'] === '' ? null : Number(p['guestInactiveDays'])
     const web = typeof p['webWithdrawal'] === 'boolean' ? p['webWithdrawal'] : null
-    if (!tz && !lang && delay === null && guest === null && web === null) throw new Error('바꿀 설정 값이 필요합니다.')
+    const nanoo = typeof p['playnanoo'] === 'boolean' ? p['playnanoo'] : null
+    if (!tz && !lang && delay === null && guest === null && web === null && nanoo === null) throw new Error('바꿀 설정 값이 필요합니다.')
     if (guest !== null && (!Number.isInteger(guest) || (guest !== 0 && (guest < 30 || guest > 3650)))) {
       throw new Error(`game_guest_inactive_days_invalid: ${guest}`)
     }
@@ -1512,6 +1632,7 @@ const HANDLERS: Record<string, Handler> = {
       withdrawal_delay_days: days,
       guest_inactive_days: guest ?? gameSettings.guest_inactive_days,
       web_withdrawal: web ?? gameSettings.web_withdrawal,
+      playnanoo: nanoo ?? gameSettings.playnanoo,
       example_deadline: addDays(kstToday(), days + 1) + 'T00:00:00+09:00',
       updated_at: new Date().toISOString(), updated_by: 'mock@local',
     }

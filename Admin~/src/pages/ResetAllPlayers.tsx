@@ -10,6 +10,7 @@ import { InfoList } from '../components/ui/InfoList'
 import { StatusText, Tags } from '../components/ui/StatusText'
 import { dangerInputCls } from '../components/ui/Input'
 import { formatCount, formatDateTime } from '../components/ui/format'
+import { PLAYNANOO_BLOCKED, usePlaynanoo } from '../lib/playnanoo'
 
 type Report = (e: unknown, fallback: string) => void
 type ResetResult = { deleted: Record<string, number>; by: string | null; at: string }
@@ -17,6 +18,7 @@ type ResetResult = { deleted: Record<string, number>; by: string | null; at: str
 const REASON_TEXT: Record<string, string> = {
   reset_all_requires_maintenance: '점검 중일 때만 초기화할 수 있습니다. 접속 탭에서 점검을 켠 뒤 다시 시도해 주세요.',
   reset_all_confirm_mismatch: '확인 글자가 맞지 않아 초기화하지 않았습니다.',
+  reset_all_playnanoo: PLAYNANOO_BLOCKED.reset_all_playnanoo,
 }
 const reasonText = (e: unknown) => {
   const msg = e instanceof Error ? e.message : ''
@@ -31,6 +33,7 @@ const reasonText = (e: unknown) => {
 export default function ResetAllPlayersCard({ target, report, onOpenGate }: { target: ProjectTarget; report: Report; onOpenGate: () => void }) {
   const look = useProjectLook()
   const name = look.name(target)
+  const playnanoo = usePlaynanoo(target)
   const [maintenance, setMaintenance] = useState<boolean | null>(null)
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -95,10 +98,15 @@ export default function ResetAllPlayersCard({ target, report, onOpenGate }: { ta
           <p className="text-xs text-neutral-500">점검 중일 때만 초기화할 수 있습니다.</p>
         </div>
 
-        <Button variant="dangerOutline" disabled={!maintenance} onClick={() => { setTyped(''); setError(''); setOpen(true) }}>
-          <Trash2 className="w-3.5 h-3.5" />
-          전체 초기화
-        </Button>
+        <div className="space-y-1">
+          <span className="inline-block" title={playnanoo ? PLAYNANOO_BLOCKED.reset_all_playnanoo : undefined}>
+            <Button variant="dangerOutline" disabled={!maintenance || playnanoo} onClick={() => { setTyped(''); setError(''); setOpen(true) }}>
+              <Trash2 className="w-3.5 h-3.5" />
+              전체 초기화
+            </Button>
+          </span>
+          {playnanoo && <p className="text-xs text-neutral-500">{PLAYNANOO_BLOCKED.reset_all_playnanoo}</p>}
+        </div>
       </div>
 
       {result && (

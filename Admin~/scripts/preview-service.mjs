@@ -76,3 +76,38 @@ stops.push(keep('서버', [path.join(HERE, 'mock-server.mjs')], async () => {
   return true
 }))
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stopAll('신호를 받아 끝냄'))
+
+// vite --watch 는 화면 코드가 가져다 쓰는 파일만 지켜보고 public 은 처음 빌드 때만 옮긴다 — 다시 찍은 「새 기능」 그림이
+// 미리보기에 안 바뀌었다(2026-11-30). public 아래가 바뀌면 그 파일만 dist-mock 에 옮기거나 지운다.
+const PUBLIC_DIR = path.join(ADMIN_DIR, 'public')
+const DIST_MOCK = path.join(ADMIN_DIR, 'dist-mock')
+const pending = new Set()
+let timer = null
+function syncPublic() {
+  timer = null
+  for (const rel of pending) {
+    const from = path.join(PUBLIC_DIR, rel), to = path.join(DIST_MOCK, rel)
+    try {
+      if (fs.existsSync(from) && fs.statSync(from).isFile()) {
+        fs.mkdirSync(path.dirname(to), { recursive: true })
+        fs.copyFileSync(from, to)
+      } else if (!fs.existsSync(from) && fs.existsSync(to) && fs.statSync(to).isFile()) {
+        fs.rmSync(to)
+      }
+    } catch (e) {
+      log(`[public] ${rel} 옮기기 실패 — ${e instanceof Error ? e.message : e}`)
+    }
+  }
+  pending.clear()
+}
+try {
+  fs.watch(PUBLIC_DIR, { recursive: true }, (_ev, rel) => {
+    if (!rel) return
+    pending.add(rel.toString())
+    // 그림을 쓰는 중에 옮기면 반쯤 쓴 파일이 간다 — 잠잠해지고 옮긴다.
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(syncPublic, 500)
+  })
+} catch (e) {
+  log(`[public] 지켜보기 시작 실패 — ${e instanceof Error ? e.message : e}`)
+}

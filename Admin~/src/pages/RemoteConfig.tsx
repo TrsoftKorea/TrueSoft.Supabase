@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useCallback } from 'react'
-import { Plus, Pencil, Trash2 } from 'lucide-react'
+import { GripVertical, Plus, Pencil, Trash2 } from 'lucide-react'
+import { FIELD_DESCRIPTION_MAX, FIELD_META_MAX, descriptionAt, fieldRows, metaFrom, moveField, type FieldMeta, type FieldRow } from './remoteConfig/FieldMeta'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { usePendingChanges } from '../lib/pendingChanges'
 import { PageHeader } from '../components/ui/PageHeader'
-import { inputCls } from '../components/ui/Input'
+import { dangerInputCls, inputCls, inputCompactCls } from '../components/ui/Input'
 import { CardHeader, WhiteCard } from '../components/ui/Card'
 import { DataTable, TableCard, type Column } from '../components/ui/DataTable'
 import { StatusText, Tag } from '../components/ui/StatusText'
@@ -25,7 +26,15 @@ type ConfigRow = {
   requires_auth: boolean
   description: string | null
   version: number
+  /** 콘솔 표의 차례 — 서버가 등록할 때 맨 뒤 순번을 붙인다. 아직 없는 줄은 맨 뒤. */
+  sort_order?: number | null
+  /** 값 안 필드의 설명·차례. 게시 없이 바로 저장한다. */
+  field_meta?: FieldMeta[] | null
 }
+
+const DESCRIPTION_MAX = 200
+const byOrder = (a: ConfigRow, b: ConfigRow) =>
+  (a.sort_order ?? Number.MAX_SAFE_INTEGER) - (b.sort_order ?? Number.MAX_SAFE_INTEGER)
 type OperatorValue = { value_json: Record<string, unknown>; updated_at: string; updated_by: string | null }
 type Effective = { value_json: Record<string, unknown>; enabled: boolean; requires_auth: boolean; deleted: boolean; pendingId: number | null }
 
@@ -97,7 +106,17 @@ function NewConfigModal({ target, onUnauthenticated, existingKeys, keysReady, on
   )
 }
 
-function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue, existingKeys, onClose, onSaved, save, titles }: {
+/**
+ * 필드 설명 — 값과 같은 창에서 고친다. 값은 게시 흐름을 타고 설명은 바로 저장된다.
+ * subFields 는 그 필드 아래 하위 필드(묶음일 때), initial 은 지금 설명, save 는 바꾼 설명(path → 글)을 저장하고 실패 사유를 돌려준다.
+ */
+type DescriptionEdit = {
+  subFields: { path: string; name: string; depth: number }[]
+  initial: Record<string, string>
+  save: (next: Record<string, string>) => Promise<string | null>
+}
+
+function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue, existingKeys, onClose, onSaved, save, titles, descriptions }: {
   target: ProjectTarget
   onUnauthenticated: () => void
   configKey: string
@@ -109,6 +128,8 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
   /** 주면 게시 대기 대신 이것으로 저장한다(테스트 플레이어 값). */
   save?: (itemKey: string, value: unknown) => Promise<void>
   titles?: { add: string; edit: string }
+  /** 주면 설명 칸이 보인다. 게시 전인 키처럼 설명을 적을 곳이 없으면 주지 않는다. */
+  descriptions?: DescriptionEdit
 }) {
   const isNew = itemKey === null
   const [key, setKey] = useState(itemKey ?? '')
@@ -121,9 +142,17 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
   const [boolValue, setBoolValue] = useState(() => (typeof currentValue === 'boolean' ? currentValue : true))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  // 설명 — 이 필드 자신과 하위 필드. 추가 창에서는 넣은 필드명이 그 자리의 path 가 된다.
+  const [ownDesc, setOwnDesc] = useState(() => (itemKey ? descriptions?.initial[itemKey] ?? '' : ''))
+  const [subDesc, setSubDesc] = useState<Record<string, string>>(() =>
+    Object.fromEntries((descriptions?.subFields ?? []).map((f) => [f.path, descriptions?.initial[f.path] ?? ''])))
+  // 값은 담겼는데 설명 저장만 실패했을 때 다시 눌러도 같은 값을 또 담지 않게.
+  const [valueStaged, setValueStaged] = useState(false)
+  const tooLong = (s: string) => s.trim().length > FIELD_DESCRIPTION_MAX
+  const anyTooLong = tooLong(ownDesc) || Object.values(subDesc).some(tooLong)
 
   const submit = async () => {
-    if (!key.trim() || loading) return
+    if (!key.trim() || loading || anyTooLong) return
     setError('')
     // 같은 이름으로 추가하면 서버는 그 필드의 값을 바꿔 버린다 — 추가 창에서는 막고 수정으로 보낸다.
     if (isNew && (existingKeys.includes(key.trim()) || key.trim() === '__meta')) {
@@ -135,10 +164,24 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       setError(parsed.error)
       return
     }
+    const valueChanged = !valueStaged && (isNew || JSON.stringify(parsed.value) !== JSON.stringify(currentValue))
+    const nextDesc: Record<string, string> = descriptions ? { ...subDesc, [key.trim()]: ownDesc } : {}
+    const descChanged = !!descriptions && Object.entries(nextDesc).some(([p, d]) => d.trim() !== (descriptions.initial[p] ?? '').trim())
+    if (!valueChanged && !descChanged) { onSaved(); return }
     setLoading(true)
     try {
-      if (save) await save(key.trim(), parsed.value)
-      else await callAdmin(target, 'remoteConfig.stageItem', { key: configKey, itemKey: key.trim(), itemValue: parsed.value })
+      if (valueChanged) {
+        if (save) await save(key.trim(), parsed.value)
+        else await callAdmin(target, 'remoteConfig.stageItem', { key: configKey, itemKey: key.trim(), itemValue: parsed.value })
+        setValueStaged(true)
+      }
+      if (descChanged) {
+        const failed = await descriptions!.save(nextDesc)
+        if (failed) {
+          setError(valueChanged || valueStaged ? `값은 변경 관리에 담았지만 설명은 저장하지 못했습니다. ${failed}` : failed)
+          return
+        }
+      }
       onSaved()
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
@@ -155,7 +198,7 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       onClose={onClose}
       footer={<>
         <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
-        <Button variant="primary" onClick={() => { void submit() }} disabled={loading || !key.trim()}>
+        <Button variant="primary" onClick={() => { void submit() }} disabled={loading || !key.trim() || anyTooLong}>
           {loading ? '저장 중…' : '저장'}
         </Button>
       </>}
@@ -189,6 +232,31 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
             </select>
           </div>
           <TypedValueInput type={type} text={text} onTextChange={setText} boolValue={boolValue} onBoolChange={setBoolValue} />
+          {descriptions && (
+            <div>
+              <label className="block text-xs text-neutral-500 mb-1">설명</label>
+              <input value={ownDesc} onChange={(e) => setOwnDesc(e.target.value)} className={`${tooLong(ownDesc) ? dangerInputCls : inputCls} w-full`} />
+            </div>
+          )}
+          {descriptions && descriptions.subFields.length > 0 && (
+            <div>
+              <div className="text-xs text-neutral-500 mb-1">하위 필드 설명</div>
+              <div className="space-y-2">
+                {descriptions.subFields.map((f) => (
+                  <div key={f.path} className="flex items-center gap-2">
+                    <span className="w-28 sm:w-40 shrink-0 truncate font-mono text-sm text-neutral-700" style={{ paddingLeft: (f.depth - 1) * 16 }} title={f.path}>{f.name}</span>
+                    <input value={subDesc[f.path] ?? ''} onChange={(e) => setSubDesc({ ...subDesc, [f.path]: e.target.value })}
+                      className={`${tooLong(subDesc[f.path] ?? '') ? dangerInputCls : inputCompactCls} flex-1 min-w-0`} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {descriptions && (
+            <p className={`text-xs ${anyTooLong ? 'text-red-600' : 'text-neutral-500'}`}>
+              {anyTooLong ? `설명은 ${FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : '설명은 게시 없이 바로 바뀝니다.'}
+            </p>
+          )}
     </EditDialog>
   )
 }
@@ -290,12 +358,85 @@ export default function RemoteConfig({
     return { value_json: row?.value_json ?? {}, enabled: row?.enabled ?? true, requires_auth: row?.requires_auth ?? false, deleted: false, pendingId: null }
   }
 
-  // 라이브에 있거나 아직 대기(add) 중인 키를 모두 보여준다.
+  // 라이브 키는 정한 차례대로, 아직 대기(add) 중인 키는 그 뒤에 키 이름 순으로 보인다.
+  const liveKeys = useMemo(() => [...rows].sort(byOrder).map((r) => r.key), [rows])
   const keys = useMemo(() => {
-    const set = new Set(rows.map((r) => r.key))
-    drafts.forEach((d) => set.add(d.object_name))
-    return Array.from(set).sort()
-  }, [rows, drafts])
+    const live = new Set(liveKeys)
+    const added = Array.from(new Set(drafts.map((d) => d.object_name))).filter((k) => !live.has(k)).sort()
+    return [...liveKeys, ...added]
+  }, [liveKeys, drafts])
+  const descriptionOf = (key: string) => rows.find((r) => r.key === key)?.description ?? null
+
+  // 차례와 설명은 게임이 받는 값이 아니라 게시를 거치지 않고 바로 저장한다.
+  const [dragKey, setDragKey] = useState<string | null>(null)
+  const [overKey, setOverKey] = useState<string | null>(null)
+  const [reordering, setReordering] = useState(false)
+  // 놓은 줄의 자리를 차지한다 — 아래로 끌면 그 줄 뒤, 위로 끌면 그 줄 앞.
+  const drop = async (targetKey: string) => {
+    const from = liveKeys.indexOf(dragKey ?? '')
+    const to = liveKeys.indexOf(targetKey)
+    setDragKey(null)
+    setOverKey(null)
+    if (from < 0 || to < 0 || from === to) return
+    const next = [...liveKeys]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved!)
+    setRows((prev) => prev.map((r) => ({ ...r, sort_order: next.indexOf(r.key) + 1 })))
+    setReordering(true)
+    try {
+      await callAdmin(target, 'remoteConfig.reorder', { keys: next })
+    } catch (e: unknown) {
+      report(e, '순서를 저장하지 못했습니다.')
+      await reloadRows()
+    } finally {
+      setReordering(false)
+    }
+  }
+
+  const [descDraft, setDescDraft] = useState<{ key: string; text: string } | null>(null)
+  const [descSaving, setDescSaving] = useState(false)
+  const [descError, setDescError] = useState('')
+  const descTooLong = (descDraft?.text.trim().length ?? 0) > DESCRIPTION_MAX
+  const saveDescription = async () => {
+    if (!descDraft || descTooLong) return
+    setDescSaving(true)
+    setDescError('')
+    try {
+      await callAdmin(target, 'remoteConfig.setDescription', { key: descDraft.key, description: descDraft.text.trim() })
+      setDescDraft(null)
+      await reloadRows()
+    } catch (e: unknown) {
+      if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
+      setDescError(e instanceof Error ? e.message : '설명을 저장하지 못했습니다.')
+    } finally {
+      setDescSaving(false)
+    }
+  }
+
+  // 필드 설명·차례 — 값과 달리 게시를 거치지 않는다. 차례는 줄을 놓는 순간, 설명은 필드 수정 창의 저장과 함께 저장한다.
+  const [fieldSaving, setFieldSaving] = useState(false)
+  const [fieldError, setFieldError] = useState('')
+  const [dragField, setDragField] = useState<string | null>(null)
+  const [overField, setOverField] = useState<string | null>(null)
+  useEffect(() => { setFieldError('') }, [selectedKey])
+  /** 저장하고 실패 사유를 돌려준다(성공이면 null). 화면에 먼저 반영하고 실패하면 되돌린다. */
+  const saveFieldMeta = async (key: string, meta: FieldMeta[]): Promise<string | null> => {
+    if (meta.length > FIELD_META_MAX) return `필드는 ${FIELD_META_MAX}개까지 적을 수 있습니다.`
+    const before = rows
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, field_meta: meta.length ? meta : null } : r)))
+    setFieldSaving(true)
+    try {
+      await callAdmin(target, 'remoteConfig.setFieldMeta', { key, meta })
+      return null
+    } catch (e: unknown) {
+      setRows(before)
+      if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return '로그인이 끊겼습니다.' }
+      const msg = e instanceof Error ? e.message : ''
+      return msg.includes('remote_config_field_meta_invalid') ? `설명은 ${FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : msg || '저장하지 못했습니다.'
+    } finally {
+      setFieldSaving(false)
+    }
+  }
 
   const pendingItems: PendingItem[] = drafts.map((d) => ({ id: d.id, label: opLabel(d.feature, d.action), detail: d.object_name }))
 
@@ -351,7 +492,45 @@ export default function RemoteConfig({
   }
 
   const selected = selectedKey ? effectiveOf(selectedKey) : null
-  const selectedItems = selected ? Object.entries(selected.value_json).filter(([k]) => k !== '__meta') : []
+  const selectedMeta = selectedKey ? rows.find((r) => r.key === selectedKey)?.field_meta ?? null : null
+  const selectedFields = selected ? fieldRows(selected.value_json, selectedMeta) : []
+  const selectedItems: [string, unknown][] = selectedFields.filter((f) => f.depth === 0).map((f) => [f.name, f.value])
+  // 게시 전인 키는 서버에 없어 설명·차례를 적을 곳이 없다.
+  const fieldMetaEditable = !!selectedKey && liveKeys.includes(selectedKey) && !selected?.deleted
+  const descriptionsOf = (meta: FieldMeta[] | null) => Object.fromEntries((meta ?? []).map((m) => [m.path, m.description ?? null]))
+
+  const dropField = (to: string) => {
+    const from = dragField
+    setDragField(null)
+    setOverField(null)
+    if (!from || !selectedKey) return
+    const moved = moveField(selectedFields, from, to)
+    if (!moved) return
+    setFieldError('')
+    void saveFieldMeta(selectedKey, metaFrom(moved, descriptionsOf(selectedMeta), selectedMeta)).then((failed) => { if (failed) setFieldError(failed) })
+  }
+
+  /**
+   * 필드 수정·추가 창이 받는 설명 편집. 수정이면 그 필드 아래 하위 필드까지, 추가면 새 필드 하나.
+   * 새 필드는 아직 값에 없어 목록 끝에 붙는다 — 게시되면 그 자리에 보인다.
+   */
+  const descriptionEditFor = (itemKey: string | null): DescriptionEdit | undefined => {
+    if (!fieldMetaEditable || !selectedKey) return undefined
+    const key = selectedKey
+    return {
+      subFields: itemKey ? selectedFields.filter((f) => f.path.startsWith(itemKey + '.')) : [],
+      initial: Object.fromEntries((selectedMeta ?? []).map((m) => [m.path, m.description ?? ''])),
+      save: (next) => {
+        const merged = { ...descriptionsOf(selectedMeta), ...next }
+        const meta = metaFrom(selectedFields, merged, selectedMeta).map((m) =>
+          m.path in next ? (next[m.path]!.trim() ? { path: m.path, description: next[m.path]!.trim() } : { path: m.path }) : m)
+        for (const [path, d] of Object.entries(next)) {
+          if (!meta.some((m) => m.path === path) && d.trim()) meta.push({ path, description: d.trim() })
+        }
+        return saveFieldMeta(key, meta)
+      },
+    }
+  }
   const selectedOp = selectedKey ? opValues?.[selectedKey] ?? null : null
   const selectedOpItems = Object.entries(selectedOp?.value_json ?? {})
   // 테스트 플레이어 값은 게시된 키에만 붙는다 — 추가 대기 중인 키는 서버에 아직 없다.
@@ -390,7 +569,17 @@ export default function RemoteConfig({
       <TableCard
         columns={[
           {
+            // 아직 게시 전인 키는 서버에 없어 차례를 정할 수 없다 — 손잡이를 비운다.
+            key: 'grip', header: '', kind: 'status', cell: (key) => (liveKeys.includes(key)
+              ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="끌어서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
+              : <span className="inline-block w-4" />),
+          },
+          {
             key: 'key', header: '키', kind: 'mono', cardTitle: true, cell: (key) => key,
+          },
+          {
+            key: 'description', header: '설명', kind: 'text',
+            cell: (key) => descriptionOf(key), full: (key) => descriptionOf(key) ?? '',
           },
           {
             key: 'status', header: '상태', kind: 'status', cell: (key) => {
@@ -434,15 +623,33 @@ export default function RemoteConfig({
         failed={loadFailed && keys.length === 0}
         emptyText="설정이 없습니다."
         onRowClick={(key) => setSelectedKey(key)}
-        rowClassName={(key) => (selectedKey === key ? 'bg-brand-soft hover:bg-brand-soft' : undefined)}
+        rowProps={(key) => (liveKeys.includes(key) ? {
+          draggable: !reordering,
+          onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; setDragKey(key) },
+          onDragOver: (e) => { if (dragKey == null) return; e.preventDefault(); if (overKey !== key) setOverKey(key) },
+          onDrop: (e) => { e.preventDefault(); void drop(key) },
+          onDragEnd: () => { setDragKey(null); setOverKey(null) },
+        } : {})}
+        rowClassName={(key) => [
+          selectedKey === key || (overKey === key && dragKey !== key) ? 'bg-brand-soft hover:bg-brand-soft' : '',
+          dragKey === key ? 'opacity-40' : '',
+        ].join(' ') || undefined}
       />
 
       {selected && selectedKey && (
         <WhiteCard className="p-5 space-y-4">
           <CardHeader
             title={<span className="font-mono">{selectedKey}</span>}
+            description={descriptionOf(selectedKey) ?? undefined}
             actions={
-              <RefreshButton onClick={() => void Promise.all([reload(), reloadDrafts()])} />
+              <>
+                {liveKeys.includes(selectedKey) && (
+                  <Button size="compact" onClick={() => { setDescError(''); setDescDraft({ key: selectedKey, text: descriptionOf(selectedKey) ?? '' }) }}>
+                    <Pencil className="w-3.5 h-3.5" />설명 바꾸기
+                  </Button>
+                )}
+                <RefreshButton onClick={() => void Promise.all([reload(), reloadDrafts()])} />
+              </>
             }
           />
 
@@ -464,30 +671,64 @@ export default function RemoteConfig({
             </Button>
           </div>
 
+          {fieldError && <p className="text-sm text-red-600">{fieldError}</p>}
+
           <DataTable
             columns={[
-              { key: 'name', header: '필드명', kind: 'mono', cell: ([k]) => k },
               {
-                key: 'value', header: '값', kind: 'text',
-                cell: ([, v]) => <span className="font-mono text-xs text-neutral-600">{formatItemValue(v)}</span>,
-                full: ([, v]) => formatItemValue(v),
+                key: 'grip', header: '', kind: 'status', cell: () => (fieldMetaEditable
+                  ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="끌어서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
+                  : <span className="inline-block w-4" />),
               },
               {
-                key: 'actions', header: '', kind: 'actions', cell: ([k, v]) => (
+                key: 'name', header: '필드명', kind: 'mono',
+                cell: (f) => <span style={{ paddingLeft: f.depth * 16 }}>{f.name}</span>,
+              },
+              {
+                key: 'description', header: '설명', kind: 'text',
+                // 설명은 그 필드(하위 필드는 맨 위 필드)의 수정 창에서 값과 함께 고친다.
+                cell: (f) => descriptionAt(selectedMeta, f.path),
+                full: (f) => descriptionAt(selectedMeta, f.path) ?? '',
+              },
+              {
+                key: 'value', header: '값', kind: 'text',
+                // 묶음(하위 필드가 있는 객체)은 아래 줄에 펼쳐 보이므로 값을 다시 적지 않는다.
+                cell: (f) => (f.hasChildren ? <span /> : <span className="font-mono text-xs text-neutral-600">{formatItemValue(f.value)}</span>),
+                full: (f) => (f.hasChildren ? '' : formatItemValue(f.value)),
+              },
+              {
+                // 값 바꾸기·지우기는 맨 위 필드 단위로 게시 흐름을 탄다 — 하위 필드 줄은 자리만 비워 둔다.
+                key: 'actions', header: '', kind: 'actions', cell: (f) => (f.depth > 0 ? <span className="inline-block w-[3.75rem]" /> : (
                   <span className="inline-flex gap-1.5">
-                    <button onClick={() => setItemModal({ itemKey: k, value: v })} disabled={selected.deleted} title="필드 수정" aria-label="필드 수정" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700 disabled:opacity-40">
+                    <button onClick={() => setItemModal({ itemKey: f.name, value: f.value })} disabled={selected.deleted} title="필드 수정" aria-label="필드 수정" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700 disabled:opacity-40">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => { setDialogError(''); setDeleteItemTarget({ itemKey: k, value: v }) }} disabled={selected.deleted || busy} title="필드 삭제" aria-label="필드 삭제" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-red-50 text-neutral-400 hover:text-red-500 disabled:opacity-40">
+                    <button onClick={() => { setDialogError(''); setDeleteItemTarget({ itemKey: f.name, value: f.value }) }} disabled={selected.deleted || busy} title="필드 삭제" aria-label="필드 삭제" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-red-50 text-neutral-400 hover:text-red-500 disabled:opacity-40">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </span>
-                ),
+                )),
               },
-            ] satisfies Column<[string, unknown]>[]}
-            rows={selectedItems}
-            rowKey={([k]) => k}
+            ] satisfies Column<FieldRow>[]}
+            rows={selectedFields}
+            rowKey={(f) => f.path}
             emptyText="필드가 없습니다."
+            rowProps={(f) => (fieldMetaEditable ? {
+              draggable: !fieldSaving,
+              onDragStart: (e) => { e.dataTransfer.effectAllowed = 'move'; setDragField(f.path) },
+              onDragOver: (e) => {
+                const from = selectedFields.find((x) => x.path === dragField)
+                if (!from || from.parent !== f.parent) return
+                e.preventDefault()
+                if (overField !== f.path) setOverField(f.path)
+              },
+              onDrop: (e) => { e.preventDefault(); dropField(f.path) },
+              onDragEnd: () => { setDragField(null); setOverField(null) },
+            } : {})}
+            rowClassName={(f) => [
+              overField === f.path && dragField !== f.path ? 'bg-brand-soft hover:bg-brand-soft' : '',
+              dragField === f.path || (!!dragField && f.path.startsWith(dragField + '.')) ? 'opacity-40' : '',
+            ].join(' ') || undefined}
           />
 
           <div className="border-t border-neutral-200 pt-4 space-y-3">
@@ -534,6 +775,29 @@ export default function RemoteConfig({
             )}
           </div>
         </WhiteCard>
+      )}
+
+      {descDraft && (
+        <EditDialog
+          title="설명 바꾸기"
+          description={<span className="font-mono">{descDraft.key}</span>}
+          busy={descSaving}
+          error={descError || undefined}
+          onClose={() => setDescDraft(null)}
+          footer={<>
+            <Button onClick={() => setDescDraft(null)} disabled={descSaving}>취소</Button>
+            <Button variant="primary" onClick={() => void saveDescription()} disabled={descSaving || descTooLong}>저장</Button>
+          </>}
+        >
+          <div className="space-y-1">
+            <input value={descDraft.text} onChange={(e) => setDescDraft({ ...descDraft, text: e.target.value })} autoFocus
+              onKeyDown={(e) => { if (e.key === 'Enter') void saveDescription() }}
+              className={`${descTooLong ? dangerInputCls : inputCls} w-full`} />
+            <p className={`text-xs ${descTooLong ? 'text-red-600' : 'text-neutral-500'}`}>
+              {descTooLong ? `${DESCRIPTION_MAX}자 이내로 적어 주세요.` : '게시 없이 바로 바뀝니다. 비우면 설명이 지워집니다.'}
+            </p>
+          </div>
+        </EditDialog>
       )}
 
       {opModal && selectedKey && (
@@ -588,6 +852,7 @@ export default function RemoteConfig({
           itemKey={itemModal.itemKey}
           currentValue={itemModal.value}
           existingKeys={selectedItems.map(([k]) => k)}
+          {...(descriptionEditFor(itemModal.itemKey) ? { descriptions: descriptionEditFor(itemModal.itemKey)! } : {})}
           onClose={() => setItemModal(null)}
           onSaved={() => { setItemModal(null); void reloadDrafts() }}
         />

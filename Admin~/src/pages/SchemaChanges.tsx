@@ -3,7 +3,7 @@ import { RotateCcw, Trash2, Send, Loader2, AlertTriangle } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { usePendingChanges, type DraftRow } from '../lib/pendingChanges'
-import { opLabel } from '../lib/schemaLabels'
+import { isAutoLabel, opLabel } from '../lib/schemaLabels'
 import { pgTypeLabel as typeText } from '../lib/schemaLabels'
 import { displayFieldType } from '../lib/fieldType'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -54,6 +54,7 @@ function defaultSqlText(def: string): string {
   if (def === 'true') return '참'
   if (def === 'false') return '거짓'
   const quoted = def.match(/^'([\s\S]*)'(?:::\S+)?$/)
+  if (quoted?.[1] === '') return '(빈 글자)'
   return quoted?.[1] !== undefined ? quoted[1].replace(/''/g, "'") : def
 }
 
@@ -291,8 +292,8 @@ export default function SchemaChanges({
   const openPublish = async () => {
     const fresh = await refreshBeforeDialog()
     if (!fresh) return
-    // 이름을 비우고 게시하면 이력에 이 작업 요약이 이름으로 자동 표시된다.
-    setLabel(summaryOf(fresh))
+    // 이름은 사람이 넣을 때만 남긴다 — 비우면 이력에 변경 종류가 태그로 보인다.
+    setLabel('')
     setShowPublish(true)
   }
 
@@ -414,7 +415,7 @@ export default function SchemaChanges({
         columns={[
           { key: 'id', header: '버전', kind: 'name', cell: (v) => `#${v.id}` },
           { key: 'at', header: '게시 시각', kind: 'datetime', cell: (v) => formatDateTime(v.published_at) },
-          { key: 'label', header: '이름', kind: 'text', cell: (v) => v.label || opsSummaryOf(v) || null },
+          { key: 'label', header: '이름', kind: 'text', cell: (v) => (v.label && !isAutoLabel(v.label) ? v.label : opsSummaryOf(v)) || null },
           { key: 'operator', header: '게시자', kind: 'name', cell: (v) => v.operator },
           { key: 'count', header: '변경 수', kind: 'number', cell: (v) => formatCount(v.op_count) },
           {
@@ -483,7 +484,7 @@ export default function SchemaChanges({
                   autoFocus
                   className={inputCls + ' w-full'}
                 />
-                <p className="mt-1 text-xs text-neutral-400">게시 이력에 이 이름으로 남습니다.</p>
+                <p className="mt-1 text-xs text-neutral-400">비우면 게시 이력에 변경 종류가 보입니다.</p>
               </div>
         </EditDialog>
       )}
@@ -519,7 +520,7 @@ export default function SchemaChanges({
       >
         {revertTarget && (
           <div className="rounded-md bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm">
-            <Spaced className="text-neutral-800" items={[`버전 #${revertTarget.id}`, revertTarget.label]} />
+            <Spaced className="text-neutral-800" items={[`버전 #${revertTarget.id}`, revertTarget.label && !isAutoLabel(revertTarget.label) ? revertTarget.label : null]} />
             <InfoList className="mt-2" items={[
               { label: '게시 시각', value: formatDateTime(revertTarget.published_at) },
               { label: '게시한 사람', value: revertTarget.operator || null },
