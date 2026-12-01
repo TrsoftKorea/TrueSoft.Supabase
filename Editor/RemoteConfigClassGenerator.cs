@@ -49,7 +49,7 @@ namespace TrueBase.Editor
         /// 중첩 객체는 IsObjectNode 항목(Depth N) + 자식 필드(Depth N+1)로 삽입됩니다.
         /// <c>__meta</c> 키는 건너뜁니다. <c>__meta</c>에 타입 힌트가 있으면 해당 필드의 TypeIndex를 설정합니다.
         /// </summary>
-        /// <param name="fieldMeta">콘솔에서 정한 필드 설명·순서(<c>[{"path","description"}]</c>). 배열 순서가 같은 부모 아래 필드의 순서이고, 없는 필드는 그 뒤에 원래 순서로 둔다.</param>
+        /// <param name="fieldMeta">콘솔에서 정한 필드 설명·순서(<c>[{"path","description"}]</c>). 배열 순서가 같은 부모 아래 필드의 순서이고, 없는 필드는 그 뒤에 이름순(글자 코드순, 콘솔 표와 같음)으로 둔다.</param>
         public static List<RcEditableField> ParseJsonToFields(string valueJson, JArray fieldMeta = null)
         {
             var result = new List<RcEditableField>();

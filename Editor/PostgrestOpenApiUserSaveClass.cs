@@ -315,6 +315,8 @@ namespace TrueBase.Editor
                 var memberSource = MemberSourceOf(c);
                 var fieldName = LegalFieldName(memberSource);
                 var propName = ToPascalCase(memberSource);
+                // 게임 코드는 필드가 아니라 이 프로퍼티를 쓰므로 콘솔의 필드 설명을 여기에도 붙인다(마우스를 올리면 보인다).
+                var hasComment = string.IsNullOrWhiteSpace(c.Comment) == false;
                 sb.AppendLine();
 
                 if (TryGetCollectionInit(c.ClrType, out var propInitExpr))
@@ -322,7 +324,16 @@ namespace TrueBase.Editor
                     // 컬렉션(List·배열·Dictionary 등): 일반 컬렉션처럼 그대로 사용하세요.
                     // Add/[key]=/[i]= 같은 제자리 수정도 자동 동기화가 값 비교로 감지해 저장합니다(MarkDirty 수동 불필요).
                     // 필드가 빈 인스턴스로 초기화돼 있어 null 걱정 없이 바로 쓸 수 있습니다.
-                    sb.AppendLine(indent + "    /// <summary>일반 컬렉션처럼 사용하세요. 직접 수정(Add/[key]=/[i]=)해도 자동 저장에 반영됩니다.</summary>");
+                    const string collectionNote = "일반 컬렉션처럼 사용하세요. 직접 수정(Add/[key]=/[i]=)해도 자동 저장에 반영됩니다.";
+                    if (hasComment)
+                    {
+                        sb.AppendLine(indent + "    /// <summary>" + EscapeXml(c.Comment.Trim()) + "</summary>");
+                        sb.AppendLine(indent + "    /// <remarks>" + collectionNote + "</remarks>");
+                    }
+                    else
+                    {
+                        sb.AppendLine(indent + "    /// <summary>" + collectionNote + "</summary>");
+                    }
                     sb.AppendLine(indent + "    public static " + c.ClrType + " " + propName);
                     sb.AppendLine(indent + "    {");
                     sb.AppendLine(indent + "        get => Instance.Current." + fieldName + ";");
@@ -331,6 +342,8 @@ namespace TrueBase.Editor
                     continue;
                 }
 
+                if (hasComment)
+                    sb.AppendLine(indent + "    /// <summary>" + EscapeXml(c.Comment.Trim()) + "</summary>");
                 sb.AppendLine(indent + "    public static " + c.ClrType + " " + propName);
                 sb.AppendLine(indent + "    {");
                 sb.AppendLine(indent + "        get => Instance.Current." + fieldName + ";");

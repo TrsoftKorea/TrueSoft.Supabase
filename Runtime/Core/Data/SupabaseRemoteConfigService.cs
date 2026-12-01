@@ -47,7 +47,7 @@ namespace TrueBase.Core.Data
             if (keys == null || keys.Count == 0)
                 return SupabaseResult<RemoteConfigRow[]>.Success(Array.Empty<RemoteConfigRow>());
 
-            // 기본 표는 ts_remote_config_get 으로 읽는다 — 표를 읽을 때와 같은 칸·범위에 운영 계정 값을 덮어 준다.
+            // 기본 표는 ts_remote_config_get 으로 읽는다 — 표를 읽을 때와 같은 칸·범위에 테스트 플레이어 값을 덮어 준다.
             // 표 이름을 바꾼 게임은 그 표를 직접 읽는다(함수는 기본 표만 본다).
             if (_remoteConfigTable == DefaultTable)
             {

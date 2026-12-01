@@ -185,6 +185,17 @@ public sealed partial class PlayerSave : StaticUserSave<PlayerSave.Row>
 
 새 컬럼이 생기면 생성기를 다시 실행해 덮어씁니다.
 
+운영 콘솔 **데이터 필드**에서 필드마다 적은 설명은 그 필드와 정적 프로퍼티 위에 주석으로 들어가, 게임 코드에서 프로퍼티에 마우스를 올리면 보입니다. 콘솔에서 설명을 바꾼 뒤에는 다시 생성해야 반영됩니다.
+
+```csharp
+/// <summary>플레이어 레벨</summary>
+public static int Level
+{
+    get => Instance.Current.level;
+    set { if (EqualityComparer<int>.Default.Equals(Instance.Current.level, value)) return; Instance.Current.level = value; Instance.MarkDirty(DataSavePriority.Normal); }
+}
+```
+
 ::: info PlayNANOO 이관 중이면
 생성된 클래스엔 `updated_at` 필드가 자동으로 들어가지 않습니다. PlayNANOO·SDK 중 최신 데이터를 가릴 비교 필드가 필요하면 [비교 필드 커스터마이징](/guide/migration/sync#compare-by)으로 직접 지정하세요.
 :::

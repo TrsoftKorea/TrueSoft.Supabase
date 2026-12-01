@@ -150,6 +150,8 @@ from (
       ('ts_schema_field_type_norm'),
       ('ts_user_data_field_type'),
       ('admin_set_user_data_field_type'),
+      ('ts_user_data_field_description'),
+      ('ts_admin_user_data_set_description'),
       ('ts_anon_recovery_get_refresh_token'),
       ('ts_anon_recovery_upsert_refresh_token'),
       ('ts_anon_recovery_delete_by_fingerprint'),

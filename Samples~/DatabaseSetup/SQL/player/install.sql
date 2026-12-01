@@ -631,6 +631,11 @@ begin
       update public.push_preferences set user_id = v_stable where user_id = v_old_user;
     end if;
     update public.push_outbox set user_id = v_stable where user_id = v_old_user and status = 'pending';
+    -- 콘솔에서 지운 늦은 배달 우편(12절 mail_batch_skips)도 user_id 로 막는다 — 옮기지 않으면 연동 뒤 다시 배달된다.
+    insert into public.mail_batch_skips (batch_id, user_id, created_at)
+    select batch_id, v_stable, created_at from public.mail_batch_skips where user_id = v_old_user
+    on conflict do nothing;
+    delete from public.mail_batch_skips where user_id = v_old_user;
   end if;
 end;
 $$;
@@ -1593,11 +1598,14 @@ as $$
              when 'test_recipient'     then o.test_recipient
              else false end
   )
-  select u.id from o join auth.users u on u.id::text = o.user_id
+  -- 리더보드 조회마다 불린다 — 계정 표를 훑지 않게 계정 번호 꼴은 그대로 돌려주고(없는 번호가 섞여도 in·not in 결과는 같다),
+  -- 연동 계정은 provider_id 색인을 탄다(구글·애플은 provider_id 가 sub 와 같다).
+  select o.user_id::uuid from o
+   where o.user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   union
   select p.account_id from o join public.user_profiles p on p.user_id = o.user_id where p.account_id is not null
   union
-  select i.user_id from o join auth.identities i on i.identity_data ->> 'sub' = o.user_id;
+  select i.user_id from o join auth.identities i on i.provider_id = o.user_id and i.identity_data ->> 'sub' = o.user_id;
 $$;
 
 -- 통계·순위에서 뺄 계정(hide_from_stats).
@@ -2442,6 +2450,9 @@ declare
   v_rest    text;
   v_comment text;
 begin
+  -- 칸 설명은 타입 줄과 필드 설명이 나눠 쓴다. 읽고 다시 쓰는 사이 다른 쪽이 끼면 그 줄이 사라지므로 칸마다 줄을 세운다
+  -- (ts_admin_user_data_set_description 과 같은 열쇠).
+  perform pg_advisory_xact_lock(hashtext('ts_user_data_comment:' || coalesce(p_colname, '')));
   select a.atttypid, a.attnum into v_typid, v_attnum
     from pg_attribute a
    where a.attrelid = 'public.user_data'::regclass and a.attname = p_colname
@@ -2469,9 +2480,65 @@ $$;
 comment on function public.admin_set_user_data_field_type(text, text) is
   '리스트·딕셔너리 데이터 필드의 타입을 칸 설명 첫 줄(@type …)에 적거나 지운다. 운영 콘솔 필드 추가·수정 게시 전용.';
 
+-- 필드 설명 — 칸 설명에서 타입 줄(@type …)을 뺀 나머지. 운영 콘솔 "데이터 필드"에서 적고, 클래스 생성기가 필드 주석으로 넣는다.
+create or replace function public.ts_user_data_field_description(p_col text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select nullif(btrim(regexp_replace(coalesce(col_description(a.attrelid, a.attnum), ''), '^@type [^\n]*\n?', '')), '')
+    from pg_attribute a
+   where a.attrelid = 'public.user_data'::regclass and a.attname = p_col
+     and a.attnum > 0 and not a.attisdropped;
+$$;
+
+-- 필드 설명을 적거나(p_description) 지운다(null·빈 값). 게임 동작과 무관해 게시 단계 없이 바로 바뀐다. 타입 줄은 그대로 둔다.
+-- 생성 코드의 한 줄 주석으로 들어가므로 한 줄·200자까지, 타입 줄로 읽힐 '@type ' 시작은 받지 않는다.
+create or replace function public.ts_admin_user_data_set_description(p_colname text, p_description text, p_by text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+set lock_timeout = '3s'
+as $$
+declare
+  v_desc   text := nullif(btrim(coalesce(p_description, '')), '');
+  v_attnum int;
+  v_type   text;
+begin
+  if p_colname in ('id', 'account_id', 'user_id', 'server_id', 'updated_at') then
+    raise exception 'field_name_reserved: %', p_colname;
+  end if;
+  select a.attnum into v_attnum
+    from pg_attribute a
+   where a.attrelid = 'public.user_data'::regclass and a.attname = p_colname
+     and a.attnum > 0 and not a.attisdropped;
+  if v_attnum is null then
+    raise exception 'Column does not exist: %', p_colname;
+  end if;
+  -- 줄 끝으로 읽히는 글자(U+0085·U+2028·U+2029 포함)는 생성 코드의 한 줄 주석을 깬다.
+  if v_desc is not null and (char_length(v_desc) > 200 or v_desc ~ ('[' || chr(13) || chr(10) || chr(133) || chr(8232) || chr(8233) || ']') or v_desc like '@type %') then
+    raise exception 'field_description_invalid: %', p_colname;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('ts_user_data_comment:' || p_colname));
+  v_type := public.ts_user_data_field_type(p_colname);
+  execute format('comment on column public.user_data.%I is %L', p_colname,
+                 nullif(concat_ws(E'\n', case when v_type is not null then '@type ' || v_type end, v_desc), ''));
+end;
+$$;
+
+comment on function public.ts_admin_user_data_set_description(text, text, text) is
+  '데이터 필드 설명을 칸 설명(타입 줄 다음)에 바로 적거나 지운다. service_role 전용.';
+
 revoke all on function public.ts_schema_field_type_norm(text)               from public, anon, authenticated;
 revoke all on function public.ts_user_data_field_type(text)                 from public, anon, authenticated;
 revoke all on function public.admin_set_user_data_field_type(text, text)    from public, anon, authenticated;
+revoke all on function public.ts_user_data_field_description(text)          from public, anon, authenticated;
+revoke all on function public.ts_admin_user_data_set_description(text, text, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_user_data_set_description(text, text, text) to service_role;
 
 -- 컬럼 정의를 글자 하나로 받던 옛 판. 정의 전체가 문장에 그대로 들어가 위 검사를 걸 수 없어 없앴다 — 콘솔은 아래 구조화 인자판만 쓴다.
 drop function if exists public.admin_add_user_data_column(text, text);
@@ -3302,15 +3369,15 @@ begin
 
   v_scheduled_at := public.ts_withdrawal_deadline(v_delay_days);
 
-  -- 삭제 시각이 이미 지난 계정(운영 콘솔 「바로 삭제」 뒤 정리 작업을 기다리는 중)은 그대로 둔다 — 다시 예약하면 삭제가
-  -- 유예 일수 뒤로 밀리고 취소할 수 있게 된다.
+  -- 이미 예약된 계정은 그대로 둔다 — 다시 누를 때마다 삭제일이 유예 일수 뒤로 밀리고, 삭제 시각이 지난 계정(운영 콘솔
+  -- 「바로 삭제」 뒤 정리 작업을 기다리는 중)은 취소할 수 있게 된다. 웹 계정 삭제(ts_support_withdrawal_request)와 같다.
   insert into public.user_profiles (user_id, account_id, withdrawn_at, withdrawal_requested_at, withdrawal_source)
   values (v_user_id, v_account_id, v_scheduled_at, now(), 'game')
   on conflict (account_id) do update set
-    withdrawn_at = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawn_at else excluded.withdrawn_at end,
-    withdrawal_requested_at = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawal_requested_at
+    withdrawn_at = coalesce(user_profiles.withdrawn_at, excluded.withdrawn_at),
+    withdrawal_requested_at = case when user_profiles.withdrawn_at is not null then user_profiles.withdrawal_requested_at
                                    else excluded.withdrawal_requested_at end,
-    withdrawal_source = case when user_profiles.withdrawn_at <= now() then user_profiles.withdrawal_source
+    withdrawal_source = case when user_profiles.withdrawn_at is not null then user_profiles.withdrawal_source
                              else excluded.withdrawal_source end
   returning withdrawn_at into scheduled_at;
 
@@ -5433,7 +5500,8 @@ begin
   for e in select value from jsonb_array_elements(coalesce(p_meta, '[]'::jsonb)) loop
     if jsonb_typeof(e) <> 'object' or jsonb_typeof(e->'path') <> 'string' or btrim(e->>'path') = ''
        or (e ? 'description' and jsonb_typeof(e->'description') not in ('string', 'null'))
-       or char_length(coalesce(e->>'description', '')) > 200 then
+       or char_length(coalesce(e->>'description', '')) > 200
+       or coalesce(e->>'description', '') ~ ('[' || chr(13) || chr(10) || chr(133) || chr(8232) || chr(8233) || ']') then  -- 생성 코드의 한 줄 주석에 들어간다
       raise exception 'remote_config_field_meta_invalid';
     end if;
   end loop;
@@ -7091,8 +7159,10 @@ as $$
     left join lateral (
       select coalesce(
         (select p.account_id from public.user_profiles p where p.user_id = o.user_id and p.account_id is not null limit 1),
-        (select u.id from auth.users u where u.id::text = o.user_id),
-        (select i.user_id from auth.identities i where i.identity_data ->> 'sub' = o.user_id limit 1)) as account_id
+        (select u.id from auth.users u
+          where o.user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' and u.id = o.user_id::uuid),
+        (select i.user_id from auth.identities i
+          where i.provider_id = o.user_id and i.identity_data ->> 'sub' = o.user_id limit 1)) as account_id
     ) a on true;
 $$;
 
@@ -7109,8 +7179,27 @@ security definer
 set search_path = public
 as $$
 declare
-  v_id text := btrim(coalesce(p_user_id, ''));
+  v_in text := btrim(coalesce(p_user_id, ''));
+  v_id text;
 begin
+  -- 계정 번호를 넣었는데 그 계정에 프로필 유저 ID·연동된 구글·애플 계정 번호가 따로 있으면 그것으로 적는다 — 계정 번호는
+  -- 재가입·전체 초기화 뒤 새 계정으로 이어지지 않는다. 이미 계정 번호로 적힌 줄은 그 값으로 옮긴다.
+  v_id := v_in;
+  if v_in ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    v_id := coalesce(
+      (select p.user_id from public.user_profiles p where p.account_id = v_in::uuid),
+      (select i.identity_data ->> 'sub' from auth.identities i
+        where i.user_id = v_in::uuid and i.provider in ('google', 'apple') order by i.created_at limit 1),
+      v_in);
+    if v_id <> v_in then
+      if exists (select 1 from public.operator_accounts where user_id = v_id) then
+        delete from public.operator_accounts where user_id = v_in;
+      else
+        update public.operator_accounts set user_id = v_id where user_id = v_in;
+      end if;
+    end if;
+  end if;
+
   -- 프로필이 없어도 로그인한 적 있는 계정(계정 번호·연동된 구글·애플 계정 번호)이면 받는다 — 플레이어 전체 초기화 뒤
   -- 점검 중에는 로그인 후처리가 막혀 프로필이 생기지 않는다(ts_operator_has 와 같은 규칙).
   if not exists (select 1 from public.user_profiles where user_id = v_id)
@@ -7647,7 +7736,8 @@ as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'column_name', c.column_name, 'data_type', c.data_type,
     'is_nullable', c.is_nullable, 'column_default', c.column_default,
-    'field_type', public.ts_user_data_field_type(c.column_name::text)
+    'field_type', public.ts_user_data_field_type(c.column_name::text),
+    'description', public.ts_user_data_field_description(c.column_name::text)
   ) order by c.ordinal_position), '[]'::jsonb)
   from information_schema.columns c
   where c.table_schema = 'public' and c.table_name = 'user_data'
@@ -8286,6 +8376,7 @@ create table if not exists public.mail_batch_skips (
 alter table public.mail_batch_skips enable row level security;
 -- [의도적] 정책 없음 — 아래 함수만 쓴다.
 revoke all on table public.mail_batch_skips from anon, authenticated;
+revoke select, insert, update, delete on table public.mail_batch_skips from service_role;
 
 -- ts_deliver_open_mail_batches — "나중에 들어온 플레이어도 받기"로 보낸 우편을 아직 없는 대상에게 넣는다(크론 매분).
 -- 받았는지는 그 사람에게 이 발송의 우편 행이 있는지로 본다. 플레이어가 지운 우편도 숨김일 뿐 행은 남고,
@@ -10871,6 +10962,7 @@ notify pgrst, 'reload schema';
 --   user_data_field 전용
 --     add·update 의 field_type : 리스트·딕셔너리 타입(AutoDict<K, V> 등, 4절 ts_schema_field_type_norm).
 --                                update 에 이 키가 없으면 타입은 그대로, null 이면 지운다
+--     add 의 description        : 필드 설명(4절 ts_admin_user_data_set_description). 있는 필드의 설명은 그 함수로 바로 바꾼다
 
 --   leaderboard_field 전용
 --     attach : {code, colname, sort_order}
@@ -10940,6 +11032,7 @@ as $$
 declare
   v_id   bigint;
   v_sort int;
+  v_desc text;
 begin
   if p_feature not in ('leaderboard_field','leaderboard_table','user_data_field','remote_config') then
     raise exception 'schema_stage_invalid_feature: %', p_feature;
@@ -11008,6 +11101,12 @@ begin
       raise exception 'field_collection_type_needs_json: %', p_object_name;
     end if;
   end if;
+  if p_feature = 'user_data_field' and p_action = 'add' then
+    v_desc := nullif(btrim(coalesce(p_params->>'description', '')), '');
+    if v_desc is not null and (char_length(v_desc) > 200 or v_desc ~ ('[' || chr(13) || chr(10) || chr(133) || chr(8232) || chr(8233) || ']') or v_desc like '@type %') then
+      raise exception 'field_description_invalid: %', p_object_name;
+    end if;
+  end if;
 
   -- 필드 추가는 게시 때 같은 이름의 칸이 있으면 실패하고, 그러면 함께 대기 중인 다른 변경까지 게시가 막힌다.
   -- 게시 때 검사(admin_add_user_data_column·ts_admin_leaderboard_add_column)와 같은 기준으로 담을 때 거절한다.
@@ -11031,6 +11130,25 @@ begin
                             where status = 'pending' and feature = p_feature
                               and action = 'drop' and object_name = p_object_name)) then
       raise exception 'field_name_exists: %', p_object_name;
+    end if;
+  end if;
+
+  -- 같은 필드의 수정이 이미 대기 중이면 한 줄로 합친다 — 게시는 차례로 적용하므로 뒤 값이 앞 값을 덮는 것과 결과가 같고,
+  -- 대기 목록에 같은 필드가 두 번 뜨지 않는다.
+  if p_action = 'update' and p_feature in ('user_data_field', 'leaderboard_field') then
+    select id into v_id
+      from public.ts_schema_draft
+     where status = 'pending' and feature = p_feature and action = 'update' and object_name = p_object_name
+     order by sort_order desc, id desc
+     limit 1
+     for update;
+    if v_id is not null then
+      update public.ts_schema_draft
+         set params = params || coalesce(p_params, '{}'::jsonb),
+             operator = coalesce(p_operator, operator),
+             created_at = now()
+       where id = v_id;
+      return v_id;
     end if;
   end if;
 
@@ -11136,6 +11254,9 @@ begin
         coalesce((d.params->>'nullable')::boolean, true), d.params->>'default_sql');
       if nullif(btrim(coalesce(d.params->>'field_type', '')), '') is not null then
         perform public.admin_set_user_data_field_type(d.params->>'colname', d.params->>'field_type');
+      end if;
+      if nullif(btrim(coalesce(d.params->>'description', '')), '') is not null then
+        perform public.ts_admin_user_data_set_description(d.params->>'colname', d.params->>'description');
       end if;
 
     elsif v_key = 'user_data_field.update' then

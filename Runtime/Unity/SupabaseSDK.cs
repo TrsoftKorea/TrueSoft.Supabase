@@ -2300,7 +2300,7 @@ namespace TrueBase.Unity
                 return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.NotInitialized);
 
             // 점검 중이거나 앱 판이 최소 판보다 낮으면 새 게스트 계정을 만들지 않는다 — 만들어도 로그인 후처리가 막혀 빈 계정만 남는다
-            // (새 게스트는 운영 계정일 수 없다). 위 복원·복구가 그 사유로 끊겼으면 묻지 않고 멈춘다(그 계정을 두고 새 계정이 생기면 안 된다).
+            // (새 게스트는 테스트 플레이어일 수 없다). 위 복원·복구가 그 사유로 끊겼으면 묻지 않고 멈춘다(그 계정을 두고 새 계정이 생기면 안 된다).
             // 상태를 못 읽으면(옛 DB·통신 실패) 지금처럼 진행한다. 낮은 판을 점검보다 먼저 본다 — 서버의 요청 앞 검사와 같은 순서.
             if (_sessionCutCount != cutAtEntry && KeepsStoredLogin(_sessionCutReason))
                 return SupabaseResult<SupabaseSession>.Fail(_sessionCutReason);
@@ -4218,7 +4218,7 @@ namespace TrueBase.Unity
             var accountBefore = _currentSession?.User?.Id;
             _currentSession = session;
 
-            // 로그인 전에 받아 둔 원격 설정은 운영 계정 값·인증 필요 키가 빠진 값이다 — 저장된 로그인 복원(RestoredOrRefreshed)으로
+            // 로그인 전에 받아 둔 원격 설정은 테스트 플레이어 값·인증 필요 키가 빠진 값이다 — 저장된 로그인 복원(RestoredOrRefreshed)으로
             // 세션이 생기거나 계정이 바뀌어도 다시 받는다. 같은 계정의 토큰 갱신은 값이 같아 건너뛴다.
             var accountAfter = session?.User?.Id;
             if (kind == SupabaseSessionChangeKind.NewSignIn

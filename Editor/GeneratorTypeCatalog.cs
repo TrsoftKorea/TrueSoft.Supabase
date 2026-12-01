@@ -540,10 +540,12 @@ namespace TrueBase.Editor
             }
         }
 
+        /// <summary>한 줄 <c>/// &lt;summary&gt;</c> 주석에 넣을 글자. 줄바꿈이 남으면 다음 줄이 주석 밖 코드가 되므로 공백으로 잇습니다.</summary>
         internal static string EscapeXml(string s)
         {
             if (string.IsNullOrEmpty(s)) return string.Empty;
-            return s.Replace("&", "&amp;", StringComparison.Ordinal)
+            return Regex.Replace(s, "\\s*[\r\n\u0085\u2028\u2029]+\\s*", " ")
+                    .Replace("&", "&amp;", StringComparison.Ordinal)
                     .Replace("<", "&lt;", StringComparison.Ordinal)
                     .Replace(">", "&gt;", StringComparison.Ordinal);
         }
