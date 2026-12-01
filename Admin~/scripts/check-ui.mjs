@@ -315,6 +315,7 @@ function changedSinceCommit() {
     return out.split('\n').some((l) => {
       const p = l.slice(3).trim().replace(/^"|"$/g, '')
       return p.startsWith('Admin~/src/') || p.startsWith('Admin~/scripts/check-ui') || p.startsWith('Admin~/supabase/functions/admin-api/')
+        || p === 'Samples~/DatabaseSetup/SQL/player/install.sql'
     })
   } catch { return true } // git 을 못 부르면 판정을 포기하고 검사한다
 }
@@ -348,6 +349,44 @@ for (const s of SHARED_TEXT) {
   })
   if (found.some((v) => v === undefined)) fail([`[check-ui] ${s.name} 를 못 찾았다 — ${s.files.filter((_, i) => found[i] === undefined).join(', ')}`])
   if (new Set(found).size > 1) fail([`[check-ui] ${s.name} 글자가 다르다 — ${s.files.map((f, i) => `${f} 「${found[i]}」`).join(' · ')}`])
+}
+
+// 필드 설명 글자 수 한도 — 화면·가짜 데이터(src/lib/fieldDescription.ts)와 서버(install.sql)의 같은 값. 어긋나면 화면이 받은 설명을
+// 서버가 거절하거나 그 반대가 된다. 함수가 여러 번 정의돼 있으면 마지막 정의(설치 뒤 남는 것)를 본다. 못 찾으면 실패다.
+const INSTALL_SQL = path.join(REPO, 'Samples~', 'DatabaseSetup', 'SQL', 'player', 'install.sql')
+const LIMIT_SRC = path.join(ADMIN, 'src', 'lib', 'fieldDescription.ts')
+const SQL_LIMITS = [
+  { name: 'DATA_FIELD_DESCRIPTION_MAX', fn: 'ts_admin_user_data_set_description', re: /char_length\(\s*v_desc\s*\)\s*>\s*(\d+)/ },
+  { name: 'DATA_FIELD_DESCRIPTION_MAX', fn: 'ts_admin_schema_stage', re: /char_length\(\s*v_desc\s*\)\s*>\s*(\d+)/ },
+  { name: 'REMOTE_FIELD_DESCRIPTION_MAX', fn: 'ts_admin_remote_config_set_field_meta', re: /char_length\(\s*coalesce\(\s*e->>'description'\s*,\s*''\s*\)\s*\)\s*>\s*(\d+)/ },
+]
+{
+  if (!fs.existsSync(INSTALL_SQL) || !fs.existsSync(LIMIT_SRC)) fail([`[check-ui] 설명 한도 대조 — ${!fs.existsSync(INSTALL_SQL) ? INSTALL_SQL : LIMIT_SRC} 가 없다`])
+  const sql = fs.readFileSync(INSTALL_SQL, 'utf8')
+  const src = fs.readFileSync(LIMIT_SRC, 'utf8')
+  for (const l of SQL_LIMITS) {
+    const screen = new RegExp(`export const ${l.name}\\s*=\\s*(\\d+)`).exec(src)?.[1]
+    const start = sql.lastIndexOf(`create or replace function public.${l.fn}(`)
+    const end = start < 0 ? -1 : sql.indexOf('$$;', sql.indexOf('$$', start) + 2)
+    const server = start < 0 || end < 0 ? undefined : l.re.exec(sql.slice(start, end))?.[1]
+    if (screen === undefined || server === undefined) {
+      fail([`[check-ui] 설명 한도 대조 — ${screen === undefined ? `fieldDescription.ts 의 ${l.name}` : `install.sql ${l.fn} 의 글자 수 검사`} 를 못 찾았다`])
+    }
+    if (screen !== server) fail([`[check-ui] 설명 한도가 다르다 — 화면 ${l.name} ${screen} · install.sql ${l.fn} ${server}`])
+  }
+  // 줄 끝 글자 — 화면 LINE_BREAK 의 String.fromCharCode(...) 목록과 서버의 ~ ('[' || chr(n) || … || ']') 목록이 같은지.
+  const codesOf = (list) => [...new Set(list.map((n) => Number(n)))].sort((a, b) => a - b).join(',')
+  const screenList = /LINE_BREAK\s*=[^\n]*String\.fromCharCode\(([^)]*)\)/.exec(src)?.[1]
+  if (!screenList) fail(['[check-ui] 줄 끝 글자 대조 — fieldDescription.ts 의 LINE_BREAK 글자 목록을 못 찾았다'])
+  const screenCodes = codesOf(screenList.split(',').map((s) => s.trim()))
+  for (const fn of [...new Set(SQL_LIMITS.map((l) => l.fn))]) {
+    const start = sql.lastIndexOf(`create or replace function public.${fn}(`)
+    const body = start < 0 ? '' : sql.slice(start, sql.indexOf('$$;', sql.indexOf('$$', start) + 2))
+    const seg = /~\s*\(\s*'\['\s*((?:\|\|\s*chr\(\d+\)\s*)+)\|\|\s*'\]'\s*\)/.exec(body)?.[1]
+    if (!seg) fail([`[check-ui] 줄 끝 글자 대조 — install.sql ${fn} 의 줄 끝 글자 검사를 못 찾았다`])
+    const serverCodes = codesOf([...seg.matchAll(/chr\((\d+)\)/g)].map((m) => m[1]))
+    if (serverCodes !== screenCodes) fail([`[check-ui] 줄 끝 글자가 다르다 — 화면 ${screenCodes} · install.sql ${fn} ${serverCodes}`])
+  }
 }
 
 // 현재 어긋남 모으기

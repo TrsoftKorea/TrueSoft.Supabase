@@ -4,6 +4,7 @@ import { FIELD_DESCRIPTION_MAX, FIELD_META_MAX, descriptionAt, fieldPaths, field
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { usePendingChanges } from '../lib/pendingChanges'
+import { descriptionProblem } from '../lib/fieldDescription'
 import { PageHeader } from '../components/ui/PageHeader'
 import { dangerInputCls, inputCls, inputCompactCls } from '../components/ui/Input'
 import { CardHeader, WhiteCard } from '../components/ui/Card'
@@ -150,11 +151,14 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
     Object.fromEntries((descriptions?.subFields ?? []).map((f) => [f.path, descriptions?.initial[f.path] ?? ''])))
   // 마지막으로 담은 필드명·값 — 설명 저장만 실패해 다시 누를 때 같은 값은 또 담지 않고, 값을 고쳤으면 새 값을 담는다.
   const [staged, setStaged] = useState<{ key: string; json: string } | null>(null)
-  const tooLong = (s: string) => s.trim().length > FIELD_DESCRIPTION_MAX
-  const anyTooLong = tooLong(ownDesc) || Object.values(subDesc).some(tooLong)
+  // 고친 설명만 검사한다 — 규칙이 생기기 전에 적힌 옛 설명이 값 저장까지 막지 않게.
+  const problemOf = (path: string, s: string) =>
+    s.trim() === (descriptions?.initial[path] ?? '').trim() ? null : descriptionProblem(s, FIELD_DESCRIPTION_MAX)
+  const ownProblem = problemOf(key.trim(), ownDesc)
+  const descProblem = ownProblem ?? Object.entries(subDesc).map(([p, s]) => problemOf(p, s)).find((m) => m !== null) ?? null
 
   const submit = async () => {
-    if (!key.trim() || loading || anyTooLong) return
+    if (!key.trim() || loading || descProblem) return
     setError('')
     // 같은 이름으로 추가하면 서버는 그 필드의 값을 바꿔 버린다 — 추가 창에서는 막고 수정으로 보낸다.
     if (isNew && (existingKeys.includes(key.trim()) || key.trim() === '__meta')) {
@@ -171,7 +175,11 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       ? staged.key !== key.trim() || staged.json !== valueJson
       : isNew || valueJson !== JSON.stringify(currentValue)
     const nextDesc: Record<string, string> = descriptions ? { ...subDesc, [key.trim()]: ownDesc } : {}
-    const descChanged = !!descriptions && Object.entries(nextDesc).some(([p, d]) => d.trim() !== (descriptions.initial[p] ?? '').trim())
+    // 새 필드 이름에 남은 옛 설명(같은 이름을 담았다 버린 필드 등)이 있으면 함께 정리한다 — 저장 때 값에 없는 경로는 버려지고,
+    // 안 그러면 그 이름의 하위 필드 설명이 되살아난다.
+    const k = key.trim()
+    const stale = itemKey === null && !!descriptions && Object.keys(descriptions.initial).some((p) => p === k || p.startsWith(k + '.'))
+    const descChanged = !!descriptions && (stale || Object.entries(nextDesc).some(([p, d]) => d.trim() !== (descriptions.initial[p] ?? '').trim()))
     if (!valueChanged && !descChanged) { onSaved(); return }
     setLoading(true)
     try {
@@ -207,7 +215,7 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
       onClose={close}
       footer={<>
         <Button variant="outline" onClick={close} disabled={loading}>취소</Button>
-        <Button variant="primary" onClick={() => { void submit() }} disabled={loading || !key.trim() || anyTooLong}>
+        <Button variant="primary" onClick={() => { void submit() }} disabled={loading || !key.trim() || !!descProblem}>
           {loading ? '저장 중…' : '저장'}
         </Button>
       </>}
@@ -244,7 +252,7 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
           {descriptions && (
             <div>
               <label className="block text-xs text-neutral-500 mb-1">설명</label>
-              <input value={ownDesc} onChange={(e) => setOwnDesc(e.target.value)} className={`${tooLong(ownDesc) ? dangerInputCls : inputCls} w-full`} />
+              <input value={ownDesc} onChange={(e) => setOwnDesc(e.target.value)} className={`${ownProblem ? dangerInputCls : inputCls} w-full`} />
             </div>
           )}
           {descriptions && descriptions.subFields.length > 0 && (
@@ -255,15 +263,15 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
                   <div key={f.path} className="flex items-center gap-2">
                     <span className="w-28 sm:w-40 shrink-0 truncate font-mono text-sm text-neutral-700" style={{ paddingLeft: (f.depth - 1) * 16 }} title={f.path}>{f.name}</span>
                     <input value={subDesc[f.path] ?? ''} onChange={(e) => setSubDesc({ ...subDesc, [f.path]: e.target.value })}
-                      className={`${tooLong(subDesc[f.path] ?? '') ? dangerInputCls : inputCompactCls} flex-1 min-w-0`} />
+                      className={`${problemOf(f.path, subDesc[f.path] ?? '') ? dangerInputCls : inputCompactCls} flex-1 min-w-0`} />
                   </div>
                 ))}
               </div>
             </div>
           )}
           {descriptions && (
-            <p className={`text-xs ${anyTooLong ? 'text-red-600' : 'text-neutral-500'}`}>
-              {anyTooLong ? `설명은 ${FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : '설명은 게시 없이 바로 바뀝니다.'}
+            <p className={`text-xs ${descProblem ? 'text-red-600' : 'text-neutral-500'}`}>
+              {descProblem ?? '설명은 게시 없이 바로 바뀝니다.'}
             </p>
           )}
     </EditDialog>
@@ -390,7 +398,8 @@ export default function RemoteConfig({
     const next = [...liveKeys]
     const [moved] = next.splice(from, 1)
     next.splice(to, 0, moved!)
-    // 실패하면 다시 불러오지 않고 곧바로 되돌린다 — 다시 불러오기까지 실패하면 화면과 서버 순서가 갈린다.
+    // 실패하면 곧바로 앞 순서로 되돌리고 서버에서 다시 읽는다 — 서버엔 적용되고 응답만 끊겼을 수 있다.
+    // 다시 읽기도 실패하면(오프라인) 되돌린 순서를 둔다.
     const before = rows
     setRows((prev) => prev.map((r) => ({ ...r, sort_order: next.indexOf(r.key) + 1 })))
     setReordering(true)
@@ -399,6 +408,9 @@ export default function RemoteConfig({
     } catch (e: unknown) {
       setRows(before)
       report(e, '순서를 저장하지 못했습니다.')
+      try {
+        setRows((await callAdmin<{ rows: ConfigRow[] }>(target, 'remoteConfig.list')).rows)
+      } catch { /* 되돌린 순서를 그대로 둔다 — 오류 띠는 위에서 이미 보였다 */ }
     } finally {
       setReordering(false)
     }
@@ -442,8 +454,12 @@ export default function RemoteConfig({
     } catch (e: unknown) {
       setRows(before)
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return '로그인이 끊겼습니다.' }
+      // 서버엔 적용되고 응답만 끊겼을 수 있다 — 키 순서처럼 서버에서 다시 읽어 맞춘다. 다시 읽기도 실패하면 되돌린 상태를 둔다.
+      try {
+        setRows((await callAdmin<{ rows: ConfigRow[] }>(target, 'remoteConfig.list')).rows)
+      } catch { /* 되돌린 상태를 그대로 둔다 — 원래 오류를 돌려준다 */ }
       const msg = e instanceof Error ? e.message : ''
-      return msg.includes('remote_config_field_meta_invalid') ? `설명은 ${FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : msg || '저장하지 못했습니다.'
+      return msg.includes('remote_config_field_meta_invalid') ? `설명은 한 줄, ${FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : msg || '저장하지 못했습니다.'
     } finally {
       setFieldSaving(false)
     }
@@ -451,11 +467,31 @@ export default function RemoteConfig({
 
   const pendingItems: PendingItem[] = drafts.map((d) => ({ id: d.id, label: opLabel(d.feature, d.action), detail: d.object_name }))
 
+  // 대기 변경을 버리면 그 키의 설명·차례에서 게시된 값에 없는 필드를 지운다 — 남기면 같은 이름을 다시 추가할 때
+  // 그 하위 필드 설명이 되살아난다(변경 관리 화면에서 버린 것은 필드를 다시 추가할 때 정리한다 — ItemModal).
+  const pruneFieldMeta = async (key: string) => {
+    const row = rows.find((r) => r.key === key)
+    if (!row?.field_meta?.length) return
+    const live = fieldPaths(row.value_json)
+    const kept = row.field_meta.filter((m) => live.has(m.path))
+    if (kept.length === row.field_meta.length) return
+    const failed = await saveFieldMeta(key, kept)
+    if (failed) setFieldError(failed)
+  }
+
   const discardOne = async (id: number) => {
+    const draft = drafts.find((d) => d.id === id)
     setBusy(true)
-    try { await callAdmin(target, 'schema.discardDraft', { id }); await reloadDrafts() }
-    catch (e: unknown) { report(e, '실패했습니다.') }
-    finally { setBusy(false) }
+    try {
+      await callAdmin(target, 'schema.discardDraft', { id })
+      await reloadDrafts()
+    } catch (e: unknown) {
+      report(e, '실패했습니다.')
+      return
+    } finally {
+      setBusy(false)
+    }
+    if (draft) await pruneFieldMeta(draft.object_name)
   }
 
   const toggleMeta = async (key: string, field: 'enabled' | 'requires_auth') => {

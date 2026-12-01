@@ -1127,6 +1127,19 @@ async function handleAction(
         return json({ ok: true, data: data ?? [] });
       }
 
+      // 데이터 필드 설명 — 게임이 받는 값이 아니라 게시 없이 바로 저장한다(원격 설정 필드 설명과 같은 결). 빈 값이면 지운다.
+      case "userData.setDescription": {
+        const colname = str(params, "colname");
+        const description = optStr(params, "description").trim();
+        const { error } = await db.rpc("ts_admin_user_data_set_description", {
+          p_colname: colname,
+          p_description: description || null,
+          p_by: email,
+        });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: null });
+      }
+
       case "userData.get": {
         const { data, error } = await db.rpc("ts_admin_user_data_get", {
           p_account_id: str(params, "accountId"),

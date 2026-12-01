@@ -17,6 +17,12 @@ export const itemImage = (i: ChangelogItem) => (typeof i === 'string' ? null : `
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-01',
+    items: [
+      { text: '데이터 필드마다 설명을 적을 수 있습니다. 필드 추가 창에서 함께 넣거나, 필드 수정 창에서 게시 없이 바로 고칩니다.', image: '2026-12-01-data-field-description' },
+    ],
+  },
+  {
     date: '2026-11-30',
     items: [
       { text: '원격 설정 표에 키마다 설명이 보이고, 줄을 끌어 놓아 순서를 바꿀 수 있습니다.', image: '2026-11-30-remote-config-order' },

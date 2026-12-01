@@ -3,6 +3,7 @@
 // 새 화면을 가짜 데이터로 보려면 HANDLERS 에 그 화면의 action 을 더한다. 없는 action 은 빈 목록으로 답한다.
 import type { ProjectTarget } from '../lib/projectTarget'
 import { UNNAMED_PROJECT } from '../lib/unnamedProject'
+import { DATA_FIELD_DESCRIPTION_MAX, LINE_BREAK, REMOTE_FIELD_DESCRIPTION_MAX } from '../lib/fieldDescription'
 import { elementField, elementFits, type CollectionKind } from '../lib/gameItems'
 import { normFieldType } from '../lib/fieldType'
 
@@ -687,6 +688,25 @@ type Handler = (target: ProjectTarget, params: Record<string, unknown>) => unkno
 // 콘솔 코드에는 프로젝트 이름 기본값이 없다 — 실제로는 각 DB 의 프로젝트 정보가 정한다.
 // 이름이 없는 프로젝트(standby)는 대기 중 — "새 프로젝트 만들기"로 꺼내면 이름이 생긴다. 새로고침하면 다시 대기로 돌아간다.
 const MOCK_PROJECT_NAME: Record<ProjectTarget, string> = { defencer: '마왕은 힘들어', devilslayer: '데빌 슬레이어' }
+// 데이터 필드 목록 — 메모리에만 둔다(새로고침하면 처음 값). description 은 필드 설명(게시 없이 바로 저장).
+type MockUserDataCol = {
+  column_name: string; data_type: string; is_nullable: string; column_default: string | null
+  field_type?: string | null; description: string | null
+}
+const userDataCols: MockUserDataCol[] = [
+  { column_name: 'gold', data_type: 'bigint', is_nullable: 'NO', column_default: '0', description: '보유 골드' },
+  { column_name: 'level', data_type: 'integer', is_nullable: 'NO', column_default: '1', description: '플레이어 레벨' },
+  // field_type: 운영 콘솔에서 정한 리스트·딕셔너리 타입(열거형·클래스는 이름 없이 enum·class). inventory 는 타입을 안 정한
+  // 옛 묶음 데이터 필드, crops 는 열거형 이름을 적던 때의 옛 값(화면은 열거형으로 읽는다).
+  { column_name: 'inventory', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: null, description: null },
+  { column_name: 'potions', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoDict<enum, int>', description: '물약 종류별 보유 개수' },
+  { column_name: 'stage_clears', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoList<int>', description: null },
+  { column_name: 'heroes', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoList<class>', description: '보유 영웅 목록. 영웅마다 레벨·장비·스킬 상태를 함께 저장합니다.' },
+  { column_name: 'crops', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoDict<Game.CropName, int>', description: null },
+]
+/** 서버 ts_admin_user_data_set_description 과 같은 규칙 — 한 줄·글자 수·타입 줄(@type ) 흉내 금지. 빈 값은 지우기라 통과. */
+const fieldDescriptionOk = (d: string) => d.length <= DATA_FIELD_DESCRIPTION_MAX && !LINE_BREAK.test(d) && !d.startsWith('@type ')
+
 const mockLook = (target: ProjectTarget) => {
   const name = MOCK_PROJECT_NAME[target] ?? null
   return { color: null, display_name: name, icon: null, active: name !== null }
@@ -1237,20 +1257,23 @@ const HANDLERS: Record<string, Handler> = {
     ]
     return { rows, total: rows.length, pageSize: 20, rotationCount: null, maxRotation: null, scope: 'global', dataColumns: [] }
   },
-  'userData.columns': () => [
-    { column_name: 'gold', data_type: 'bigint', is_nullable: 'NO', column_default: '0' },
-    { column_name: 'level', data_type: 'integer', is_nullable: 'NO', column_default: '1' },
-    // field_type: 운영 콘솔에서 정한 리스트·딕셔너리 타입(열거형·클래스는 이름 없이 enum·class). inventory 는 타입을 안 정한
-    // 옛 묶음 데이터 필드, crops 는 열거형 이름을 적던 때의 옛 값(화면은 열거형으로 읽는다).
-    { column_name: 'inventory', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: null },
-    { column_name: 'potions', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoDict<enum, int>' },
-    { column_name: 'stage_clears', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoList<int>' },
-    { column_name: 'heroes', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoList<class>' },
-    { column_name: 'crops', data_type: 'jsonb', is_nullable: 'YES', column_default: null, field_type: 'AutoDict<Game.CropName, int>' },
-  ],
+  'userData.columns': () => userDataCols.map((c) => ({ ...c })),
+  // 데이터 필드 설명 — 서버 ts_admin_user_data_set_description 처럼 바로 저장하고, 같은 규칙으로 거절한다.
+  'userData.setDescription': (_t, p) => {
+    const col = userDataCols.find((c) => c.column_name === p['colname'])
+    if (!col) throw new Error('Column does not exist')
+    const d = typeof p['description'] === 'string' ? p['description'].trim() : ''
+    if (!fieldDescriptionOk(d)) throw new Error(`field_description_invalid: ${col.column_name}`)
+    col.description = d || null
+    return null
+  },
   // 변경 관리 — 담은 변경이 새로고침 전까지 남는다. 데이터 필드의 리스트·딕셔너리 타입은 서버 ts_admin_schema_stage 처럼 검사한다.
   'schema.stage': (target, p) => {
     const params = (p['params'] ?? {}) as Record<string, unknown>
+    if (p['feature'] === 'user_data_field' && p['action'] === 'add' && typeof params['description'] === 'string'
+      && !fieldDescriptionOk(params['description'].trim())) {
+      throw new Error(`field_description_invalid: ${String(p['objectName'] ?? '')}`)
+    }
     const fieldType = typeof params['field_type'] === 'string' ? params['field_type'].trim() : ''
     if (p['feature'] === 'user_data_field' && (p['action'] === 'add' || p['action'] === 'update') && fieldType) {
       const norm = normFieldType(fieldType)
@@ -1261,6 +1284,14 @@ const HANDLERS: Record<string, Handler> = {
       params['field_type'] = norm
     }
     const drafts = draftsOf(target)
+    // 서버처럼 같은 필드의 대기 수정은 한 줄로 합친다 — 앞 값 위에 뒤 값을 덮고 같은 번호를 돌려준다.
+    if ((p['feature'] === 'user_data_field' || p['feature'] === 'leaderboard_field') && p['action'] === 'update') {
+      const same = drafts.find((d) => d.feature === p['feature'] && d.action === 'update' && d.object_name === String(p['objectName'] ?? ''))
+      if (same) {
+        same.params = { ...(same.params as Record<string, unknown>), ...params }
+        return { id: same.id }
+      }
+    }
     const id = (drafts.at(-1)?.id ?? 0) + 1
     drafts.push({ id, feature: String(p['feature']), action: String(p['action']), object_name: String(p['objectName'] ?? ''), params, created_at: new Date().toISOString(), operator: MOCK_EMAIL })
     return { id }
@@ -1272,7 +1303,30 @@ const HANDLERS: Record<string, Handler> = {
     return null
   },
   // 가짜 데이터는 게시해도 필드·설정에 반영하지 않는다 — 대기 목록만 비운다.
-  'schema.publish': (target) => { draftsOf(target).length = 0; return null },
+  // 데이터 필드 추가·삭제·수정은 목록에 반영한다 — 추가 창에서 넣은 설명이 게시 뒤 목록에 보이는지 볼 수 있게.
+  'schema.publish': (target) => {
+    for (const d of draftsOf(target)) {
+      if (d.feature !== 'user_data_field') continue
+      const prm = d.params as Record<string, unknown>
+      const i = userDataCols.findIndex((c) => c.column_name === d.object_name)
+      if (d.action === 'drop' && i >= 0) userDataCols.splice(i, 1)
+      if (d.action === 'add' && i < 0) {
+        const desc = typeof prm['description'] === 'string' ? prm['description'].trim() : ''
+        userDataCols.push({
+          column_name: d.object_name, data_type: String(prm['coltype'] ?? 'text'), is_nullable: prm['nullable'] ? 'YES' : 'NO',
+          column_default: typeof prm['default_sql'] === 'string' ? prm['default_sql'] : null,
+          field_type: typeof prm['field_type'] === 'string' ? prm['field_type'] : null, description: desc || null,
+        })
+      }
+      if (d.action === 'update' && i >= 0) {
+        const c = userDataCols[i]!
+        c.column_default = typeof prm['default_sql'] === 'string' ? prm['default_sql'] : null
+        if ('field_type' in prm) c.field_type = typeof prm['field_type'] === 'string' ? prm['field_type'] : null
+      }
+    }
+    draftsOf(target).length = 0
+    return null
+  },
   // 게시 이력 — 이름 없음 · 사람이 지은 이름 · 게시 창이 미리 채운 자동 이름이 그대로 저장된 것(태그로 보여야 한다).
   'schema.getVersions': () => {
     const at = (d: number, t: string) => addDays(kstToday(), d) + `T${t}+09:00`
@@ -1408,7 +1462,8 @@ const HANDLERS: Record<string, Handler> = {
     const key = String(p['key'] ?? '')
     if (!remoteConfigRows.some((r) => r.key === key)) throw new Error(`remote_config_key_not_found: ${key}`)
     const meta = p['meta']
-    if (!Array.isArray(meta) || meta.length > 500 || meta.some((m) => typeof m?.path !== 'string' || String(m?.description ?? '').length > 200)) {
+    if (!Array.isArray(meta) || meta.length > 500 || meta.some((m) => typeof m?.path !== 'string'
+      || String(m?.description ?? '').length > REMOTE_FIELD_DESCRIPTION_MAX || LINE_BREAK.test(String(m?.description ?? '')))) {
       throw new Error('remote_config_field_meta_invalid')
     }
     remoteConfigRows = remoteConfigRows.map((r) => (r.key === key ? { ...r, field_meta: meta.length ? (meta as MockRemoteConfig['field_meta']) : null } : r))

@@ -201,7 +201,7 @@ export function App({ api }: { api: SupportApi | null }) {
     body = (
       <>
         <SubHeader lang={lang} title={title} onBack={() => go(view.kind === 'ticket' ? { kind: 'tickets' } : { kind: 'home' })} />
-        <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-5 space-y-4">
+        <div className="flex-1 safe-x"><main className="w-full max-w-2xl mx-auto px-4 py-5 space-y-4">
           {notices}
           {view.kind === 'login' && <LoginView api={api} lang={lang} look={look} onDone={onLogin} onError={fail} />}
           {view.kind === 'new' && (
@@ -215,7 +215,7 @@ export function App({ api }: { api: SupportApi | null }) {
             <DeleteView api={api} lang={lang} look={look} signedIn={signedIn} onLogin={onLogin} onError={fail} onNotice={showNotice} />
           )}
           {view.kind === 'legal' && <LegalView key={view.doc} api={api} lang={lang} look={look} doc={view.doc} />}
-        </main>
+        </main></div>
       </>
     )
   }
@@ -256,7 +256,7 @@ function CloseButton({ lang, className = '' }: { lang: Lang; className?: string 
 
 function SubHeader({ lang, title, onBack }: { lang: Lang; title: string; onBack: () => void }) {
   return (
-    <header className="sticky top-0 z-10 bg-white border-b border-neutral-200">
+    <header className="sticky top-0 z-10 bg-white border-b border-neutral-200 safe-x">
       <div className="max-w-2xl mx-auto px-3 h-14 flex items-center gap-2">
         <button type="button" className="p-1.5 -ml-1 text-neutral-600" aria-label={t(lang, 'back')} onClick={onBack}>
           <ChevronLeft className="w-5 h-5" />
@@ -273,7 +273,7 @@ function Footer({ lang, onLang, email, onLogout, links }: {
   links: { key: Key; onClick: () => void }[]
 }) {
   return (
-    <footer className="mt-10 border-t border-neutral-200 bg-white">
+    <footer className="mt-10 border-t border-neutral-200 bg-white safe-x safe-bottom">
       <div className="max-w-2xl mx-auto px-4 py-5 space-y-3">
         <nav aria-label={t(lang, 'language')} className="flex flex-wrap gap-x-4 gap-y-2">
           {LANGS.map((l) => (
@@ -414,12 +414,13 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
 
   return (
     <>
-      <header className="relative text-white"
+      <header className="relative text-white safe-x"
         style={{
           backgroundColor: 'var(--accent)',
           backgroundImage: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, #000) 0%, color-mix(in srgb, var(--accent) 45%, #0f172a) 100%)',
         }}>
-        <CloseButton lang={lang} className="absolute top-2 right-2 text-white/80" />
+        {/* 자리 잡기는 머리 띠의 안쪽 여백을 무시하므로 안전 영역만큼 따로 비킨다. */}
+        <CloseButton lang={lang} className="absolute top-2 right-[calc(0.5rem+env(safe-area-inset-right,0px))] text-white/80" />
         {(look?.name || email || onLogout) && (
           <div className={`max-w-2xl mx-auto px-4 pt-3 ${IN_APP ? 'pr-12' : ''} flex items-center gap-2 min-w-0`}>
             {look?.name && (look.icon
@@ -451,7 +452,7 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-6 space-y-7">
+      <div className="flex-1 safe-x"><main className="w-full max-w-2xl mx-auto px-4 py-6 space-y-7">
         {notices}
         {!searching && webLogin && (
           <section className="space-y-2.5">
@@ -464,11 +465,12 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
         {!searching && actions.length > 0 && (
           <section className="space-y-2.5">
             <h2 className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{t(lang, 'help')}</h2>
-            <ul className={`grid gap-2.5 ${actions.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+            {/* 어느 폭에서나 한 줄에 카드 하나 — 셋을 나란히 두면 가장 넓을 때도 한 칸이 약 180px 이라 설명이 두 줄로 꺾인다. */}
+            <ul className="grid gap-2.5">
               {actions.map((a) => (
                 <li key={a.key}>
                   <button type="button" onClick={() => onGo(a.view)}
-                    className="w-full h-full flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3.5 py-3.5 text-left active:bg-neutral-50 sm:flex-col sm:items-start">
+                    className="w-full h-full flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3.5 py-3.5 text-left active:bg-neutral-50">
                     <span className="relative shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white" style={{ backgroundColor: 'var(--accent)' }}>
                       {a.icon}
                       {!!a.badge && (
@@ -479,7 +481,7 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
                       <span className="block text-[15px] font-medium text-neutral-900">{t(lang, a.title)}</span>
                       <span className="block mt-0.5 text-xs text-neutral-500">{t(lang, a.desc)}</span>
                     </span>
-                    <ChevronRight className="w-4 h-4 shrink-0 text-neutral-400 sm:hidden" />
+                    <ChevronRight className="w-4 h-4 shrink-0 text-neutral-400" />
                   </button>
                 </li>
               ))}
@@ -518,7 +520,7 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
             </>
           )}
         </section>
-      </main>
+      </main></div>
     </>
   )
 }
@@ -1113,7 +1115,7 @@ function TicketView({ api, lang, id, onError }: { api: SupportApi; lang: Lang; i
         <div className="fixed inset-0 z-20 bg-black/90 flex items-center justify-center" onClick={() => setViewing(null)}>
           <img src={viewing} alt="" className="max-w-full max-h-full object-contain" />
           <button type="button" aria-label={t(lang, 'close')} onClick={() => setViewing(null)}
-            className="absolute top-3 right-3 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center">
+            className="absolute top-3 right-[calc(0.75rem+env(safe-area-inset-right,0px))] w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>

@@ -1,7 +1,9 @@
+import { REMOTE_FIELD_DESCRIPTION_MAX } from '../../lib/fieldDescription'
+
 /** 키 값(JSON) 안 필드의 설명·차례. 배열 차례가 같은 부모 아래 필드의 차례, 중첩은 점으로 이은 path. */
 export type FieldMeta = { path: string; description?: string | null }
 
-export const FIELD_DESCRIPTION_MAX = 200
+export const FIELD_DESCRIPTION_MAX = REMOTE_FIELD_DESCRIPTION_MAX
 export const FIELD_META_MAX = 500
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)

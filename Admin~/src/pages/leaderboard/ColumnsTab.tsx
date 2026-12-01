@@ -340,14 +340,18 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
   )
 }
 
-function EditFieldModal({ target, col, onClose, onSaved }: {
+function EditFieldModal({ target, col, pending, onClose, onSaved }: {
   target: ProjectTarget
   col: Col
+  /** 이 필드에 담아 둔 수정(게시 전)의 값. 서버가 같은 필드의 수정을 한 줄로 합치므로 창은 그 값에서 시작한다. */
+  pending: Record<string, unknown> | null
   onClose: () => void
   onSaved: () => void
 }) {
   const csharpType = PG_TO_CSHARP[col.data_type] ?? 'string'
-  const [defaultValue, setDefaultValue] = useState(() => fromPgDefault(col.column_default, csharpType))
+  // NULL 허용은 타입으로 정해져 창에 칸이 없다 — 담아 둔 값에서 가져올 것은 기본값뿐이다.
+  const colDefault = pending && 'default_sql' in pending ? (typeof pending['default_sql'] === 'string' ? pending['default_sql'] : null) : col.column_default
+  const [defaultValue, setDefaultValue] = useState(() => fromPgDefault(colDefault, csharpType))
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -814,7 +818,9 @@ export default function ColumnsTab({
         <AddFieldModal target={target} onClose={() => setShowAdd(false)} onAdded={() => { setShowAdd(false); refresh() }} />
       )}
       {editCol && (
-        <EditFieldModal target={target} col={editCol} onClose={() => setEditCol(null)} onSaved={() => { setEditCol(null); refresh() }} />
+        <EditFieldModal target={target} col={editCol}
+          pending={(drafts.find((d) => d.feature === 'leaderboard_field' && d.action === 'update' && d.object_name === editCol.column_name)?.params as Record<string, unknown> | undefined) ?? null}
+          onClose={() => setEditCol(null)} onSaved={() => { setEditCol(null); refresh() }} />
       )}
       {deleteCol && (
         <DeleteFieldModal target={target} col={deleteCol} onUnauthenticated={onUnauthenticated} onClose={() => setDeleteCol(null)} onDeleted={() => { setDeleteCol(null); refresh() }} />

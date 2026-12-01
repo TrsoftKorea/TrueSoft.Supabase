@@ -20,9 +20,25 @@ import { elementField, elementFits, type CatalogItem } from '../../lib/gameItems
 import { StatusText, Tag } from '../../components/ui/StatusText'
 import { buildFieldType, displayFieldType, fieldTypeError, grantKindOf, newSpec, parseFieldType, SHAPES, type FieldTypeSpec, type Shape } from '../../lib/fieldType'
 import { CollectionTypeFields } from './CollectionTypeFields'
+import { DATA_FIELD_DESCRIPTION_MAX, descriptionProblem } from '../../lib/fieldDescription'
 
 // field_type: 리스트·딕셔너리 타입(AutoDict<K, V> 등). 타입을 안 정한 묶음 데이터 필드·그 밖의 필드는 null, 옛 서버는 안 보낸다.
-type Col = { column_name: string; data_type: string; is_nullable: string; column_default: string | null; field_type?: string | null }
+// description: 필드 설명(게시 없이 바로 저장). 없으면 null, 옛 서버는 안 보낸다.
+type Col = {
+  column_name: string; data_type: string; is_nullable: string; column_default: string | null
+  field_type?: string | null; description?: string | null
+}
+
+/** 설명 입력 검사 — 서버(ts_admin_user_data_set_description·필드 추가 담기)와 같은 규칙. 문제가 없으면 null. */
+function dataFieldDescriptionProblem(d: string): string | null {
+  const common = descriptionProblem(d, DATA_FIELD_DESCRIPTION_MAX)
+  if (common) return common
+  // 칸 설명 첫 줄의 「@type 」 은 리스트·딕셔너리 타입 자리라 설명으로 쓸 수 없다.
+  if (d.trim().startsWith('@type ')) return '설명은 「@type 」으로 시작할 수 없습니다.'
+  return null
+}
+const descriptionError = (msg: string) =>
+  msg.includes('field_description_invalid') ? `설명은 한 줄, ${DATA_FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : msg
 
 const PAGE_SIZE = 10
 // schema.stage 의 feature 값 — 문자열을 곳곳에 흩어 적으면 오타 하나가 조용히 변경 목록에서
@@ -208,6 +224,17 @@ function DefaultValueInput({ type, value, onChange }: { type: CSharpType; value:
   )
 }
 
+/** 필드 설명 칸 — 한 줄. 문제가 있으면 빨갛게, 없으면 hint(없으면 아무것도). */
+function DescriptionInput({ value, onChange, problem, hint }: { value: string; onChange: (v: string) => void; problem: string | null; hint?: string }) {
+  return (
+    <div>
+      <label className="block text-xs text-neutral-500 mb-1">설명</label>
+      <input value={value} onChange={(e) => onChange(e.target.value)} className={`${problem ? dangerInputCls : inputCls} w-full`} />
+      {(problem || hint) && <p className={`mt-1 text-xs ${problem ? 'text-red-600' : 'text-neutral-500'}`}>{problem ?? hint}</p>}
+    </div>
+  )
+}
+
 function DeleteColumnModal({
   target, onUnauthenticated, col, catalog, onClose, onDeleted,
 }: {
@@ -273,17 +300,23 @@ function DeleteColumnModal({
 }
 
 function EditColumnModal({
-  target, onUnauthenticated, col, catalog, onClose, onSaved,
+  target, onUnauthenticated, col, pending, catalog, onClose, onSaved,
 }: {
   target: ProjectTarget
   onUnauthenticated: () => void
   col: Col
+  /** 이 필드에 담아 둔 수정(게시 전)의 값. 서버가 같은 필드의 수정을 한 줄로 합쳐 앞 값 위에 덮으므로, 창은 그 값에서 시작한다. */
+  pending: Record<string, unknown> | null
   catalog: Catalog
   onClose: () => void
   onSaved: () => void
 }) {
   const csharpType = PG_TO_CSHARP[col.data_type]
-  const [initialDefault] = useState(() => (csharpType ? fromPgDefault(col.column_default, csharpType) : ''))
+  // 담아 둔 수정이 있으면 그 값이 지금 상태다 — 게시된 값에서 시작하면 손대지 않은 칸이 담아 둔 값을 덮거나(기본값),
+  // 되돌린 칸이 안 보내져 담아 둔 값이 남는다(타입).
+  const colDefault = pending && 'default_sql' in pending ? (typeof pending['default_sql'] === 'string' ? pending['default_sql'] : null) : col.column_default
+  const colFieldType = pending && 'field_type' in pending ? (typeof pending['field_type'] === 'string' ? pending['field_type'] : null) : col.field_type
+  const [initialDefault] = useState(() => (csharpType ? fromPgDefault(colDefault, csharpType) : ''))
   const [defaultValue, setDefaultValue] = useState(initialDefault)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -293,7 +326,7 @@ function EditColumnModal({
   const isJson = csharpType === 'JSON'
   // 비교는 저장값을 되읽어 다시 조립한 값과 한다 — 이름이 든 옛 값(Game.CropName)은 열거형으로 읽혀,
   // 그대로 비교하면 손대지 않아도 바뀐 것으로 보이고 저장값을 덮어쓴다.
-  const [initialSpec] = useState(() => parseFieldType(col.field_type))
+  const [initialSpec] = useState(() => parseFieldType(colFieldType))
   const initialType = initialSpec ? buildFieldType(initialSpec) : null
   const [spec, setSpec] = useState<FieldTypeSpec | null>(initialSpec)
   const nextType = spec ? buildFieldType(spec) : null
@@ -304,24 +337,46 @@ function EditColumnModal({
     : []
   // 그대로면 담을 변경이 없다(JSON 필드는 기본값을 여기서 고치지 않는다).
   const unchanged = defaultValue === initialDefault && !typeChanged
+  const stageParams = csharpType ? {
+    colname: col.column_name,
+    // NULL 허용은 타입으로 고정 — JSON=허용, 스칼라=비허용.
+    nullable: isJson,
+    // JSON 은 이 화면에서 기본값을 편집하지 않으니, 원래 있던 기본값을 그대로 둔다
+    // (여기서 null 로 보내면 게시할 때 기존 기본값이 조용히 사라진다).
+    default_sql: isJson ? colDefault : toPgDefault(defaultValue, csharpType),
+    // 키가 없으면 서버가 타입을 그대로 둔다 — 바꿨을 때만 보낸다.
+    ...(typeChanged ? { field_type: nextType } : {}),
+  } : null
+  // 설명 — 게임이 받는 값이 아니라 게시 없이 바로 저장한다(원격 설정 필드 설명과 같은 결).
+  const initialDesc = col.description ?? ''
+  const [desc, setDesc] = useState(initialDesc)
+  const descChanged = desc.trim() !== initialDesc.trim()
+  // 고친 설명만 검사한다 — 규칙이 생기기 전에 적힌 옛 설명이 기본값·타입 변경까지 막지 않게.
+  const descProblem = descChanged ? dataFieldDescriptionProblem(desc) : null
+  // 마지막으로 담은 변경 — 설명 저장만 실패해 다시 누를 때 같은 변경은 또 담지 않고, 고쳤으면 새로 담는다.
+  const [staged, setStaged] = useState<string | null>(null)
+  const stageJson = stageParams ? JSON.stringify(stageParams) : null
+  const needStage = !!stageParams && (staged !== null ? staged !== stageJson : !unchanged)
+  const nothing = !needStage && !descChanged
 
   const handleSubmit = async () => {
-    if (!csharpType || missingDefault || unchanged || loading) return
+    if (missingDefault || descProblem || nothing || loading) return
     setLoading(true); setError('')
     try {
-      await callAdmin(target, 'schema.stage', {
-        feature: USER_DATA_FIELD, action: 'update', objectName: col.column_name,
-        params: {
-          colname: col.column_name,
-          // NULL 허용은 타입으로 고정 — JSON=허용, 스칼라=비허용.
-          nullable: isJson,
-          // JSON 은 이 화면에서 기본값을 편집하지 않으니, 원래 있던 기본값을 그대로 둔다
-          // (여기서 null 로 보내면 게시할 때 기존 기본값이 조용히 사라진다).
-          default_sql: isJson ? col.column_default : toPgDefault(defaultValue, csharpType),
-          // 키가 없으면 서버가 타입을 그대로 둔다 — 바꿨을 때만 보낸다.
-          ...(typeChanged ? { field_type: nextType } : {}),
-        },
-      })
+      if (needStage) {
+        await callAdmin(target, 'schema.stage', { feature: USER_DATA_FIELD, action: 'update', objectName: col.column_name, params: stageParams })
+        setStaged(stageJson)
+      }
+      if (descChanged) {
+        try {
+          await callAdmin(target, 'userData.setDescription', { colname: col.column_name, description: desc.trim() })
+        } catch (e: unknown) {
+          if (e instanceof NotAuthenticatedError) throw e
+          const msg = descriptionError(e instanceof Error ? e.message : '설명을 저장하지 못했습니다.')
+          setError(needStage || staged !== null ? `변경은 변경 관리에 담았지만 설명은 저장하지 못했습니다. ${msg}` : msg)
+          return
+        }
+      }
       onSaved()
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
@@ -329,20 +384,23 @@ function EditColumnModal({
     } finally { setLoading(false) }
   }
 
+  // 담은 적이 있으면 닫을 때도 저장처럼 마친다 — 화면이 변경 관리를 다시 읽어 담긴 변경이 보인다.
+  const close = staged !== null ? onSaved : onClose
+
   return (
     <EditDialog
       error={error || undefined}
       title="필드 수정"
       description={<Spaced items={[col.column_name, col.field_type ? displayFieldType(col.field_type) : pgTypeLabel(col.data_type)]} />}
       busy={loading}
-      onClose={onClose}
+      onClose={close}
       footer={<>
-        <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
+        <Button variant="outline" onClick={close} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={!csharpType || loading || missingDefault || unchanged}
+          disabled={loading || missingDefault || !!descProblem || nothing}
         >
-          {loading ? '담는 중…' : '변경 관리에 담기'}
+          {needStage ? (loading ? '담는 중…' : '변경 관리에 담기') : (loading ? '저장 중…' : '저장')}
         </Button>
       </>}
     >
@@ -374,6 +432,7 @@ function EditColumnModal({
           ) : (
             <p className="text-xs text-amber-600">이 타입({col.data_type})은 여기서 수정할 수 없습니다.</p>
           )}
+          <DescriptionInput value={desc} onChange={setDesc} problem={descProblem} hint="설명은 게시 없이 바로 바뀝니다." />
     </EditDialog>
   )
 }
@@ -392,6 +451,8 @@ function AddColumnModal({
   const [kind, setKind] = useState<ScalarType | Shape>('int')
   const [spec, setSpec] = useState<FieldTypeSpec | null>(null)
   const [defaultValue, setDefaultValue] = useState('')
+  const [desc, setDesc] = useState('')
+  const descProblem = dataFieldDescriptionProblem(desc)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -422,7 +483,7 @@ function AddColumnModal({
   }
 
   const handleSubmit = async () => {
-    if (!name.trim() || missingDefault || loading) return
+    if (!name.trim() || missingDefault || descProblem || loading) return
     setLoading(true); setError('')
     try {
       await callAdmin(target, 'schema.stage', {
@@ -433,12 +494,14 @@ function AddColumnModal({
           nullable: collection,
           default_sql: collection ? null : toPgDefault(defaultValue, type),
           ...(collection ? { field_type: fieldType } : {}),
+          // 설명은 게시할 때 필드와 함께 적힌다.
+          ...(desc.trim() ? { description: desc.trim() } : {}),
         },
       })
       onAdded()
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
-      setError(e instanceof Error ? fieldTypeError(e.message) : '실패했습니다.')
+      setError(e instanceof Error ? descriptionError(fieldTypeError(e.message)) : '실패했습니다.')
     } finally { setLoading(false) }
   }
 
@@ -452,7 +515,7 @@ function AddColumnModal({
         <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={loading || !name.trim() || missingDefault}
+          disabled={loading || !name.trim() || missingDefault || !!descProblem}
         >
           {loading ? '담는 중…' : '변경 관리에 담기'}
         </Button>
@@ -483,6 +546,7 @@ function AddColumnModal({
             <DefaultValueInput type={type} value={defaultValue} onChange={setDefaultValue} />
             {missingDefault && <p className="mt-1 text-xs text-amber-600">기본값이 필요합니다.</p>}
           </div>
+          <DescriptionInput value={desc} onChange={setDesc} problem={descProblem} />
           {!isNumeric && name.trim() && (
             <ItemImpactNote catalog={catalog} affected={affected} effect="코드가 이 필드 이름과 같습니다. 숫자가 아닌 필드로 만들면 형식 다름이 됩니다." />
           )}
@@ -591,6 +655,7 @@ export default function ColumnsTab({
     () => (q
       ? cols.filter((c) =>
           c.column_name.toLowerCase().includes(q)
+          || (c.description ?? '').toLowerCase().includes(q)
           || c.data_type.toLowerCase().includes(q)
           || (c.field_type ?? '').toLowerCase().includes(q)
           || displayFieldType(c.field_type ?? '').toLowerCase().includes(q)
@@ -638,6 +703,8 @@ export default function ColumnsTab({
               ? <span className="inline-flex items-center gap-1.5"><Tag tone="bad">삭제 대기</Tag>{c.column_name}</span>
               : c.column_name,
           },
+          // 설명은 필드 수정 창에서 고친다. 길면 칸 안에서 잘리고 마우스를 올리면 전부 보인다.
+          { key: 'description', header: '설명', kind: 'text', cell: (c) => c.description || null, full: (c) => c.description ?? '' },
           {
             // 리스트·딕셔너리 타입은 게임 코드에 쓰는 이름 그대로. 타입을 안 정한 묶음 데이터 필드는 그 사실을 드러낸다.
             key: 'type', header: '타입', kind: 'name', cell: (c) => c.field_type ? (
@@ -688,9 +755,10 @@ export default function ColumnsTab({
           target={target}
           onUnauthenticated={onUnauthenticated}
           col={editCol}
+          pending={(drafts.find((d) => d.action === 'update' && d.object_name === editCol.column_name)?.params as Record<string, unknown> | undefined) ?? null}
           catalog={catalog}
           onClose={() => setEditCol(null)}
-          onSaved={() => { setEditCol(null); void reloadDrafts() }}
+          onSaved={() => { setEditCol(null); void reloadDrafts(); void reloadCols() }}
         />
       )}
       {deleteCol && (

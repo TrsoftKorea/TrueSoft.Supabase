@@ -21,6 +21,18 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * 안전 영역 — viewport-fit=cover 라 아이폰 가로에서는 노치·둥근 모서리 밑까지 그려진다(iOS 게임 안 창은 좌우를 화면 끝에 붙인다).
+ * 바탕은 끝까지 깔고 내용만 비켜 나도록 가로로 꽉 차는 띠(머리 띠·본문 바깥·아래 띠)에 붙인다. 안전 영역이 없는 화면에서는 0 이다.
+ */
+.safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* bg-white 는 어두운 화면에서 카드 바탕으로 바꾼다(콘솔과 같은 규칙). */
 :where(html.dark) .bg-white {
   background-color: rgb(var(--surface));
