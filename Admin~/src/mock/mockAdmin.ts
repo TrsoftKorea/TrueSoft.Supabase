@@ -601,6 +601,8 @@ const playerBlocks: [string, string][] = [['a9', 'a6'], ['a8', 'a6'], ['a7', 'a6
 const reportView = (x: MockReport) => ({
   ...x, target_display_name: playerNameOf(x.target_account_id) ?? '', reporter_display_name: playerNameOf(x.reporter_account_id) ?? '',
 })
+/** 사유 이름 — spam·nickname 은 일부러 이름 없이 둬 「이름 없음」을, scam 은 받은 신고 0건을 보인다. */
+const reasonLabels = new Map<string, string>([['abuse', '욕설'], ['cheating', '부정 행위'], ['scam', '사기']])
 function countReasons(rows: MockReport[]): Record<string, number> {
   const out: Record<string, number> = {}
   for (const x of rows) for (const reason of x.reasons) out[reason] = (out[reason] ?? 0) + 1
@@ -1670,6 +1672,21 @@ const HANDLERS: Record<string, Handler> = {
       updated++
     }
     return { updated }
+  },
+  'reports.getReasons': () => {
+    const counts = countReasons(playerReports)
+    const codes = new Set([...reasonLabels.keys(), ...Object.keys(counts)])
+    const rows = [...codes].map((code) => ({ code, label: reasonLabels.get(code) ?? null, count: counts[code] ?? 0 }))
+      .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
+    return { rows }
+  },
+  'reports.setReasonLabel': (_t, p) => {
+    const code = String(p['code'] ?? '').trim()
+    if (!code) throw new Error('사유 코드가 올바르지 않습니다.')
+    const label = String(p['label'] ?? '').trim()
+    if (label.length > 40) throw new Error('이름은 40자까지입니다.')
+    if (label) reasonLabels.set(code, label); else reasonLabels.delete(code)
+    return null
   },
   'reports.getPlayerSummary': (_t, p) => {
     const acc = String(p['accountId'] ?? '')

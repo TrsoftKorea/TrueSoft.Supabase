@@ -1724,6 +1724,26 @@ async function handleAction(
         return json({ ok: true, data });
       }
 
+      // 신고 사유 이름 — 게임이 보내는 사유 코드에 운영자가 붙인 이름. 이름을 비우면 지운다.
+      case "reports.getReasons": {
+        const { data, error } = await db.rpc("ts_admin_report_reasons_list");
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: { rows: data ?? [] } });
+      }
+
+      case "reports.setReasonLabel": {
+        const { error } = await db.rpc("ts_admin_report_reason_set", {
+          p_code: str(params, "code"),
+          p_label: optStr(params, "label") || null,
+        });
+        if (error) {
+          if (error.message.includes("reason_label_too_long")) return fail("이름은 40자까지입니다.", 400);
+          if (error.message.includes("invalid_reason_code")) return fail("사유 코드가 올바르지 않습니다.", 400);
+          throw new Error(error.message);
+        }
+        return json({ ok: true, data: null });
+      }
+
       case "reports.getPlayerSummary": {
         const { data, error } = await db.rpc("ts_admin_player_safety_summary", { p_account_id: str(params, "accountId") });
         if (error) throw new Error(error.message);

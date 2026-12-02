@@ -68,6 +68,7 @@ const ACTION_LABELS: Record<string, string> = {
   'chat.mute': '채팅 금지',
   'chat.unmute': '채팅 금지 해제',
   'reports.setStatus': '신고 처리',
+  'reports.setReasonLabel': '신고 사유 이름',
   'mails.settingsUpdate': '우편 설정 변경',
   'friends.settingsUpdate': '친구 설정 변경',
   'matchLobby.settingsUpdate': '매치 로비 설정 변경',

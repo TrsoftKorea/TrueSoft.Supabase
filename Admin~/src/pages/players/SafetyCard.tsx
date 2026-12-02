@@ -8,7 +8,8 @@ import { InfoList } from '../../components/ui/InfoList'
 import { Pairs } from '../../components/ui/Pairs'
 import { Button } from '../../components/ui/Button'
 import { formatCount } from '../../components/ui/format'
-import { reportsPath } from '../Reports'
+import { reasonPairs, reportsPath } from '../Reports'
+import { useReasonLabels } from '../../lib/reportReasons'
 
 type Summary = {
   reports_received: number
@@ -27,6 +28,7 @@ export default function SafetyCard({ target, accountId, name, onUnauthenticated 
   onUnauthenticated: () => void
 }) {
   const navigate = useNavigate()
+  const { labelOf } = useReasonLabels(target)
   const [data, setData] = useState<Summary | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -43,7 +45,7 @@ export default function SafetyCard({ target, accountId, name, onUnauthenticated 
 
   useEffect(() => { void load() }, [load])
 
-  const reasons = Object.entries(data?.reports_by_reason ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  const reasons = reasonPairs(data?.reports_by_reason ?? null, labelOf)
 
   return (
     <WhiteCard className="p-5 space-y-3">
@@ -74,7 +76,7 @@ export default function SafetyCard({ target, accountId, name, onUnauthenticated 
           { label: '보낸 신고', value: `${formatCount(data.reports_sent)}건` },
           { label: '차단 목록', value: `${formatCount(data.blocking)}명` },
           { label: '차단당함', value: `${formatCount(data.blocked_by)}명` },
-          { label: '사유별 받은 신고', value: reasons.length ? <Pairs wrap items={reasons.map(([label, n]) => ({ label, value: formatCount(n) }))} /> : null, wide: true },
+          { label: '사유별 받은 신고', value: reasons.length ? <Pairs wrap items={reasons} /> : null, wide: true },
         ]} />
       )}
     </WhiteCard>

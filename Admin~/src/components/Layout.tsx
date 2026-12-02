@@ -17,6 +17,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { callAdmin } from '../lib/api'
 import { usePendingChanges } from '../lib/pendingChanges'
 import { isBrokenGrant, type GrantMode } from '../lib/gameItems'
+import { healthOf, type Job } from '../lib/cronHealth'
 import { PublishBar } from '../mock/PublishBar'
 
 // 사이드바 색은 화면 모드를 따른다 — 값은 index.css 의 .sidebar 변수(--sb-*)에 있다.
@@ -69,6 +70,20 @@ const readWaitingSupport = (target: ProjectTarget) =>
 const readBrokenItems = (target: ProjectTarget) =>
   callAdmin<{ grant_mode?: GrantMode }[]>(target, 'gameItems.list')
     .then((rows) => (Array.isArray(rows) ? rows.filter((r) => isBrokenGrant(r.grant_mode)).length : null))
+
+/** 처리 대기 신고 수 — 신고 메뉴. 신고 목록 화면의 첫 페이지 조회와 같고 전체 건수만 쓴다. */
+const readOpenReports = (target: ProjectTarget) =>
+  callAdmin<{ total?: number }>(target, 'reports.list', { status: 'open', page: 1 })
+    .then((d) => (typeof d.total === 'number' ? d.total : null))
+
+/** 확인이 필요한 자동 작업 수 — 자동 작업 메뉴. 화면의 「확인이 필요한 작업」과 같은 판정이다. */
+const readBadJobs = (target: ProjectTarget) =>
+  callAdmin<Job[]>(target, 'jobs.list')
+    .then((jobs) => {
+      if (!Array.isArray(jobs)) return null
+      const now = Date.now()
+      return jobs.filter((j) => healthOf(j, now).bad).length
+    })
 
 /**
  * 메뉴의 빨간 표시 숫자. 1분마다, 그리고 화면을 옮길 때(처리하고 나오면 바로 줄게) 다시 센다.
@@ -262,7 +277,9 @@ export function Layout({
   const waitingSupport = usePolledCount(target, location.pathname, readWaitingSupport)
   const brokenItems = usePolledCount(target, location.pathname, readBrokenItems)
   // 묶음 안 메뉴의 빨간 표시 — 묶음이 접혀 있으면 묶음 줄에 합계를 띄운다.
-  const alertBadges: Record<string, number | null> = { '/items': brokenItems }
+  const openReports = usePolledCount(target, location.pathname, readOpenReports)
+  const badJobs = usePolledCount(target, location.pathname, readBadJobs)
+  const alertBadges: Record<string, number | null> = { '/items': brokenItems, '/reports': openReports, '/jobs': badJobs }
 
   const unseenChanges = useUnseenChanges()
 

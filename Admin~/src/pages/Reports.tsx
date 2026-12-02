@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, MessageSquare } from 'lucide-react'
+import { Check, MessageSquare, Pencil } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
-import { areaCls } from '../components/ui/Input'
+import { areaCls, inputCls } from '../components/ui/Input'
+import { useReasonLabels, type ReasonRow } from '../lib/reportReasons'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableCard, type Column } from '../components/ui/DataTable'
 import { TableFooter } from '../components/ui/TableFooter'
@@ -35,7 +36,7 @@ type TargetRow = {
   total: number; open: number; reporters: number; last_at: string; by_reason: Record<string, number> | null
 }
 
-type Tab = 'players' | 'list'
+type Tab = 'players' | 'list' | 'reasons'
 type StatusFilter = Status | 'all'
 type Days = '7' | '30' | '90'
 
@@ -57,8 +58,60 @@ export const reportsPath = (accountId: string, name?: string | null, reporter = 
 const toStatusFilter =(v: string | null): StatusFilter => (STATUS_FILTERS.find((s) => s.v === v)?.v ?? 'open')
 
 /** 사유별 횟수 — 많은 사유가 앞에 온다. */
-const reasonPairs = (by: Record<string, number> | null) =>
-  Object.entries(by ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([label, n]) => ({ label, value: formatCount(n) }))
+export const reasonPairs = (by: Record<string, number> | null, labelOf: (code: string) => string) =>
+  Object.entries(by ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, n]) => ({ label: labelOf(code), value: formatCount(n) }))
+
+const LABEL_MAX = 40
+
+/** 사유 코드에 이름 붙이기 — 비우고 저장하면 이름이 지워져 코드가 보인다. */
+function ReasonDialog({ target, onUnauthenticated, row, onClose, onDone }: {
+  target: ProjectTarget
+  onUnauthenticated: () => void
+  row: ReasonRow
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [label, setLabel] = useState(row.label ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const tooLong = label.trim().length > LABEL_MAX
+
+  const submit = async () => {
+    if (busy || tooLong) return
+    setBusy(true)
+    setError('')
+    try {
+      await callAdmin(target, 'reports.setReasonLabel', { code: row.code, label: label.trim() })
+      onDone()
+    } catch (e: unknown) {
+      if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
+      setError(e instanceof Error ? e.message : '저장하지 못했습니다.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <EditDialog
+      title="사유 이름"
+      description={row.code}
+      busy={busy}
+      error={error || undefined}
+      onClose={onClose}
+      footer={<>
+        <Button variant="outline" onClick={onClose} disabled={busy}>취소</Button>
+        <Button variant="primary" onClick={() => void submit()} disabled={busy || tooLong}>
+          <Check className="w-4 h-4" />{busy ? '저장 중…' : '저장'}
+        </Button>
+      </>}
+    >
+      <FilterField label="이름">
+        <input value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void submit() }} autoFocus className={inputCls + ' w-full'} />
+        <p className={`mt-1 text-xs ${tooLong ? 'text-red-600' : 'text-neutral-500'}`}>{formatCount(LABEL_MAX)}자까지 넣습니다. 비우면 코드가 보입니다.</p>
+      </FilterField>
+    </EditDialog>
+  )
+}
 
 /** 신고 처리 — 고른 신고 여럿 또는 한 건을 처리 완료·기각으로 적는다. 메모는 선택. */
 function HandleDialog({ target, onUnauthenticated, rows, onClose, onDone }: {
@@ -124,7 +177,10 @@ function HandleDialog({ target, onUnauthenticated, rows, onClose, onDone }: {
 export default function Reports({ target, onUnauthenticated }: { target: ProjectTarget; onUnauthenticated: () => void }) {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
-  const tab: Tab = params.get('tab') === 'list' ? 'list' : 'players'
+  const tabParam = params.get('tab')
+  const tab: Tab = tabParam === 'list' || tabParam === 'reasons' ? tabParam : 'players'
+  const reasons = useReasonLabels(target)
+  const [naming, setNaming] = useState<ReasonRow | null>(null)
   const statusFilter = toStatusFilter(params.get('status'))
   const asReporter = params.get('role') === 'reporter'
   const filter = useFilterPlayer()
@@ -227,7 +283,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
       <ErrorBanner message={error} onDismiss={() => setError('')} />
       {notice && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">{notice}</div>}
 
-      <Tabs value={tab} onChange={(t) => { setNotice(''); setParam('tab', t) }} tabs={[['players', '플레이어별'], ['list', '신고 목록']]} />
+      <Tabs value={tab} onChange={(t) => { setNotice(''); setParam('tab', t) }} tabs={[['players', '플레이어별'], ['list', '신고 목록'], ['reasons', '사유']]} />
 
       {tab === 'players' && (
         <>
@@ -247,7 +303,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
               { key: 'open', header: '처리 대기', kind: 'number', cell: (t) => (t.open ? <StatusText tone="warn">{formatCount(t.open)}</StatusText> : '0') },
               { key: 'total', header: '신고', kind: 'number', cell: (t) => formatCount(t.total) },
               { key: 'reporters', header: '신고한 사람', kind: 'number', cell: (t) => formatCount(t.reporters) },
-              { key: 'reasons', header: '사유', kind: 'text', cell: (t) => <Pairs items={reasonPairs(t.by_reason)} /> },
+              { key: 'reasons', header: '사유', kind: 'text', cell: (t) => <Pairs items={reasonPairs(t.by_reason, reasons.labelOf)} /> },
               {
                 key: 'actions', header: '', kind: 'actions', cell: (t) => (
                   <Button size="sm" onClick={() => openList(t.target_account_id, t.target_display_name)}>신고 보기</Button>
@@ -289,7 +345,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
               { key: 'time', header: '신고 시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
               { key: 'target', header: '신고 대상', kind: 'name', cell: (r) => <PlayerLink accountId={r.target_account_id} name={r.target_display_name} userId={r.target_user_id} /> },
               { key: 'reporter', header: '신고자', kind: 'name', cell: (r) => <PlayerLink accountId={r.reporter_account_id} name={r.reporter_display_name} userId={r.reporter_user_id} /> },
-              { key: 'reasons', header: '사유', kind: 'name', cell: (r) => <Tags items={r.reasons} /> },
+              { key: 'reasons', header: '사유', kind: 'name', cell: (r) => <Tags items={r.reasons.map(reasons.labelOf)} /> },
               {
                 key: 'content', header: '내용', kind: 'text',
                 full: (r) => [r.chat_content, r.memo].filter(Boolean).join('\n'),
@@ -324,6 +380,37 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
             footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
           />
         </>
+      )}
+
+      {tab === 'reasons' && (
+        <TableCard
+          actions={<RefreshButton onClick={() => void reasons.reload()} loading={reasons.loading} />}
+          columns={[
+            { key: 'code', header: '코드', kind: 'mono', cell: (r) => r.code },
+            { key: 'label', header: '이름', kind: 'name', cell: (r) => r.label ?? <StatusText tone="warn">이름 없음</StatusText> },
+            { key: 'count', header: '받은 신고', kind: 'number', cell: (r) => formatCount(r.count) },
+            {
+              key: 'actions', header: '', kind: 'actions', cell: (r) => (
+                <Button variant="outline" size="sm" onClick={() => setNaming(r)}><Pencil className="w-3.5 h-3.5" />이름 수정</Button>
+              ),
+            },
+          ] satisfies Column<ReasonRow>[]}
+          rows={reasons.rows ?? []}
+          rowKey={(r) => r.code}
+          loading={reasons.loading && !reasons.rows}
+          failed={reasons.failed}
+          emptyText="받은 신고 사유가 없습니다."
+        />
+      )}
+
+      {naming && (
+        <ReasonDialog
+          target={target}
+          onUnauthenticated={onUnauthenticated}
+          row={naming}
+          onClose={() => setNaming(null)}
+          onDone={() => { setNaming(null); void reasons.reload() }}
+        />
       )}
 
       {handling && (
