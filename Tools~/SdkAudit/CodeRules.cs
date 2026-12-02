@@ -410,20 +410,27 @@ namespace SdkAudit
                 }
 
                 var name = new DirectoryInfo(dir).Name;
-                foreach (var file in Directory.EnumerateFiles(scripts, "*.cs", SearchOption.AllDirectories))
-                {
+                var files = Directory.EnumerateFiles(scripts, "*.cs", SearchOption.AllDirectories)
                     // 워크트리는 보지 않는다. Library·Temp 는 Assets 밖이라 여기 걸릴 일이 없다.
-                    if (file.Replace('\\', '/').Contains("/.claude/"))
-                        continue;
+                    .Where(f => !f.Replace('\\', '/').Contains("/.claude/"))
+                    .Select(f => (Path: f, Text: File.ReadAllText(f).Replace("\r\n", "\n")))
+                    .ToList();
 
-                    var lines = File.ReadAllText(file).Replace("\r\n", "\n").Split('\n');
+                // 게임이 SDK 와 같은 이름의 타입을 직접 선언했으면 그 이름은 게임 것이다(DefenceR PublicProfile).
+                var ownTypes = new HashSet<string>(
+                    files.SelectMany(f => Regex.Matches(f.Text, @"\b(?:class|struct|enum|interface|record)\s+([A-Z]\w*)").Select(m => m.Groups[1].Value)),
+                    StringComparer.Ordinal);
+
+                foreach (var (path, text) in files)
+                {
+                    var lines = text.Split('\n');
                     for (var i = 0; i < lines.Length; i++)
-                        CheckConsumerLine(ctx, name, Path.GetFileName(file), lines[i], i + 1);
+                        CheckConsumerLine(ctx, name, Path.GetFileName(path), lines[i], i + 1, ownTypes);
                 }
             }
         }
 
-        private static void CheckConsumerLine(AuditContext ctx, string project, string file, string line, int lineNo)
+        private static void CheckConsumerLine(AuditContext ctx, string project, string file, string line, int lineNo, HashSet<string> ownTypes)
         {
             foreach (Match hit in Regex.Matches(line, @"(?<![\w.\[])([A-Z]\w*)\.([A-Z]\w*)"))
             {
@@ -437,7 +444,7 @@ namespace SdkAudit
                     continue;
                 }
 
-                if (!ctx.TypeMembers.TryGetValue(type, out var surface))
+                if (ownTypes.Contains(type) || !ctx.TypeMembers.TryGetValue(type, out var surface))
                     continue; // SDK 가 선언한 타입이 아니다
 
                 if (!surface.IsPublicType)

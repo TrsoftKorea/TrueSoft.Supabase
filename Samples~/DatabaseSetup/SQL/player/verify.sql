@@ -118,6 +118,7 @@ from (
       ('friend_settings'),
       ('player_blocks'),
       ('player_reports'),
+      ('player_report_reasons'),
       ('player_public_data'),
       ('match_lobbies'),
       ('match_lobby_members'),
@@ -259,6 +260,8 @@ from (
       ('ts_admin_player_report_targets'),
       ('ts_admin_player_report_set_status'),
       ('ts_admin_player_safety_summary'),
+      ('ts_admin_report_reasons_list'),
+      ('ts_admin_report_reason_set'),
       ('ts_public_data_set'),
       ('ts_public_data_get')
   ) as exp(name)

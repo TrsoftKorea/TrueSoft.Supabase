@@ -16059,6 +16059,79 @@ revoke all on function public.ts_admin_player_safety_summary(uuid) from public, 
 grant execute on function public.ts_admin_player_safety_summary(uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
+-- 신고 사유 이름 — player_report_reasons
+--   게임은 사유를 짧은 코드("abuse")로 보낸다. 운영 콘솔이 코드마다 보여 줄 이름을 붙여 둔다.
+--   이름이 없는 코드는 콘솔이 코드를 그대로 보인다. 신고 기록은 코드로 남아 이름을 바꿔도 그대로다.
+-- ---------------------------------------------------------------------------
+create table if not exists public.player_report_reasons (
+  code       text primary key,
+  label      text not null check (char_length(label) between 1 and 40),
+  updated_at timestamptz not null default now()
+);
+
+comment on table public.player_report_reasons is
+  '신고 사유 코드의 콘솔 표시 이름. service_role 전용.';
+
+alter table public.player_report_reasons enable row level security;
+revoke all on table public.player_report_reasons from public, anon, authenticated;
+grant all on table public.player_report_reasons to service_role;
+
+-- 이름을 붙인 코드 + 신고에 나온 코드 전부(이름 없으면 label null), 받은 횟수와 함께.
+create or replace function public.ts_admin_report_reasons_list()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('code', c.code, 'label', l.label, 'count', coalesce(n.n, 0))
+                            order by coalesce(n.n, 0) desc, c.code), '[]'::jsonb)
+    from (select code from public.player_report_reasons
+          union
+          select distinct r from public.player_reports p, unnest(p.reasons) r) c
+    left join public.player_report_reasons l on l.code = c.code
+    left join (select r, count(*) as n from public.player_reports p, unnest(p.reasons) r group by r) n on n.r = c.code;
+$$;
+
+comment on function public.ts_admin_report_reasons_list() is
+  '신고 사유 코드·표시 이름·받은 횟수. service_role 전용.';
+
+revoke all on function public.ts_admin_report_reasons_list() from public, anon, authenticated;
+grant execute on function public.ts_admin_report_reasons_list() to service_role;
+
+-- 이름을 비우면(null·공백) 지운다 — 코드가 그대로 보인다.
+create or replace function public.ts_admin_report_reason_set(p_code text, p_label text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code  text := btrim(coalesce(p_code, ''));
+  v_label text := btrim(coalesce(p_label, ''));
+begin
+  if v_code = '' or char_length(v_code) > 40 then
+    raise exception 'invalid_reason_code';
+  end if;
+  if v_label = '' then
+    delete from public.player_report_reasons where code = v_code;
+    return;
+  end if;
+  if char_length(v_label) > 40 then
+    raise exception 'reason_label_too_long';
+  end if;
+  insert into public.player_report_reasons (code, label) values (v_code, v_label)
+  on conflict (code) do update set label = excluded.label, updated_at = now();
+end;
+$$;
+
+comment on function public.ts_admin_report_reason_set(text, text) is
+  '신고 사유 코드의 표시 이름 저장(비우면 삭제). service_role 전용.';
+
+revoke all on function public.ts_admin_report_reason_set(text, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_report_reason_set(text, text) to service_role;
+
+-- ---------------------------------------------------------------------------
 -- 공개 데이터 — player_public_data
 --   다른 플레이어에게 보여 줄 값(대표 캐릭터·모드별 기록 등)을 플레이어가 자기 몫만 JSON 객체로 써 두고,
 --   다른 플레이어가 계정 번호로 읽는다. 무엇을 넣을지는 게임이 정하고 서버는 해석하지 않는다.
