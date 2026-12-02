@@ -97,7 +97,7 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
       )
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
-      setExportError(e instanceof Error ? e.message : '내려받지 못했습니다.')
+      setExportError(e instanceof Error ? e.message : '다운로드하지 못했습니다.')
     } finally { setExporting(false) }
   }
 
@@ -107,16 +107,16 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
       description={coupon.title}
       size="xl"
       flush
-      error={exportError ? `CSV를 내려받지 못했습니다. ${exportError}` : undefined}
+      error={exportError ? `CSV를 다운로드하지 못했습니다. ${exportError}` : undefined}
       onClose={onClose}
       actions={
         <Button size="sm" onClick={() => void exportCsv()} disabled={exporting || loading || rows.length === 0}>
-          {exporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}CSV 내려받기
+          {exporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}CSV 다운로드
         </Button>
       }
       footer={coupon.issued_count > 500 ? (
         <p className="mr-auto text-xs text-neutral-500">
-          코드 {coupon.issued_count.toLocaleString('ko-KR')}개 중 앞의 500개만 보입니다. 전체는 CSV로 내려받으세요.
+          코드 {coupon.issued_count.toLocaleString('ko-KR')}개 중 앞의 500개만 보입니다. 전체는 CSV로 다운로드하세요.
         </p>
       ) : undefined}
     >

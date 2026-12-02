@@ -102,8 +102,8 @@ function summarize(d: Deploy | null, failed: string, elapsed: string, finished: 
     case 'failed': return { label: '배포 실패', tone: 'bad' }
     case 'live': return finished ? { label: '반영 완료', tone: 'ok', time: finished } : { label: '실제 콘솔 최신', tone: 'ok' }
     case 'unpushed': return { label: 'GitHub 에 안 올라감', tone: 'warn' }
-    case 'elsewhere': return { label: '다른 PC 에서 올린 판', tone: 'warn' }
-    default: return { label: '판 확인 불가', tone: 'warn' }
+    case 'elsewhere': return { label: '다른 PC 에서 올린 버전', tone: 'warn' }
+    default: return { label: '버전 확인 불가', tone: 'warn' }
   }
 }
 
@@ -173,7 +173,7 @@ function VersionPicker({ info, value, onChange }: { info: { before: string; choi
   return (
     <div className="rounded-lg border border-neutral-200 px-3.5 py-3 space-y-2">
       <div className="flex items-center gap-2 text-xs">
-        <span className="px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium whitespace-nowrap">SDK 판</span>
+        <span className="px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium whitespace-nowrap">SDK 버전</span>
         <span className="text-neutral-500 whitespace-nowrap">마지막 게시 {info.before || '-'}</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -187,8 +187,8 @@ function VersionPicker({ info, value, onChange }: { info: { before: string; choi
         ))}
       </div>
       <p className="text-xs text-neutral-500">
-        {info.sdkChanged ? '게임이 받는 SDK 코드가 바뀌어 판을 올려야 합니다. ' : ''}
-        올린 판은 게임에서 판 번호로 골라 받을 수 있습니다.
+        {info.sdkChanged ? '게임이 받는 SDK 코드가 바뀌어 버전을 올려야 합니다. ' : ''}
+        올린 버전은 게임에서 골라 받을 수 있습니다.
       </p>
     </div>
   )
@@ -422,7 +422,7 @@ export function PublishBar() {
                 <Step label="배포" state={local.stage === 'pushing' ? 'todo' : 'busy'}>
                   {local.stage === 'pushing' ? '올린 뒤 시작' : '시작 기다리는 중'}
                 </Step>
-                <Step label="실제 콘솔 반영" state="todo" last>{`이전 판 (${deploy?.live?.sha ?? '-'})`}</Step>
+                <Step label="실제 콘솔 반영" state="todo" last>{`이전 버전 (${deploy?.live?.sha ?? '-'})`}</Step>
               </ol>
             ) : deploy && (
               <ol className="flex gap-2">
@@ -431,11 +431,11 @@ export function PublishBar() {
                 </Step>
                 <Step label="배포" state={runState}>{runText}</Step>
                 <Step label="실제 콘솔 반영" state={liveState} last>
-                  {deploy.live?.error ? '판 정보를 읽지 못했습니다'
+                  {deploy.live?.error ? '버전 정보를 읽지 못했습니다'
                     : deploy.live?.current ? `반영됨 · ${timeText(deploy.live.builtAt)}`
-                    : phase === 'propagating' ? '새 판이 퍼지는 중'
-                    : phase === 'elsewhere' ? `다른 PC 에서 올린 판 (${deploy.live?.sha ?? '-'})`
-                    : `이전 판 (${deploy.live?.sha ?? '-'})`}
+                    : phase === 'propagating' ? '새 버전이 퍼지는 중'
+                    : phase === 'elsewhere' ? `다른 PC 에서 올린 버전 (${deploy.live?.sha ?? '-'})`
+                    : `이전 버전 (${deploy.live?.sha ?? '-'})`}
                 </Step>
               </ol>
             )}
@@ -559,7 +559,7 @@ export function PublishBar() {
             {!nothingButTags && versionInfo && <VersionPicker info={versionInfo} value={version} onChange={setVersion} />}
             {status.tagsToPush.length > 0 && (
               <p className="text-sm text-neutral-700">
-                앞 게시에서 못 올린 판 이름표 {status.tagsToPush.join(', ')} 도 함께 올라갑니다.
+                앞 게시에서 못 올린 버전 태그 {status.tagsToPush.join(', ')} 도 함께 올라갑니다.
               </p>
             )}
             {status.unpushed.length > 0 && (

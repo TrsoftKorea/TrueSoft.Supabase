@@ -161,7 +161,7 @@ function selectHelpers<T>(select: RowSelect<T> | undefined, rows: T[], rowKey: D
     return <SelectBox label="고르기" checked={ok && select.picked.has(k)} disabled={!ok} title={ok ? undefined : select.blockedTitle} onToggle={() => toggle(k)} />
   }
   const allBox = (
-    <SelectBox label="이 쪽 전체 고르기" checked={keys.length > 0 && pickedHere === keys.length} indeterminate={pickedHere > 0 && pickedHere < keys.length}
+    <SelectBox label="이 페이지 전체 고르기" checked={keys.length > 0 && pickedHere === keys.length} indeterminate={pickedHere > 0 && pickedHere < keys.length}
       disabled={keys.length === 0} onToggle={toggleAll} />
   )
   return { box, allBox, isPicked: (r: T, i: number) => select.picked.has(rowKey(r, i)) }

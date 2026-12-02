@@ -620,7 +620,7 @@ export default function RemoteConfig({
           {
             // 아직 게시 전인 키는 서버에 없어 차례를 정할 수 없다 — 손잡이를 비운다.
             key: 'grip', header: '', kind: 'status', cell: (key) => (liveKeys.includes(key)
-              ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="끌어서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
+              ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="드래그해서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
               : <span className="inline-block w-4" />),
           },
           {
@@ -726,7 +726,7 @@ export default function RemoteConfig({
             columns={[
               {
                 key: 'grip', header: '', kind: 'status', cell: () => (fieldMetaEditable
-                  ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="끌어서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
+                  ? <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="드래그해서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
                   : <span className="inline-block w-4" />),
               },
               {

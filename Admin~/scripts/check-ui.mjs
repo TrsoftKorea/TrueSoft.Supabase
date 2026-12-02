@@ -25,6 +25,14 @@ const BASELINE = path.join(ADMIN, 'scripts', 'check-ui-baseline.json')
 const args = new Set(process.argv.slice(2))
 
 const SKIP_DIRS = [path.join(SRC, 'mock')]
+// 미리보기 전용 화면(게시 창 등)도 사용자가 읽는 글이라 용어 규칙(terms)만 본다 — 꼴 규칙은 실제 콘솔 화면 몫이다.
+// 가짜 데이터(.ts)는 보지 않는다.
+const MOCK_DIR = path.join(SRC, 'mock')
+const MOCK_SCREENS = fs.readdirSync(MOCK_DIR).filter((f) => f.endsWith('.tsx')).map((f) => path.join(MOCK_DIR, f))
+// 고객센터 웹(플레이어가 보는 창)도 용어 규칙만 본다. 꼴 규칙은 콘솔 공용 부품 기준이라 맞지 않는다.
+const SUPPORT_SRC = path.join(ADMIN, 'support', 'src')
+/** 결과에 보일 경로 — 콘솔은 src/ 기준, 고객센터 웹은 ../support/src 로 잡혀 있어 앞을 떼어 support/src/ 로. */
+const shown = (f) => (f.startsWith('../') ? f.slice(3) : `src/${f}`)
 // 공용 부품 자신은 꼴 규칙을 검사하지 않는다 — 꼴을 정의하는 곳이다. 화면 글자 규칙만 alsoUi 로 함께 본다.
 const UI_DIR = 'components/ui/'
 
@@ -134,7 +142,7 @@ const RULES = [
   },
   {
     id: 'U14', name: '화면 글자에 옛 이름 "유저 데이터"', fix: '콘솔 화면에서는 "플레이어 데이터"로 쓴다(가이드 문서의 SDK 기능 이름은 그대로)',
-    alsoUi: true,
+    alsoUi: true, terms: true,
     // 주석에 쓴 옛 이름은 화면에 안 나오므로 뺀다.
     find: (t) => matchAll(maskComments(t), /유저\s*데이터/g),
     bad: '{/* 안내 */} <p>이 플레이어의 유저데이터</p>', good: '// 유저 데이터 값 수정과 원격 설정이 같다',
@@ -177,15 +185,19 @@ const RULES = [
     bad: 'const s = `${k}: 이전값 ${v}`', good: 'const t = `${pad2(hh)}:${pad2(mm)}`; const u = `${p.label} ${p.value}`',
   },
   {
-    id: 'U20', name: '화면 글자에 옛 이름 "세이브 칸"·"숫자 칸"·"칸 없음"·"숫자 아님"·"필드 형식 다름"·"거두기"·약관 "판"', fix: '메뉴 이름과 같은 "데이터 필드"·"숫자 데이터 필드"·"필드 없음"·"형식 다름", 우편은 "취소", 약관·방침은 "버전"으로 쓴다',
-    alsoUi: true,
+    id: 'U20', name: '화면 글자에 옛 이름 "세이브 칸"·"숫자 칸"·"필드 형식 다름"·"거두기"나 억지로 순화한 말("판"·"열쇠"·"그림"·"쪽"·"내려받기" 등)', fix: '메뉴 이름과 같은 "데이터 필드"·"숫자 데이터 필드"·"필드 없음"·"형식 다름", 우편은 "취소". 흔히 쓰는 말로 — 판→버전(대전 한 판은 그대로), 열쇠→토큰·키, 그림→이미지, 붙이다·덧붙이다→첨부·추가, 이름표→태그, 쪽→페이지, 내려받기→다운로드, 끌어 놓기→드래그, 꼴→형식, 거르기→필터, 쿠폰 번호→쿠폰 코드',
+    alsoUi: true, terms: true,
     // 같은 것을 화면마다 다른 말로 부르면 운영자가 다른 것으로 읽는다(2026-11-23 사용자 지시 "명칭은 항상 통일"). 주석은 화면에 안 나와 뺀다.
     // "형식 다름"은 지금 이름이라 걸리면 안 된다 — 앞에 "필드"가 붙은 옛 꼴만 잡는다.
-    // 우편 거두기는 "취소"로 바꿨다(2026-11-24 사용자 "거둠은 이상해"). 약관 "판"은 "버전"으로 — "판" 은 대전 한 판·SDK 판
-    // 뜻으로도 쓰여 통째로 막을 수 없어, 약관에만 쓰던 꼴("지난 판", 번호 뒤 "판")만 잡는다.
-    find: (t) => matchAll(maskComments(t), /세이브\s*칸|숫자\s*칸|칸\s*없음|숫자\s*아님|필드\s*형식\s*다름|거두|거둔|거둠|거둘|거둬|지난\s*판|(?:\d|\})판/g),
-    bad: '<span>세이브 칸을 불러오지 못했습니다.</span><StatusText tone="bad">숫자 아님</StatusText><StatusText tone="bad">필드 형식 다름</StatusText><Tag>거둠</Tag><b>지난 판</b>{`${v}판`}',
-    good: '// 세이브 칸 목록 — 숫자 칸만, 필드 형식 다름, 거둔 우편\n<span>데이터 필드를 불러오지 못했습니다.</span><StatusText tone="bad">형식 다름</StatusText><span>필드 없음·형식 다름 2개</span><Tag>취소</Tag><b>지난 버전</b><span>모든 판이 무효</span><span>SDK 판을 올려야</span>',
+    // 우편 거두기는 "취소"로 바꿨다(2026-11-24 사용자 "거둠은 이상해"). 버전 뜻 "판"은 "버전"으로(2026-12-01 사용자 "억지로 한글을
+    // 쓰면 오히려 어색하다") — "판"은 대전 한 판 뜻으로도 쓰여 통째로 막을 수 없어, 버전 뜻에만 붙는 앞뒤 말
+    // ("새·옛·지난·이전·최소·최신·올린·SDK 판", "판 번호·정보·확인·이름표", "판을 올", 번호 뒤 "판")로 가른다.
+    // 같은 날 나머지 순화어도 흔히 쓰는 말로 바꿨다(사용자 "전부 바꾸기"). 붙여 넣기(paste)는 흔한 말이라 두고, 첨부 뜻
+    // ("붙일"·"붙여 주세요")만 잡는다. "쪽"은 오른쪽·이쪽 같은 방향 뜻이 많아 페이지 뜻 꼴(이전·다음 쪽, 쪽을 넘김, 쪽 번호,
+    // "이 쪽 전체")만 잡는다. 콘솔 화면·미리보기 화면·고객센터 웹(한국어 글)에 함께 건다.
+    find: (t) => matchAll(maskComments(t), /세이브\s*칸|숫자\s*칸|칸\s*없음|숫자\s*아님|필드\s*형식\s*다름|거두|거둔|거둠|거둘|거둬|(?:새|옛|지난|이전|최소|최신|올린|SDK)\s*판(?![매단정별])|판\s*(?:번호|정보|확인|이름표)|판을\s*올|(?:\d|\})판|열쇠|그림(?!자)|이름표|덧붙|붙일|붙여\s*주|(?:이전|다음)\s*쪽|이\s+쪽\s+전체|쪽을\s*넘|쪽\s*번호|내려받|끌어\s*(?:서|놓)|줄을\s*끌|꼴(?!찌)|거르기|쿠폰\s*번호/g),
+    bad: '<span>세이브 칸을 불러오지 못했습니다.</span><StatusText tone="bad">숫자 아님</StatusText><StatusText tone="bad">필드 형식 다름</StatusText><Tag>거둠</Tag><b>지난 판</b>{`${v}판`}<b>새 판이 퍼지는 중</b><span>SDK 판</span><span>판 번호</span><span>판을 올려야</span><span>관리 열쇠</span><span>그림 첨부</span><span>덧붙일 내용</span><button aria-label="다음 쪽" /><span>CSV 내려받기</span><span title="끌어서 순서 바꾸기" /><span>쿠폰 번호</span>',
+    good: '// 세이브 칸 목록 — 숫자 칸만, 필드 형식 다름, 거둔 우편, 새 판, 관리 열쇠, 그림, 끌어서\n<span>데이터 필드를 불러오지 못했습니다.</span><StatusText tone="bad">형식 다름</StatusText><span>필드 없음·형식 다름 2개</span><Tag>취소</Tag><b>지난 버전</b><span>모든 판이 무효</span><span>상대 신고를 기다리는 판</span><span>전체 판 수</span><span>SDK 버전을 올려야</span><span>새 판매 상품</span><span>관리 토큰</span><span>이미지 첨부</span><span>여기 붙여 넣습니다</span><span>오른쪽 끝</span><span>이쪽으로</span><button aria-label="다음 페이지" /><span>CSV 다운로드</span><span>그림자</span><span>쿠폰 코드</span>',
   },
   {
     id: 'U21', name: '글자 크기가 네 단계(24·16·14·12px) 밖', fix: 'text-2xl(페이지 제목·큰 숫자)·text-base(카드 제목)·text-sm(본문)·text-xs(칸 이름·보조)로 맞춘다',
@@ -314,7 +326,7 @@ function changedSinceCommit() {
     const out = execFileSync('git', ['status', '--porcelain'], { cwd: REPO, encoding: 'utf8' })
     return out.split('\n').some((l) => {
       const p = l.slice(3).trim().replace(/^"|"$/g, '')
-      return p.startsWith('Admin~/src/') || p.startsWith('Admin~/scripts/check-ui') || p.startsWith('Admin~/supabase/functions/admin-api/')
+      return p.startsWith('Admin~/src/') || p.startsWith('Admin~/support/src/') || p.startsWith('Admin~/scripts/check-ui') || p.startsWith('Admin~/supabase/functions/admin-api/')
         || p === 'Samples~/DatabaseSetup/SQL/player/install.sql'
     })
   } catch { return true } // git 을 못 부르면 판정을 포기하고 검사한다
@@ -391,11 +403,12 @@ const SQL_LIMITS = [
 
 // 현재 어긋남 모으기
 const hits = [] // { rule, file, line }
-for (const abs of walk(SRC)) {
+for (const abs of [...walk(SRC), ...MOCK_SCREENS, ...walk(SUPPORT_SRC)]) {
   const rel = path.relative(SRC, abs).split(path.sep).join('/')
   const text = fs.readFileSync(abs, 'utf8')
   for (const r of RULES) {
     if (rel.startsWith(UI_DIR) && !r.alsoUi) continue
+    if ((rel.startsWith('mock/') || rel.startsWith('../')) && !r.terms) continue
     if (EXEMPT[r.id]?.includes(rel)) continue
     for (const m of r.find(text)) hits.push({ rule: r, file: rel, line: text.slice(0, m.index).split('\n').length })
   }
@@ -407,7 +420,7 @@ if (args.has('--list')) {
   for (const r of RULES) {
     const mine = hits.filter((h) => h.rule === r)
     console.log(`${r.id} ${r.name} — ${mine.length}곳 → ${r.fix}`)
-    for (const h of mine) console.log(`   src/${h.file}:${h.line}`)
+    for (const h of mine) console.log(`   ${shown(h.file)}:${h.line}`)
   }
   process.exit(0)
 }
@@ -434,7 +447,7 @@ for (const [k, n] of Object.entries(counts)) {
     const [id, file] = k.split('|')
     const r = RULES.find((x) => x.id === id)
     const lines = hits.filter((h) => h.rule.id === id && h.file === file).map((h) => h.line).join(', ')
-    added.push(`  ${id} ${r.name}: src/${file} (${before}곳 → ${n}곳, ${lines}번째 줄) → ${r.fix}`)
+    added.push(`  ${id} ${r.name}: ${shown(file)} (${before}곳 → ${n}곳, ${lines}번째 줄) → ${r.fix}`)
   }
 }
 const shrunk = Object.keys(baseline).filter((k) => (counts[k] ?? 0) < baseline[k])

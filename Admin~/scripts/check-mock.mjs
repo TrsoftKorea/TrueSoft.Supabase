@@ -138,6 +138,22 @@ for (const p of c24.series) {
   }
 }
 
+// 4 신고 — 플레이어별 모음(긴 기간)·신고 목록·플레이어 상세 요약이 같은 숫자를 낸다
+{
+  const targets = (await call('reports.getTargets', { days: 3650 })).rows
+  ok(targets.length > 0, '[4] 신고 모음이 비어 있음')
+  for (const t of targets) {
+    const all = await call('reports.list', { status: 'all', accountId: t.target_account_id })
+    const open = await call('reports.list', { status: 'open', accountId: t.target_account_id })
+    const sum = await call('reports.getPlayerSummary', { accountId: t.target_account_id })
+    const reasonTotal = all.rows.reduce((s, r) => s + r.reasons.length, 0)
+    ok(t.total === all.total && t.total === sum.reports_received, `[4] 신고 수가 화면마다 다름 ${t.target_account_id}`)
+    ok(t.open === open.total && t.open === sum.reports_received_open, `[4] 처리 대기 수가 화면마다 다름 ${t.target_account_id}`)
+    ok(JSON.stringify(t.by_reason) === JSON.stringify(sum.reports_by_reason), `[4] 사유별 횟수가 화면마다 다름 ${t.target_account_id}`)
+    ok(Object.values(t.by_reason).reduce((s, n) => s + n, 0) === reasonTotal, `[4] 사유별 합이 목록과 다름 ${t.target_account_id}`)
+  }
+}
+
 fs.rmSync(path.dirname(tmp), { recursive: true, force: true })
 if (fail.length) {
   console.log(`가짜 데이터 규칙 위반 ${fail.length}건`)

@@ -177,7 +177,7 @@ export default function DesignSample() {
 
   return (
     <div className="space-y-10 pb-16">
-      <PageHeader title="디자인 견본" description="화면 꼴을 바꾸기 전에 지금과 제안을 비교합니다. 가짜 데이터 콘솔에만 있습니다." />
+      <PageHeader title="디자인 견본" description="화면 디자인을 바꾸기 전에 지금과 제안을 비교합니다. 가짜 데이터 콘솔에만 있습니다." />
 
       <Section no={1} title="글자 크기 — 4단계로 고정">
         <NewCard title="글자 단계" fit>
@@ -429,14 +429,14 @@ export default function DesignSample() {
         </NewCard>
       </Section>
 
-      <Section no={9} title="표 카드 — 빈 공간 없이, 쪽을 넘겨도 흔들리지 않게">
+      <Section no={9} title="표 카드 — 빈 공간 없이, 페이지를 넘겨도 흔들리지 않게">
         <Compare
           now={<MatchNow />}
           next={<MatchNext />}
           notes={[
             '긴 글 칸이 없는 표는 카드째 내용 폭으로 줄어든다 — 표만 줄이면 카드 오른쪽이 텅 빈다.',
             '위아래로 쌓인 표 카드는 가장 넓은 것에 폭을 맞춘다(요약·기록).',
-            '쪽을 넘겨 이름이 짧아져도 카드가 줄지 않는다 — 한 번 넓어진 폭을 지킨다. [다음 쪽]을 눌러 보세요.',
+            '페이지를 넘겨 이름이 짧아져도 카드가 줄지 않는다 — 한 번 넓어진 폭을 지킨다. [다음 페이지]를 눌러 보세요.',
             '자세히 볼 것이 있는 줄은 왼쪽 화살표가 붙고, 누르면 아래로 펼친다.',
             '카드 제목 크기는 1·2번이 정해지면 함께 바뀐다.',
           ]}

@@ -156,19 +156,19 @@ const STORE_KEYS: StoreKeyDef[] = [
   },
   {
     key: 'GOOGLE_SERVICE_ACCOUNT_JSON', group: 'googleplay', name: '서비스 계정 키', about: 'Google Cloud 서비스 계정의 키', required: true,
-    multiline: true, hint: '내려받은 JSON 파일의 내용 전체를 넣습니다.',
+    multiline: true, hint: '다운로드한 JSON 파일의 내용 전체를 넣습니다.',
     guide: {
       site: { name: 'Google Cloud 콘솔', url: 'https://console.cloud.google.com/iam-admin/serviceaccounts' },
       steps: [
         'Google Cloud 콘솔에서 프로젝트를 고르고, "API 라이브러리"에서 "Google Play Android Developer API"를 찾아 "사용 설정"을 누릅니다.',
         '"서비스 계정" 페이지에서 "서비스 계정 만들기"로 계정을 만들고 "완료"를 누릅니다.',
-        '만든 계정의 이메일을 누르고 "키" 탭 → "키 추가" → "새 키 만들기" → 키 유형 "JSON" → "만들기". JSON 파일이 내려받아집니다.',
+        '만든 계정의 이메일을 누르고 "키" 탭 → "키 추가" → "새 키 만들기" → 키 유형 "JSON" → "만들기". JSON 파일이 다운로드됩니다.',
         'Google Play Console의 "사용자 및 권한"에서 "사용자 초대"를 누르고 그 서비스 계정 이메일을 넣습니다.',
         '권한은 "재무 데이터, 주문, 취소 설문조사 응답 보기"와 "주문 및 정기 결제 관리"를 켜고 초대를 보냅니다.',
-        '내려받은 JSON 파일을 메모장으로 열어 내용 전체를 여기 붙여 넣습니다.',
+        '다운로드한 JSON 파일을 메모장으로 열어 내용 전체를 여기 붙여 넣습니다.',
       ],
       notes: [
-        'JSON 파일은 한 번만 내려받을 수 있습니다. 잃어버리면 새 키를 만듭니다.',
+        'JSON 파일은 한 번만 다운로드할 수 있습니다. 잃어버리면 새 키를 만듭니다.',
         '"새 키 만들기"가 막혀 있으면 회사 Google Cloud 조직 정책이 키 만들기를 막은 것입니다. 조직 관리자에게 이 프로젝트만 풀어 달라고 요청합니다.',
       ],
     },
@@ -205,11 +205,11 @@ const STORE_KEYS: StoreKeyDef[] = [
     guide: {
       site: { name: 'Apple Developer › Keys', url: 'https://developer.apple.com/account/resources/authkeys/list' },
       steps: [
-        '위 "Key ID"의 키를 만들 때 마지막 화면에서 "Download"를 누르면 .p8 파일이 내려받아집니다.',
+        '위 "Key ID"의 키를 만들 때 마지막 화면에서 "Download"를 누르면 .p8 파일이 다운로드됩니다.',
         '그 파일을 메모장으로 열어 "-----BEGIN PRIVATE KEY-----"부터 "-----END PRIVATE KEY-----"까지 전부 복사해 붙여 넣습니다.',
       ],
       notes: [
-        '.p8 파일은 한 번만 내려받을 수 있습니다. "Download"가 회색이면 이미 받은 것입니다. 파일을 잃어버렸으면 새 키를 만들고, "Key ID"도 새 키 것으로 바꿉니다.',
+        '.p8 파일은 한 번만 다운로드할 수 있습니다. "Download"가 회색이면 이미 받은 것입니다. 파일을 잃어버렸으면 새 키를 만들고, "Key ID"도 새 키 것으로 바꿉니다.',
       ],
     },
   },
@@ -247,10 +247,10 @@ const STORE_KEYS: StoreKeyDef[] = [
       site: { name: 'App Store Connect', url: 'https://appstoreconnect.apple.com' },
       steps: [
         '위 "키 ID"의 키가 있는 화면의 "활성화됨" 아래에서 그 키의 "키 다운로드"를 누르고, 대화창에서 "다운로드"를 누릅니다.',
-        '내려받은 .p8 파일을 메모장으로 열어 "-----BEGIN PRIVATE KEY-----"부터 "-----END PRIVATE KEY-----"까지 전부 복사해 붙여 넣습니다.',
+        '다운로드한 .p8 파일을 메모장으로 열어 "-----BEGIN PRIVATE KEY-----"부터 "-----END PRIVATE KEY-----"까지 전부 복사해 붙여 넣습니다.',
       ],
       notes: [
-        '.p8 파일은 한 번만 내려받을 수 있습니다. "키 다운로드"가 안 보이면 이미 받은 것입니다. 파일을 잃어버렸으면 새 키를 만들고, "키 ID"도 새 키 것으로 바꿉니다.',
+        '.p8 파일은 한 번만 다운로드할 수 있습니다. "키 다운로드"가 안 보이면 이미 받은 것입니다. 파일을 잃어버렸으면 새 키를 만들고, "키 ID"도 새 키 것으로 바꿉니다.',
       ],
     },
   },
@@ -258,18 +258,18 @@ const STORE_KEYS: StoreKeyDef[] = [
   // 운영자가 다르다고 하면 그 화면 글자로 고친다.
   {
     key: 'FCM_SERVICE_ACCOUNT_JSON', group: 'fcm', name: '서비스 계정 키', about: 'Firebase 프로젝트 서비스 계정의 키', required: true,
-    multiline: true, hint: '내려받은 JSON 파일의 내용 전체를 넣습니다.',
+    multiline: true, hint: '다운로드한 JSON 파일의 내용 전체를 넣습니다.',
     guide: {
       site: { name: 'Firebase 콘솔', url: 'https://console.firebase.google.com' },
       steps: [
         'Firebase 콘솔에서 게임의 Firebase 프로젝트를 엽니다.',
         '왼쪽 위 톱니바퀴 → "Project settings" → "Service accounts" 탭을 엽니다.',
-        '"Generate new private key"를 누르고 확인하면 JSON 파일이 내려받아집니다.',
-        '내려받은 JSON 파일을 메모장으로 열어 내용 전체를 여기 붙여 넣습니다.',
+        '"Generate new private key"를 누르고 확인하면 JSON 파일이 다운로드됩니다.',
+        '다운로드한 JSON 파일을 메모장으로 열어 내용 전체를 여기 붙여 넣습니다.',
       ],
       notes: [
         '게임 빌드의 Firebase 설정(SupabaseSettings 의 푸시 칸)과 같은 프로젝트여야 합니다.',
-        'JSON 파일은 다시 내려받을 수 없습니다. 잃어버리면 새 키를 만듭니다.',
+        'JSON 파일은 다시 다운로드할 수 없습니다. 잃어버리면 새 키를 만듭니다.',
       ],
     },
   },
@@ -293,11 +293,11 @@ const STORE_KEYS: StoreKeyDef[] = [
     guide: {
       site: { name: 'Apple Developer › Keys', url: 'https://developer.apple.com/account/resources/authkeys/list' },
       steps: [
-        '위 "Key ID"의 키를 만들 때 마지막 화면에서 "Download"를 누르면 .p8 파일이 내려받아집니다.',
+        '위 "Key ID"의 키를 만들 때 마지막 화면에서 "Download"를 누르면 .p8 파일이 다운로드됩니다.',
         '그 파일을 메모장으로 열어 "-----BEGIN PRIVATE KEY-----"부터 "-----END PRIVATE KEY-----"까지 전부 복사해 붙여 넣습니다.',
       ],
       notes: [
-        '.p8 파일은 한 번만 내려받을 수 있습니다. 파일을 잃어버렸으면 새 키를 만들고, "Key ID"도 새 키 것으로 바꿉니다.',
+        '.p8 파일은 한 번만 다운로드할 수 있습니다. 파일을 잃어버렸으면 새 키를 만들고, "Key ID"도 새 키 것으로 바꿉니다.',
       ],
     },
   },
@@ -316,7 +316,7 @@ const STORE_KEYS: StoreKeyDef[] = [
       ],
       notes: [
         '저장한 원본이 걸리기까지 몇 분 걸릴 수 있습니다.',
-        'Supabase 탭의 관리 열쇠가 있으면 저장할 때 Supabase 로그인 설정에도 들어갑니다.',
+        'Supabase 탭의 액세스 토큰이 있으면 저장할 때 Supabase 로그인 설정에도 들어갑니다.',
       ],
     },
   },
@@ -348,8 +348,8 @@ const STORE_KEYS: StoreKeyDef[] = [
   // 묶음 이름("Project"·"Application services")은 운영자 화면으로 확인했다(2026-11-09). 묶음 안 항목 이름
   // "Project Settings"·"Auth Config" 는 Supabase 문서 표기다 — 화면이 다르면 여기를 고친다.
   {
-    key: 'SUPABASE_MANAGEMENT_TOKEN', group: 'supabase', name: '관리 열쇠', about: '이 프로젝트의 로그인 설정만 바꿀 수 있는 Supabase 열쇠', required: true,
-    hint: 'Supabase 에서 복사한 열쇠를 그대로 넣습니다.',
+    key: 'SUPABASE_MANAGEMENT_TOKEN', group: 'supabase', name: '액세스 토큰', about: '이 프로젝트의 로그인 설정만 바꿀 수 있는 Supabase 토큰', required: true,
+    hint: 'Supabase 에서 복사한 토큰을 그대로 넣습니다.',
     guide: {
       site: { name: 'Supabase › Access Tokens', url: 'https://supabase.com/dashboard/account/tokens' },
       steps: [
@@ -357,9 +357,9 @@ const STORE_KEYS: StoreKeyDef[] = [
         '"Expires in"에서 만료되지 않는 선택지를 고릅니다.',
         '"Resource access"에서 "Project"를 고르고, 조직과 이 프로젝트 하나만 고릅니다.',
         '"Permissions"의 "Project" 묶음에서 "Project Settings"를, "Application services" 묶음에서 "Auth Config"를 읽기·쓰기로 바꿉니다. 나머지는 그대로 둡니다.',
-        '"Review access"로 확인하고 만든 뒤, 보이는 열쇠를 복사합니다.',
+        '"Review access"로 확인하고 만든 뒤, 보이는 토큰을 복사합니다.',
       ],
-      notes: ['열쇠는 만들 때 한 번만 보입니다. 잃어버리면 새로 만들어 넣습니다.'],
+      notes: ['토큰은 만들 때 한 번만 보입니다. 잃어버리면 새로 만들어 넣습니다.'],
     },
   },
   {
@@ -374,7 +374,7 @@ const STORE_KEYS: StoreKeyDef[] = [
         '"Done" → "Continue" → "Save"를 누릅니다.',
         'Services ID 목록의 "Identifier" 값을 복사합니다. 예: com.회사이름.게임이름.Services',
       ],
-      notes: ['Supabase 탭의 관리 열쇠가 있으면 저장할 때 Supabase 로그인 설정에도 들어갑니다.'],
+      notes: ['Supabase 탭의 액세스 토큰이 있으면 저장할 때 Supabase 로그인 설정에도 들어갑니다.'],
     },
   },
 ]
@@ -864,14 +864,14 @@ function shrinkIcon(file: File): Promise<string> {
       canvas.width = ICON_PX
       canvas.height = ICON_PX
       const ctx = canvas.getContext('2d')
-      if (!ctx) { reject(new Error('그림을 처리하지 못했습니다.')); return }
+      if (!ctx) { reject(new Error('이미지를 처리하지 못했습니다.')); return }
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, ICON_PX, ICON_PX)
       let out = canvas.toDataURL('image/webp', 0.9)
       if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/png')
       resolve(out)
     }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('그림 파일을 열지 못했습니다. PNG·JPG·WebP 파일을 골라 주세요.')) }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('이미지 파일을 열지 못했습니다. PNG·JPG·WebP 파일을 골라 주세요.')) }
     img.src = url
   })
 }
@@ -917,10 +917,10 @@ function ConsoleIdentityCard({
     if (!file) return
     try {
       const data = await shrinkIcon(file)
-      if (data.length > ICON_MAX_CHARS) { setIconError('그림이 너무 복잡해 줄여도 큽니다. 다른 그림을 골라 주세요.'); return }
+      if (data.length > ICON_MAX_CHARS) { setIconError('이미지가 너무 복잡해 줄여도 큽니다. 다른 이미지를 골라 주세요.'); return }
       setIcon(data)
     } catch (e: unknown) {
-      setIconError(e instanceof Error ? e.message : '그림을 처리하지 못했습니다.')
+      setIconError(e instanceof Error ? e.message : '이미지를 처리하지 못했습니다.')
     }
   }
 
@@ -967,7 +967,7 @@ function ConsoleIdentityCard({
             ? <img src={icon} alt="" className="w-14 h-14 rounded-xl object-cover border border-neutral-200" />
             : <ProjectIcon target={target} size={56} />}
           <label className={`inline-flex items-center h-9 px-3 rounded-md border border-neutral-300 text-sm text-neutral-700 hover:bg-neutral-50 whitespace-nowrap ${current ? 'cursor-pointer' : 'opacity-40 pointer-events-none'}`}>
-            그림 고르기
+            이미지 고르기
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
@@ -978,12 +978,12 @@ function ConsoleIdentityCard({
           </label>
           {icon && (
             <Button onClick={() => { setIcon(null); setSaved(false) }} disabled={saving}>
-              그림 빼기
+              이미지 빼기
             </Button>
           )}
         </div>
         <p className={`text-xs ${iconError ? 'text-red-600' : 'text-neutral-500'}`}>
-          {iconError || '정사각형 그림이 좋습니다. 가운데를 기준으로 잘라 작게 줄여 저장합니다. 그림이 없으면 프로젝트 색 바탕에 이름 첫 글자가 보입니다.'}
+          {iconError || '정사각형 이미지가 좋습니다. 가운데를 기준으로 잘라 작게 줄여 저장합니다. 이미지가 없으면 프로젝트 색 바탕에 이름 첫 글자가 보입니다.'}
         </p>
       </div>
 
@@ -1054,7 +1054,7 @@ function ConnectionBox({ target, report }: { target: ProjectTarget; report: (e: 
     try {
       setGenKey(await callAdmin<{ token: string; expiresAt: string }>(target, 'project.issueGeneratorToken'))
     } catch (e: unknown) {
-      report(e, '생성기 열쇠를 발급하지 못했습니다.')
+      report(e, '생성기 토큰을 발급하지 못했습니다.')
     } finally {
       setIssuing(false)
     }
@@ -1091,8 +1091,8 @@ function ConnectionBox({ target, report }: { target: ProjectTarget; report: (e: 
           ))}
           <tr className="border-t border-neutral-100">
             <td className="py-2 pl-4 pr-4">
-              <div className="text-neutral-800">생성기 열쇠</div>
-              <div className="text-xs text-neutral-500">유니티 클래스 생성기용 열쇠</div>
+              <div className="text-neutral-800">생성기 토큰</div>
+              <div className="text-xs text-neutral-500">유니티 클래스 생성기용 토큰</div>
             </td>
             <td className="py-2 pr-4">
               <code className={`block truncate text-xs ${genKey ? 'text-neutral-900' : 'text-neutral-400'}`} title={genKey?.token}>
@@ -1107,9 +1107,9 @@ function ConnectionBox({ target, report }: { target: ProjectTarget; report: (e: 
                   발급
                 </Button>
               ) : (
-                <Button size="sm" className="w-[76px]" onClick={() => void copy('생성기 열쇠', genKey.token)}>
-                  {copied === '생성기 열쇠' ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
-                  {copied === '생성기 열쇠' ? '복사함' : '복사'}
+                <Button size="sm" className="w-[76px]" onClick={() => void copy('생성기 토큰', genKey.token)}>
+                  {copied === '생성기 토큰' ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
+                  {copied === '생성기 토큰' ? '복사함' : '복사'}
                 </Button>
               )}
               <span className="inline-block w-[64px] ml-1.5" aria-hidden />

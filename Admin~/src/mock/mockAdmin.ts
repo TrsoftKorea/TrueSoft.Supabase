@@ -565,6 +565,48 @@ function cronJobs() {
 
 const playerNameOf = (id: string | null | undefined) => PLAYERS.find((pl) => pl.account_id === id)?.display_name ?? null
 
+// ── 플레이어 신고·차단 ── 신고 목록·신고받은 플레이어별 모음·플레이어 상세 요약이 이 배열 하나에서 나온다(규칙 4).
+// 사유는 게임이 정한 짧은 코드다. 40일 전 신고는 30일 모음에는 안 들고 90일 모음에만 든다.
+type MockReport = {
+  id: string; created_at: string; status: 'open' | 'resolved' | 'dismissed'; reasons: string[]; memo: string | null
+  chat_message_id: number | null; chat_content: string | null
+  target_account_id: string; target_user_id: string; reporter_account_id: string; reporter_user_id: string
+  handled_at: string | null; handled_by: string | null; handled_note: string | null
+}
+const playerReports: MockReport[] = (() => {
+  const at = (daysAgo: number, hm: string) => `${addDays(kstToday(), -daysAgo)}T${hm}:00+09:00`
+  const uid = (acc: string) => `10${acc.charCodeAt(0)}${acc.slice(-1)}4471`
+  const r = (n: number, target: string, reporter: string, reasons: string[], daysAgo: number, hm: string, o: Partial<MockReport> = {}): MockReport => ({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, created_at: at(daysAgo, hm), status: 'open', reasons, memo: null,
+    chat_message_id: null, chat_content: null, target_account_id: target, target_user_id: uid(target),
+    reporter_account_id: reporter, reporter_user_id: uid(reporter), handled_at: null, handled_by: null, handled_note: null, ...o,
+  })
+  const done = (status: 'resolved' | 'dismissed', daysAgo: number, note: string | null): Partial<MockReport> =>
+    ({ status, handled_at: at(daysAgo, '15:00'), handled_by: MOCK_EMAIL, handled_note: note })
+  return [
+    r(1, 'a6', 'a9', ['abuse'], 0, '10:20', { chat_message_id: 31, chat_content: '너 진짜 못한다 그만해라', memo: '파티 채팅에서 계속 욕을 합니다.' }),
+    r(2, 'a6', 'a8', ['abuse', 'spam'], 0, '09:05', { chat_message_id: 32, chat_content: '같은 말 반복 반복 반복' }),
+    r(3, 'a6', 'a7', ['abuse'], 1, '22:40', { memo: '대전 끝나고 귓속말로 욕했어요.' }),
+    r(4, 'a6', 'a9', ['spam'], 3, '13:00', done('resolved', 2, '채팅 3일 금지')),
+    r(5, 'a3', 'a9', ['nickname'], 1, '18:10'),
+    r(6, 'a3', 'a8', ['nickname', 'abuse'], 4, '11:00'),
+    r(7, 'a8', 'a6', ['cheating'], 2, '20:15', done('dismissed', 1, '기록 확인 결과 정상 플레이')),
+    r(8, 'a5', 'a7', ['spam'], 6, '08:30', done('resolved', 5, null)),
+    r(9, 'a9', 'a2', ['cheating'], 40, '19:45', done('dismissed', 39, null)),
+  ]
+})()
+/** 차단 — [차단한 사람, 차단당한 사람]. 플레이어 상세의 차단한·차단당한 수만 쓴다. */
+const playerBlocks: [string, string][] = [['a9', 'a6'], ['a8', 'a6'], ['a7', 'a6'], ['a9', 'a3'], ['a6', 'a9']]
+
+const reportView = (x: MockReport) => ({
+  ...x, target_display_name: playerNameOf(x.target_account_id) ?? '', reporter_display_name: playerNameOf(x.reporter_account_id) ?? '',
+})
+function countReasons(rows: MockReport[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const x of rows) for (const reason of x.reasons) out[reason] = (out[reason] ?? 0) + 1
+  return out
+}
+
 function purchaseList(p: Record<string, unknown>) {
   let rows = purchaseRows().map((r) => ({ ...r, display_name: playerNameOf(r.account_id as string | null) }))
   if (p['accountId']) rows = rows.filter((r) => r.account_id === p['accountId'])
@@ -1078,7 +1120,7 @@ const HANDLERS: Record<string, Handler> = {
     const ok = mockAuthSync.ok !== true
     mockAuthSync = ok
       ? { finishedAt: new Date().toISOString(), ok: true, message: '기본 설정 · Google · 돌아올 주소' }
-      : { finishedAt: new Date().toISOString(), ok: false, message: 'Supabase 관리 열쇠가 맞지 않거나 권한이 모자랍니다. 열쇠를 다시 넣어 주세요.' }
+      : { finishedAt: new Date().toISOString(), ok: false, message: 'Supabase 액세스 토큰이 맞지 않거나 권한이 모자랍니다. 토큰을 다시 넣어 주세요.' }
     if (!ok) throw new Error(mockAuthSync.message ?? '반영하지 못했습니다.')
     return { message: mockAuthSync.message }
   },
@@ -1582,6 +1624,63 @@ const HANDLERS: Record<string, Handler> = {
       friends,
       incoming: i < 0 ? [] : [{ request_id: `req-${at(2).account_id}-${at(0).account_id}`, account_id: at(2).account_id, display_name: at(2).display_name, created_at: '2026-11-01T12:00:00+09:00' }],
       outgoing: i < 0 ? [] : [{ request_id: `req-${at(0).account_id}-${at(-2).account_id}`, account_id: at(-2).account_id, display_name: at(-2).display_name, created_at: '2026-11-01T12:00:00+09:00' }],
+    }
+  },
+  'reports.list': (_t, p) => {
+    const status = String(p['status'] ?? 'open')
+    if (!['open', 'resolved', 'dismissed', 'all'].includes(status)) throw new Error('알 수 없는 처리 상태입니다.')
+    const acc = String(p['accountId'] ?? '')
+    const asReporter = p['role'] === 'reporter'
+    const page = typeof p['page'] === 'number' && p['page'] > 0 ? p['page'] : 1
+    const pageSize = 30
+    const all = playerReports
+      .filter((x) => status === 'all' || x.status === status)
+      .filter((x) => !acc || (asReporter ? x.reporter_account_id === acc : x.target_account_id === acc))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return { rows: all.slice((page - 1) * pageSize, page * pageSize).map(reportView), total: all.length, pageSize }
+  },
+  'reports.getTargets': (_t, p) => {
+    const days = typeof p['days'] === 'number' ? p['days'] : 30
+    const since = Date.now() - days * 86400_000
+    const recent = playerReports.filter((x) => Date.parse(x.created_at) > since)
+    const rows = [...new Set(recent.map((x) => x.target_account_id))].map((acc) => {
+      const mine = recent.filter((x) => x.target_account_id === acc)
+      return {
+        target_account_id: acc, target_user_id: mine[0]!.target_user_id, target_display_name: playerNameOf(acc) ?? '',
+        total: mine.length, open: mine.filter((x) => x.status === 'open').length,
+        reporters: new Set(mine.map((x) => x.reporter_account_id)).size,
+        last_at: mine.map((x) => x.created_at).sort().at(-1)!, by_reason: countReasons(mine),
+      }
+    }).sort((a, b) => b.open - a.open || b.total - a.total || b.last_at.localeCompare(a.last_at))
+    return { rows }
+  },
+  'reports.setStatus': (_t, p) => {
+    const status = String(p['status'] ?? '')
+    if (!['open', 'resolved', 'dismissed'].includes(status)) throw new Error('알 수 없는 처리 상태입니다.')
+    const ids = new Set(Array.isArray(p['ids']) ? p['ids'].map(String) : [])
+    if (ids.size === 0) throw new Error('처리할 신고를 고르세요.')
+    const note = String(p['note'] ?? '').trim() || null
+    let updated = 0
+    for (const x of playerReports) {
+      if (!ids.has(x.id)) continue
+      x.status = status as MockReport['status']
+      x.handled_at = status === 'open' ? null : new Date().toISOString()
+      x.handled_by = status === 'open' ? null : MOCK_EMAIL
+      x.handled_note = status === 'open' ? null : note
+      updated++
+    }
+    return { updated }
+  },
+  'reports.getPlayerSummary': (_t, p) => {
+    const acc = String(p['accountId'] ?? '')
+    const received = playerReports.filter((x) => x.target_account_id === acc)
+    return {
+      reports_received: received.length,
+      reports_received_open: received.filter((x) => x.status === 'open').length,
+      reports_by_reason: countReasons(received),
+      reports_sent: playerReports.filter((x) => x.reporter_account_id === acc).length,
+      blocking: playerBlocks.filter(([by]) => by === acc).length,
+      blocked_by: playerBlocks.filter(([, who]) => who === acc).length,
     }
   },
   'friends.settingsGet': () => ({ max_friends: 100, max_pending_sent: 50, request_cooldown_seconds: 3, updated_at: null, updated_by: null }),

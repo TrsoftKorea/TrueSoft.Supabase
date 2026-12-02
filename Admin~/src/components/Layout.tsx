@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Database, FilePen, Trophy, Settings, Users, ReceiptText, Package, Ticket,
   MessageSquare, Send, Inbox, Tags, CalendarClock, ScrollText, History, UserCog,
-  Swords, Medal, SlidersHorizontal, Server, ClipboardList, ShieldBan,
+  Swords, Medal, SlidersHorizontal, Server, ClipboardList, ShieldBan, Flag,
   UserRound, MessagesSquare, Mail, Gift, Crown, Settings2, Gauge,
   ChevronDown, LogOut, AlertTriangle, BookOpen, Timer, BarChart3, Headset, Activity, Palette, Menu, PanelLeftClose, PanelLeftOpen, Sparkles,
 } from 'lucide-react'
@@ -113,6 +113,7 @@ const NAV_SECTIONS: { label: string; icon: Icon; items: NavItem[] }[] = [
     icon: MessagesSquare,
     items: [
       { to: '/chat', label: '채팅 관리', icon: MessageSquare },
+      { to: '/reports', label: '신고', icon: Flag },
       { to: '/banned-words', label: '금칙어', icon: ShieldBan },
     ],
   },

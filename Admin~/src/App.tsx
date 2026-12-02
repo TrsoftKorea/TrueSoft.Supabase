@@ -25,6 +25,7 @@ import RemoteConfig from './pages/RemoteConfig'
 import Coupons from './pages/Coupons'
 import Support from './pages/Support'
 import ChatModeration from './pages/ChatModeration'
+import Reports from './pages/Reports'
 import Settings from './pages/Settings'
 import Lobbies from './pages/Lobbies'
 import MatchRewards from './pages/MatchRewards'
@@ -209,6 +210,7 @@ export default function App() {
         <Route path="/coupons" element={<Coupons target={target} onUnauthenticated={signOut} />} />
         <Route path="/support" element={<Support target={target} onUnauthenticated={signOut} />} />
         <Route path="/chat" element={<ChatModeration target={target} onUnauthenticated={signOut} />} />
+        <Route path="/reports" element={<Reports target={target} onUnauthenticated={signOut} />} />
         <Route path="/settings" element={<Settings target={target} isMaster={me.isMaster} onUnauthenticated={signOut} />} />
         <Route path="/friends" element={<Navigate to="/settings?tab=player" replace />} />
         <Route path="/lobbies" element={<Lobbies target={target} onUnauthenticated={signOut} />} />

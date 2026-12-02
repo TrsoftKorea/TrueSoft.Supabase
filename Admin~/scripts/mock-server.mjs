@@ -367,7 +367,7 @@ async function publish(seen) {
     const left = missingRemoteTags({ fresh: true })
     if (!left.length) return { ok: false, error: '게시할 변경이 없습니다.' }
     const tagError = pushTags(left)
-    return tagError ? { ok: false, error: `판 이름표(${left.join(', ')})를 올리지 못했습니다: ${tagError}` } : { ok: true, commits: [], tags: left, alsoPushed: 0 }
+    return tagError ? { ok: false, error: `버전 태그(${left.join(', ')})를 올리지 못했습니다: ${tagError}` } : { ok: true, commits: [], tags: left, alsoPushed: 0 }
   }
   const secrets = secretLike(all)
   if (secrets.length) return { ok: false, error: `비밀값이 들었을 수 있는 새 파일이 있어 게시하지 않았습니다: ${secrets.join(', ')}` }
@@ -396,11 +396,11 @@ async function publish(seen) {
   const info = versionInfo(all)
   const chosen = typeof seen?.version === 'string' ? seen.version : info.now
   if (!info.choices.includes(chosen)) {
-    return { ok: false, error: `판 번호 ${chosen} 은 고를 수 없습니다. 고를 수 있는 판: ${info.choices.join(' · ')}` }
+    return { ok: false, error: `버전 ${chosen} 은 고를 수 없습니다. 고를 수 있는 버전:${info.choices.join(' · ')}` }
   }
   const raised = chosen !== info.before
   if (raised && tagExists(tagName(chosen))) {
-    return { ok: false, error: `판 ${chosen} 은 이미 게시된 적이 있어(이름표 ${tagName(chosen)}) 다시 쓸 수 없습니다.` }
+    return { ok: false, error: `버전 ${chosen} 은 이미 게시된 적이 있어(태그 ${tagName(chosen)}) 다시 쓸 수 없습니다.` }
   }
   // 판을 올리면 그 판의 업데이트 내역 절이 있어야 한다. package.json 에 판을 적기 전에 본다 — 멈출 때 파일을 바꿔 두지 않게.
   // SDK 코드가 들면 판을 올리지 않아도 그 판의 절이 이번에 고쳐져 있어야 한다.
@@ -438,10 +438,10 @@ async function publish(seen) {
 
   const stale = versionNotRaised(pkg ? [...all, pkg] : all)
   if (stale?.allowed) {
-    return { ok: false, error: `판 번호가 ${stale.before} 에서 ${stale.now} 로 한 번에 두 단계 이상 바뀌어 게시하지 않았습니다. 게시 한 번에는 ${stale.allowed.join(' · ')} 중 하나만 됩니다.` }
+    return { ok: false, error: `버전이 ${stale.before} 에서 ${stale.now} 로 한 번에 두 단계 이상 바뀌어 게시하지 않았습니다. 게시 한 번에는 ${stale.allowed.join(' · ')} 중 하나만 됩니다.` }
   }
   if (stale) {
-    return { ok: false, error: `SDK 코드가 바뀌었는데 판 번호(${stale.now})가 그대로라 게시하지 않았습니다. 판 번호를 올려 주세요: ${stale.files.slice(0, 5).join(', ')}${stale.files.length > 5 ? ' 외' : ''}` }
+    return { ok: false, error: `SDK 코드가 바뀌었는데 버전(${stale.now})이 그대로라 게시하지 않았습니다. 버전을 올려 주세요: ${stale.files.slice(0, 5).join(', ')}${stale.files.length > 5 ? ' 외' : ''}` }
   }
 
   // 멈출 사유가 다 지나갔으니 그 판 절의 날짜를 게시하는 날로 적는다. 묶음에 없는 내역 파일은 커밋된 그대로일 때만
@@ -496,7 +496,7 @@ async function publish(seen) {
     if (files.length) commits.push({ kind: 'sdk', hash: commit(files, b.sdkMessage || 'SDK·DB 변경 게시') })
   }
   const orphan = pkgHost ? [] : [pkg, updatesExtra].filter(Boolean)
-  if (orphan.length) commits.push({ kind: 'sdk', hash: commit(orphan, `SDK 판 ${chosen}`) })
+  if (orphan.length) commits.push({ kind: 'sdk', hash: commit(orphan, `SDK 버전 ${chosen}`) })
   // 이번 판의 이름표는 SDK·DB 커밋을 다 만든 지금 위치에 단다 — 판 번호를 바꾼 커밋에 달면 그 뒤 묶음의 SDK 코드가
   // 빠진다(묶음이 여럿일 때). 판을 올린 게시가 푸시에 실패해 다시 게시할 때도 여기서 붙는다 — "이번에 올렸는지"가 아니라
   // "이름표가 있는지"로 가른다.
@@ -534,7 +534,7 @@ async function publish(seen) {
   // 이번에 만든 이름표는 GitHub 조회와 상관없이 올린다 — 조회가 실패해 빈 목록이 오면 안 올리고도 성공으로 보인다.
   const tagError = pushTags([...new Set([...tags, ...missingRemoteTags({ fresh: true })])])
   if (tagError) {
-    return { ok: false, error: `커밋(${commits.map((c) => c.hash).join(', ')})은 올렸지만 판 이름표(${tags.join(', ') || '-'})를 올리지 못했습니다. 게시를 다시 누르면 이름표만 올라갑니다: ${tagError}` }
+    return { ok: false, error: `커밋(${commits.map((c) => c.hash).join(', ')})은 올렸지만 버전 태그(${tags.join(', ') || '-'})를 올리지 못했습니다. 게시를 다시 누르면 태그만 올라갑니다: ${tagError}` }
   }
   return { ok: true, commits, tags, version: chosen, alsoPushed: before.length, actionsUrl: ACTIONS_URL }
 }

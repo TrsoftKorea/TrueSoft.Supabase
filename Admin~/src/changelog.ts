@@ -17,6 +17,13 @@ export const itemImage = (i: ChangelogItem) => (typeof i === 'string' ? null : `
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-02',
+    items: [
+      { text: '커뮤니티 › 신고 화면이 생겼습니다. 신고받은 플레이어마다 사유별 신고 수를 모아 보고, 신고를 한 건씩 또는 여러 건 골라 처리 완료나 기각으로 적습니다.', image: '2026-12-02-player-reports' },
+      { text: '플레이어 상세에 신고·차단 카드가 생겼습니다. 받은 신고를 사유별로 보고, 그 플레이어가 받거나 보낸 신고 목록으로 바로 갑니다.', image: '2026-12-02-player-safety' },
+    ],
+  },
+  {
     date: '2026-12-01',
     items: [
       { text: '데이터 필드마다 설명을 적을 수 있습니다. 필드 추가 창에서 함께 넣거나, 필드 수정 창에서 게시 없이 바로 고칩니다.', image: '2026-12-01-data-field-description' },
@@ -25,8 +32,8 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-30',
     items: [
-      { text: '원격 설정 표에 키마다 설명이 보이고, 줄을 끌어 놓아 순서를 바꿀 수 있습니다.', image: '2026-11-30-remote-config-order' },
-      { text: '원격 설정 필드마다 설명이 보이고, 필드 목록의 줄을 끌어 순서를 정할 수 있습니다. 묶음 안의 필드도 들여 써서 함께 보입니다.', image: '2026-11-30-remote-config-fields' },
+      { text: '원격 설정 표에 키마다 설명이 보이고, 줄을 드래그해 순서를 바꿀 수 있습니다.', image: '2026-11-30-remote-config-order' },
+      { text: '원격 설정 필드마다 설명이 보이고, 필드 목록의 줄을 드래그해 순서를 정할 수 있습니다. 묶음 안의 필드도 들여 써서 함께 보입니다.', image: '2026-11-30-remote-config-fields' },
       { text: '필드 설명은 필드 수정 창에서 값과 함께 고칩니다. 묶음이면 안의 필드 설명도 같은 창에서 고칩니다.', image: '2026-11-30-remote-config-field-edit' },
       { text: '플레이어 목록에 「탈퇴 신청」 탭이 생겨 삭제를 기다리는 계정을 보고 탈퇴를 취소할 수 있습니다.', image: '2026-11-30-withdrawals' },
       { text: '마스터는 플레이어 상세에서 계정을 바로 삭제할 수 있습니다. 탈퇴 신청 중인 계정은 상세에서도 탈퇴를 취소할 수 있습니다.', image: '2026-11-30-player-delete' },
@@ -83,7 +90,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-11-16',
     items: [
-      '서비스 연결 › Supabase 에서 클래스 생성기 열쇠를 발급할 수 있습니다.',
+      '서비스 연결 › Supabase 에서 클래스 생성기 토큰을 발급할 수 있습니다.',
       '휴대폰에서 창의 입력칸이 화면 자판에 가려지지 않습니다.',
     ],
   },

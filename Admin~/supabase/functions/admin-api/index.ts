@@ -367,8 +367,8 @@ function countCall(name: string, req: Request): void {
 // ═══ END usage-count ═══
 
 // ═══ BEGIN auth-sync ═══ (Tools~/SdkAudit R16 이 엣지 함수마다 이 구간이 글자 그대로 같은지 대조한다)
-// 콘솔 "서비스 연결"의 로그인 값을 Supabase 로그인 설정(관리 API)에 넣는다. 관리 열쇠는 이 프로젝트 하나에
-// Auth Config·Project Settings 읽기·쓰기만 준 열쇠다.
+// 콘솔 "서비스 연결"의 로그인 값을 Supabase 로그인 설정(관리 API)에 넣는다. 액세스 토큰은 이 프로젝트 하나에
+// Auth Config·Project Settings 읽기·쓰기만 준 토큰이다.
 // 기존 설정에 더하기만 하고 지우지 않는다 — 대시보드에서 직접 넣어 둔 클라이언트 ID·돌아올 주소가 콘솔에 없다고
 // 빠지면 그 로그인이 깨진다. 값이 없는 로그인은 건드리지 않는다.
 // 애플 Secret Key 는 Sign in with Apple 키로 서버가 만든다. 애플이 6개월까지만 받아 150일로 만들고 매주 다시 만든다.
@@ -411,7 +411,7 @@ async function syncAuthConfig(values: Record<string, string>): Promise<AuthSyncR
   const failed = (status: number, what: string): AuthSyncResult => ({
     ok: false,
     message: status === 401 || status === 403
-      ? "Supabase 관리 열쇠가 맞지 않거나 권한이 모자랍니다. 열쇠를 다시 넣어 주세요."
+      ? "Supabase 액세스 토큰이 맞지 않거나 권한이 모자랍니다. 토큰을 다시 넣어 주세요."
       : status === 429
       ? "Supabase 가 요청을 잠시 막았습니다. 잠시 뒤 다시 반영해 주세요."
       : `${what}에 실패했습니다(HTTP ${status}).`,
@@ -638,7 +638,7 @@ Deno.serve(async (req) => {
   if (!identity) return fail("로그인이 필요합니다.", 401);
   const email = identity.email;
   // 생성기 열쇠는 생성기 읽기만. 반대로 생성기 읽기는 콘솔 로그인으로도 된다.
-  if (identity.generator && !GENERATOR_ACTIONS.has(action)) return fail("생성기 열쇠로는 할 수 없는 요청입니다.", 403);
+  if (identity.generator && !GENERATOR_ACTIONS.has(action)) return fail("생성기 토큰으로는 할 수 없는 요청입니다.", 403);
 
   // 트루베이스 저장소의 표로 받은 로그인은 그 표가 아직 유효해야 한다(비밀번호를 바꾸면 무효).
   // 마스터도 거친다 — 마스터는 비활성화가 안 되므로 이것이 그 로그인을 끊는 수단이다.
@@ -669,7 +669,7 @@ Deno.serve(async (req) => {
     return fail("마스터만 할 수 있습니다.", 403);
   }
   if (action === "settings.setServerConfig" && params["key"] === "SUPABASE_MANAGEMENT_TOKEN" && !isMaster) {
-    return fail("Supabase 관리 열쇠는 마스터만 넣을 수 있습니다.", 403);
+    return fail("Supabase 액세스 토큰은 마스터만 넣을 수 있습니다.", 403);
   }
 
   const res = await handleAction(db, action, params, email, isMaster);
@@ -760,7 +760,7 @@ function redactParams(params: Params, action = ""): Params {
     if (SECRET_PARAM.test(k)) out[k] = "***";
     else if (content.includes(k)) out[k] = contentSummary(v);
     // 그림(data URL)은 기록을 수십 KB씩 불린다 — 바꿨다는 사실만 남긴다.
-    else if (typeof v === "string" && v.startsWith("data:image/")) out[k] = "(그림)";
+    else if (typeof v === "string" && v.startsWith("data:image/")) out[k] = "(이미지)";
     else out[k] = v;
   }
   return out;
@@ -817,11 +817,11 @@ const SERVER_CONFIG_FORMAT_HINT: Record<string, string> = {
   FCM_SERVICE_ACCOUNT_JSON: "Firebase 서비스 계정 키 JSON 파일 내용 전체를 붙여 넣으세요(project_id·client_email·private_key 가 있어야 합니다).",
   APNS_KEY_ID: "키 ID 는 영문 대문자·숫자 10자입니다.",
   APNS_PRIVATE_KEY: ".p8 파일 내용 전체(-----BEGIN PRIVATE KEY----- 줄 포함)를 붙여 넣으세요.",
-  GOOGLE_WEB_CLIENT_ID: "클라이언트 ID 는 숫자-영문.apps.googleusercontent.com 꼴입니다.",
+  GOOGLE_WEB_CLIENT_ID: "클라이언트 ID 는 숫자-영문.apps.googleusercontent.com 형식입니다.",
   APPLE_SERVICES_ID: "Services ID 는 영문·숫자·점·하이픈만 씁니다.",
   GOOGLE_WEB_CLIENT_SECRET: "클라이언트 보안 비밀번호는 띄어쓰기 없이 한 줄입니다.",
-  GOOGLE_IOS_CLIENT_ID: "클라이언트 ID 는 숫자-영문.apps.googleusercontent.com 꼴입니다. 여럿이면 쉼표로 나눕니다.",
-  SUPABASE_MANAGEMENT_TOKEN: "Supabase 에서 복사한 열쇠를 띄어쓰기 없이 그대로 붙여 넣으세요.",
+  GOOGLE_IOS_CLIENT_ID: "클라이언트 ID 는 숫자-영문.apps.googleusercontent.com 형식입니다. 여럿이면 쉼표로 나눕니다.",
+  SUPABASE_MANAGEMENT_TOKEN: "Supabase 에서 복사한 토큰을 띄어쓰기 없이 그대로 붙여 넣으세요.",
 };
 
 async function handleAction(
@@ -1682,6 +1682,54 @@ async function handleAction(
         return json({ ok: true, data: null });
       }
 
+      // 플레이어 신고 — 목록(상태·대상·신고자로 거름), 신고받은 플레이어별 모음, 처리 상태, 플레이어 상세 요약.
+      case "reports.list": {
+        const page = typeof params["page"] === "number" && params["page"] > 0 ? params["page"] : 1;
+        const pageSize = 30;
+        const status = optStr(params, "status");
+        const accountId = optStr(params, "accountId");
+        const asReporter = optStr(params, "role") === "reporter";
+        const { data, error } = await db.rpc("ts_admin_player_reports_list", {
+          p_status: status === "all" ? null : status || "open",
+          p_target: accountId && !asReporter ? accountId : null,
+          p_reporter: accountId && asReporter ? accountId : null,
+          p_limit: pageSize,
+          p_offset: (page - 1) * pageSize,
+        });
+        if (error) throw new Error(error.message);
+        const d = (data ?? {}) as { total?: number; rows?: unknown[] };
+        return json({ ok: true, data: { rows: d.rows ?? [], total: d.total ?? 0, pageSize } });
+      }
+
+      case "reports.getTargets": {
+        const days = typeof params["days"] === "number" ? params["days"] : 30;
+        const { data, error } = await db.rpc("ts_admin_player_report_targets", { p_days: days, p_limit: 100 });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: { rows: data ?? [] } });
+      }
+
+      case "reports.setStatus": {
+        const ids = Array.isArray(params["ids"])
+          ? (params["ids"] as unknown[]).filter((v): v is string => typeof v === "string" && UUID_RE.test(v))
+          : [];
+        if (ids.length === 0) return fail("처리할 신고를 고르세요.", 400);
+        if (ids.length > 200) return fail("한 번에 200건까지 처리할 수 있습니다.", 400);
+        const { data, error } = await db.rpc("ts_admin_player_report_set_status", {
+          p_ids: ids,
+          p_status: str(params, "status"),
+          p_note: optStr(params, "note") || null,
+          p_by: email,
+        });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data });
+      }
+
+      case "reports.getPlayerSummary": {
+        const { data, error } = await db.rpc("ts_admin_player_safety_summary", { p_account_id: str(params, "accountId") });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data });
+      }
+
       case "friends.overview": {
         const { data, error } = await db.rpc("ts_admin_friend_overview", {
           p_account_id: str(params, "accountId"),
@@ -1738,7 +1786,7 @@ async function handleAction(
       // Supabase 로그인 설정에 지금 값을 다시 넣는다(서비스 연결 › Supabase 의 "다시 반영").
       case "settings.syncAuth": {
         const result = await runAuthSync(db);
-        if (result.skipped) throw new Error("Supabase 관리 열쇠가 없습니다.");
+        if (result.skipped) throw new Error("Supabase 액세스 토큰이 없습니다.");
         if (!result.ok) throw new Error(result.message);
         return json({ ok: true, data: { message: result.message } });
       }
@@ -2841,6 +2889,8 @@ const SERVER_ERRORS: Record<string, string> = {
   field_name_reserved: "기본으로 쓰는 이름이라 필드명으로 쓸 수 없습니다.",
   field_name_invalid: "필드명은 영문자나 _ 로 시작하고 영문·숫자·_ 만 쓸 수 있습니다.",
   chat_mute_not_found: "이미 해제된 채팅 차단입니다.",
+  player_report_status_invalid: "알 수 없는 처리 상태입니다.",
+  player_report_ids_required: "처리할 신고를 고르세요.",
   user_data_not_found: "이 플레이어는 저장된 데이터가 없습니다.",
   user_data_log_not_found: "이 변경 기록을 찾을 수 없습니다. 7일이 지나 지워졌을 수 있습니다.",
   patch_required: "바꿀 값이 없습니다.",
@@ -2860,7 +2910,7 @@ const SERVER_ERRORS: Record<string, string> = {
   match_lobby_settings_out_of_range: "허용 범위를 벗어난 값이 있습니다.",
   console_name_required: "프로젝트 이름을 적어 주세요.",
   console_name_too_long: "프로젝트 이름은 40자 이내여야 합니다.",
-  console_icon_invalid: "아이콘은 PNG·JPG·WebP 그림이어야 하고 너무 크면 안 됩니다.",
+  console_icon_invalid: "아이콘은 PNG·JPG·WebP 이미지여야 하고 너무 크면 안 됩니다.",
 };
 
 /** "code" 또는 "code: 상세" 꼴의 DB 사유를 운영자 문구로. 상세(대개 문제된 값)는 괄호로 붙인다. */

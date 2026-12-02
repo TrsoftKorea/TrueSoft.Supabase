@@ -47,6 +47,8 @@ const COVER_CHECK = `
  * 요소는 화면 안 글자로 찾는다 — 클래스가 바뀌어도 덜 깨지게.
  */
 const SHOTS = [
+  { name: '2026-12-02-player-reports', go: '/reports', pick: `__card('신고한 사람')` },
+  { name: '2026-12-02-player-safety', go: '/players?account=a6&name=도적최', pick: `__card('사유별 받은 신고')` },
   { name: '2026-12-01-data-field-description', go: '/player-data-fields', pick: `__card('보유 영웅 목록')` },
   {
     name: '2026-11-30-remote-config-fields', go: '/remote-config',

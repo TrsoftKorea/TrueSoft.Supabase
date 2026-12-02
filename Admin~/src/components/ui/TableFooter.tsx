@@ -22,11 +22,11 @@ export function TableFooter({
     <div className="flex items-center justify-between border-t border-neutral-100 px-5 py-2.5 text-xs text-neutral-500">
       <span>{summary}</span>
       <div className="flex items-center gap-1">
-        <button type="button" aria-label="이전 쪽" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} className={PAGE_BUTTON}>
+        <button type="button" aria-label="이전 페이지" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))} className={PAGE_BUTTON}>
           <ChevronLeft className="w-3.5 h-3.5" />
         </button>
         <span className="px-2">{page} / {totalPages}</span>
-        <button type="button" aria-label="다음 쪽" disabled={page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} className={PAGE_BUTTON}>
+        <button type="button" aria-label="다음 페이지" disabled={page >= totalPages} onClick={() => onPageChange(Math.min(totalPages, page + 1))} className={PAGE_BUTTON}>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>

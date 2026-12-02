@@ -267,7 +267,7 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
               </span>
             ),
           },
-          { key: 'preview', header: '내용', kind: 'text', cell: (r) => r.preview || '(그림만 보냄)' },
+          { key: 'preview', header: '내용', kind: 'text', cell: (r) => r.preview || '(이미지만 보냄)' },
           { key: 'last', header: '마지막 대화', kind: 'datetime', cell: (r) => formatDateTime(r.last_message_at) },
         ] satisfies Column<TicketRow>[]}
         rows={rows}
@@ -393,7 +393,7 @@ function TicketDialog({ target, ticketId, report, onClose, onChanged }: {
                           <img src={a.url} alt="" className="h-24 w-24 object-cover rounded border border-neutral-200" />
                         </a>
                       ) : (
-                        <span key={a.path} className="h-24 w-24 flex items-center justify-center rounded border border-neutral-200 text-xs text-neutral-400">그림 없음</span>
+                        <span key={a.path} className="h-24 w-24 flex items-center justify-center rounded border border-neutral-200 text-xs text-neutral-400">이미지 없음</span>
                       ))}
                     </div>
                   )}
@@ -558,7 +558,7 @@ function FaqsTab({ target, report }: { target: ProjectTarget; report: (e: unknow
     <>
       <TableCard
           title="자주 묻는 질문"
-          description="플레이어가 고객센터 창에서 문의하기 전에 보는 질문과 답입니다. 줄을 끌어 놓으면 창에 보이는 순서가 바뀝니다."
+          description="플레이어가 고객센터 창에서 문의하기 전에 보는 질문과 답입니다. 줄을 드래그하면 창에 보이는 순서가 바뀝니다."
           actions={
             <Button variant="primary" size="compact" onClick={() => {
               setSaveError('')
@@ -571,7 +571,7 @@ function FaqsTab({ target, report }: { target: ProjectTarget; report: (e: unknow
         columns={[
           {
             key: 'grip', header: '', kind: 'status', cell: () => (
-              <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="끌어서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
+              <span className="text-neutral-400 cursor-grab active:cursor-grabbing" title="드래그해서 순서 바꾸기"><GripVertical className="w-4 h-4" /></span>
             ),
           },
           { key: 'question', header: '질문', kind: 'text', cell: (f) => f.question },

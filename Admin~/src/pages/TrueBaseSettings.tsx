@@ -368,7 +368,7 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
     try {
       setRows(await Promise.all(targets.map((t) => loadOne(t))))
     } catch (e: unknown) {
-      report(e, '관리 열쇠 상태를 불러오지 못했습니다.')
+      report(e, '액세스 토큰 상태를 불러오지 못했습니다.')
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadOne, report])
@@ -388,7 +388,7 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
       setValue('')
     } catch (e: unknown) {
       if (e instanceof NotAuthenticatedError) { report(e, ''); return }
-      setSaveError(e instanceof Error ? e.message : '열쇠를 저장하지 못했습니다.')
+      setSaveError(e instanceof Error ? e.message : '토큰을 저장하지 못했습니다.')
     } finally {
       setSaving(false)
     }
@@ -414,8 +414,8 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
   return (
     <WhiteCard className="p-5 space-y-5">
       <CardHeader
-        title="관리 열쇠"
-        description="프로젝트마다 Supabase 로그인 설정을 바꾸는 열쇠를 넣습니다."
+        title="액세스 토큰"
+        description="프로젝트마다 Supabase 로그인 설정을 바꾸는 토큰을 넣습니다."
         actions={<RefreshButton onClick={() => void load()} loading={rows.some((r) => r.state === 'loading')} />}
       />
       <div className="overflow-hidden rounded-md border border-neutral-200">
@@ -430,7 +430,7 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
               ),
             },
             {
-              key: 'key', header: '열쇠', kind: 'status', cell: (r) =>
+              key: 'key', header: '토큰', kind: 'status', cell: (r) =>
                 r.state === 'loading' ? <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-300" />
                   : r.state === 'blocked' ? <StatusText tone="muted">{r.error}</StatusText>
                   : r.key?.status === 'ok' ? <StatusText tone="ok">등록됨</StatusText>
@@ -479,7 +479,7 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
 
       {editing && (
         <EditDialog
-          title={`관리 열쇠 ${rows.find((r) => r.target === editing)?.key?.status === 'ok' ? '바꾸기' : '입력'}`}
+          title={`액세스 토큰 ${rows.find((r) => r.target === editing)?.key?.status === 'ok' ? '바꾸기' : '입력'}`}
           description={look.hidden(editing) ? <><Tag>대기 중</Tag> {refOf(editing)}</> : look.name(editing)}
           busy={saving}
           onClose={() => setEditing(null)}

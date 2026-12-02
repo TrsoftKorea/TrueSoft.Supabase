@@ -86,7 +86,7 @@ export function grantKindOf(spec: FieldTypeSpec): 'list' | 'dict' | 'other' {
 
 /** 서버 오류를 화면 문구로. 모르는 오류는 그대로. */
 export function fieldTypeError(message: string): string {
-  if (message.includes('field_collection_type_invalid')) return '리스트·딕셔너리 타입의 꼴이 맞지 않습니다.'
+  if (message.includes('field_collection_type_invalid')) return '리스트·딕셔너리 타입의 형식이 맞지 않습니다.'
   if (message.includes('field_collection_type_needs_json')) return '리스트·딕셔너리 타입은 묶음 데이터 필드에만 정할 수 있습니다.'
   return message
 }

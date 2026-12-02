@@ -313,10 +313,10 @@ export default function Purchases({
           r.is_free ? '예' : null,
         ]),
       )
-      if (res.truncated) setError('결제가 너무 많아 앞의 10만 건만 담았습니다. 기간을 나눠 내려받으세요.')
+      if (res.truncated) setError('결제가 너무 많아 앞의 10만 건만 담았습니다. 기간을 나눠 다운로드하세요.')
       else if (res.nameSearchTruncated) setError('닉네임이 맞는 플레이어가 많아 앞 100명의 결제만 담았습니다.')
     } catch (e: unknown) {
-      report(e, '내려받지 못했습니다.')
+      report(e, '다운로드하지 못했습니다.')
     } finally {
       setExporting(false)
     }
@@ -336,8 +336,8 @@ export default function Purchases({
         title="구매 내역"
         description="검증된 인앱 결제 내역을 조회합니다."
         actions={
-          <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting || total === 0} title="지금 검색 조건에 맞는 결제 전체를 내려받습니다">
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}CSV 내려받기
+          <Button variant="outline" onClick={() => void exportCsv()} disabled={exporting || total === 0} title="지금 검색 조건에 맞는 결제 전체를 다운로드합니다">
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}CSV 다운로드
           </Button>
         }
       />

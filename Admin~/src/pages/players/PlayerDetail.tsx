@@ -24,6 +24,7 @@ import MatchRecordsTab from './MatchRecordsTab'
 import MailsTab from './MailsTab'
 import CouponsTab from './CouponsTab'
 import LegalConsentsCard from './LegalConsentsCard'
+import SafetyCard from './SafetyCard'
 import { CancelWithdrawalDialog, DeleteAccountDialog, type AccountTarget } from './AccountDialogs'
 import { PLAYNANOO_BLOCKED, playnanooReason, usePlaynanoo } from '../../lib/playnanoo'
 
@@ -415,6 +416,8 @@ export default function PlayerDetail({
           { label: '환불 금액', value: formatKRW(profile.refund_krw ?? 0), ...(profile.refund_count ? { tone: 'danger' as const } : {}) },
         ]} />
       </WhiteCard>
+
+      <SafetyCard target={target} accountId={accountId} name={shownName || null} onUnauthenticated={onUnauthenticated} />
 
       <WhiteCard className="p-5 space-y-3">
         <CardHeader title="관련 기록" description="이 플레이어의 기록을 해당 화면에서 봅니다." />

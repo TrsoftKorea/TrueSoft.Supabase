@@ -114,7 +114,7 @@ export function PlayerFilterChip({ accountId, name, onClear }: { accountId: stri
   return (
     <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-neutral-300 bg-neutral-50 px-3 text-sm whitespace-nowrap">
       <PlayerLink accountId={accountId} name={name} />
-      <button type="button" onClick={onClear} className="text-neutral-400 hover:text-neutral-700" aria-label="플레이어 거르기 해제" title="플레이어 거르기 해제">
+      <button type="button" onClick={onClear} className="text-neutral-400 hover:text-neutral-700" aria-label="플레이어 필터 해제" title="플레이어 필터 해제">
         <X className="w-3.5 h-3.5" />
       </button>
     </span>
