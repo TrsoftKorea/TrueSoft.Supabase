@@ -52,6 +52,8 @@ ShowWaitingRoom();
 | `SupabaseReason.MatchLobbyMaxMembersInvalid` | 정원이 2~64를 벗어났습니다 |
 | `SupabaseReason.MatchLobbyFull` | 초대 인원이 정원을 넘습니다. 호스트도 한 자리를 씁니다 |
 | `SupabaseReason.MatchLobbyInviteLimitReached` | 초대 대상 중 대기 초대가 상한에 찬 계정이 있습니다 |
+| `SupabaseReason.PlayerBlocked` | 초대 대상 중 내가 차단한 플레이어가 있습니다 |
+| `SupabaseReason.BlockedByPlayer` | 초대 대상 중 나를 차단한 플레이어가 있습니다 |
 | `SupabaseReason.MatchLobbyInviteTooFast` | 연속 초대 최소 간격을 지키지 않았습니다 |
 
 **실사용 예시**

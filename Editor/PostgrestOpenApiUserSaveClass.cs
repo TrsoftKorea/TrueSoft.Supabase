@@ -62,15 +62,15 @@ namespace TrueBase.Editor
         }
 
         /// <summary>
-        /// 운영 콘솔 서버 함수(<c>admin-api</c>)에 생성기 열쇠로 요청하고 응답의 <c>data</c>를 돌려줍니다.
-        /// 프로젝트 Secret key 를 개발 PC 에 두지 않으려고 콘솔 서버가 대신 읽는다 — 열쇠는 콘솔 "서비스 연결 › Supabase"에서 발급한다.
+        /// 운영 콘솔 서버 함수(<c>admin-api</c>)에 생성기 토큰으로 요청하고 응답의 <c>data</c>를 돌려줍니다.
+        /// 프로젝트 Secret key 를 개발 PC 에 두지 않으려고 콘솔 서버가 대신 읽는다 — 토큰은 콘솔 "서비스 연결 › Supabase"에서 발급한다.
         /// 에디터 UI에서 쓰는 동기 호출이라 완료까지 블로킹합니다. 실패 시 서버 안내를 담은 <c>IOException</c>.
         /// </summary>
         public static JToken CallConsole(string projectUrl, string generatorToken, string action, int timeoutSeconds)
         {
             var token = NormalizeApiKey(generatorToken);
             if (string.IsNullOrWhiteSpace(token))
-                throw new ArgumentException("생성기 열쇠가 비어 있습니다.", nameof(generatorToken));
+                throw new ArgumentException("생성기 토큰이 비어 있습니다.", nameof(generatorToken));
             var baseUrl = NormalizeProjectUrl(projectUrl);
             if (string.IsNullOrWhiteSpace(baseUrl))
                 throw new ArgumentException("프로젝트 URL이 비어 있습니다.", nameof(projectUrl));

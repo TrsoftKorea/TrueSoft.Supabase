@@ -101,7 +101,7 @@ namespace TrueBase.Unity
         public string firebaseSenderId = "";
 
         [Label("Android 알림 아이콘")]
-        [Tooltip("상태 표시줄에 보이는 작은 아이콘. 흰색 그림에 배경이 투명한 96×96 PNG. 비우면 앱 아이콘이 흰 네모로 보일 수 있습니다.")]
+        [Tooltip("상태 표시줄에 보이는 작은 아이콘. 흰색 이미지에 배경이 투명한 96×96 PNG. 비우면 앱 아이콘이 흰 네모로 보일 수 있습니다.")]
         public Texture2D pushAndroidIcon;
 
 

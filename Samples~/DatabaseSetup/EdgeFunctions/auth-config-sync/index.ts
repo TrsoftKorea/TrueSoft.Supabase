@@ -6,15 +6,15 @@
 // 애플 Secret Key(최대 6개월 유효)가 만료되지 않게 주기적으로 새로 만들어 끼우는 몫이다.
 //
 // 필요한 값(운영 콘솔 "서비스 연결"): SUPABASE_MANAGEMENT_TOKEN — 이 프로젝트 하나에 Auth Config·Project Settings
-// 읽기·쓰기만 준 Supabase 관리 열쇠. 없으면 아무것도 바꾸지 않는다.
+// 읽기·쓰기만 준 Supabase 액세스 토큰. 없으면 아무것도 바꾸지 않는다.
 // 결과는 purchase_refund_sync('auth_sync')에 남고 콘솔 "서비스 연결 › 로그인"에 보인다.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { importPKCS8, SignJWT } from "npm:jose@5";
 
 // ═══ BEGIN auth-sync ═══ (Tools~/SdkAudit R16 이 엣지 함수마다 이 구간이 글자 그대로 같은지 대조한다)
-// 콘솔 "서비스 연결"의 로그인 값을 Supabase 로그인 설정(관리 API)에 넣는다. 관리 열쇠는 이 프로젝트 하나에
-// Auth Config·Project Settings 읽기·쓰기만 준 열쇠다.
+// 콘솔 "서비스 연결"의 로그인 값을 Supabase 로그인 설정(관리 API)에 넣는다. 액세스 토큰은 이 프로젝트 하나에
+// Auth Config·Project Settings 읽기·쓰기만 준 토큰이다.
 // 기존 설정에 더하기만 하고 지우지 않는다 — 대시보드에서 직접 넣어 둔 클라이언트 ID·돌아올 주소가 콘솔에 없다고
 // 빠지면 그 로그인이 깨진다. 값이 없는 로그인은 건드리지 않는다.
 // 애플 Secret Key 는 Sign in with Apple 키로 서버가 만든다. 애플이 6개월까지만 받아 150일로 만들고 매주 다시 만든다.
@@ -57,7 +57,7 @@ async function syncAuthConfig(values: Record<string, string>): Promise<AuthSyncR
   const failed = (status: number, what: string): AuthSyncResult => ({
     ok: false,
     message: status === 401 || status === 403
-      ? "Supabase 관리 열쇠가 맞지 않거나 권한이 모자랍니다. 열쇠를 다시 넣어 주세요."
+      ? "Supabase 액세스 토큰이 맞지 않거나 권한이 모자랍니다. 토큰을 다시 넣어 주세요."
       : status === 429
       ? "Supabase 가 요청을 잠시 막았습니다. 잠시 뒤 다시 반영해 주세요."
       : `${what}에 실패했습니다(HTTP ${status}).`,

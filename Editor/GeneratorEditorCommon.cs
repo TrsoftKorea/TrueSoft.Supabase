@@ -13,13 +13,13 @@ namespace TrueBase.Editor
     /// </summary>
     internal static class GeneratorEditorCommon
     {
-        /// <summary>생성기 열쇠(EditorPrefs 저장). 운영 콘솔에서 발급하며 여러 생성기가 함께 씁니다.</summary>
+        /// <summary>생성기 토큰(EditorPrefs 저장). 운영 콘솔에서 발급하며 여러 생성기가 함께 씁니다.</summary>
         public const string PrefsKeyGeneratorToken = "TrueBase.ClassGenerator.GeneratorToken";
 
-        /// <summary>EditorPrefs에 저장된 생성기 열쇠를 읽습니다. 없으면 빈 문자열.</summary>
+        /// <summary>EditorPrefs에 저장된 생성기 토큰을 읽습니다. 없으면 빈 문자열.</summary>
         public static string GetGeneratorToken() => EditorPrefs.GetString(PrefsKeyGeneratorToken, "");
 
-        /// <summary>생성기 열쇠를 저장합니다. 예전에 저장해 둔 프로젝트 Secret key 가 남아 있으면 함께 지웁니다.</summary>
+        /// <summary>생성기 토큰을 저장합니다. 예전에 저장해 둔 프로젝트 Secret key 가 남아 있으면 함께 지웁니다.</summary>
         public static void SetGeneratorToken(string value)
         {
             EditorPrefs.SetString(PrefsKeyGeneratorToken, value ?? "");
@@ -296,8 +296,8 @@ namespace TrueBase.Editor
             var s = raw.ToLowerInvariant();
 
             string hint = null;
-            if (s.Contains("http 401") || s.Contains("http 403") || s.Contains("생성기 열쇠"))
-                hint = "생성기 열쇠가 이 프로젝트에서 발급한 것인지, 발급한 사람이 아직 운영자인지 확인하세요. 열쇠는 운영 콘솔 설정 › 서비스 연결 › Supabase에서 새로 발급할 수 있습니다.";
+            if (s.Contains("http 401") || s.Contains("http 403") || s.Contains("생성기 토큰"))
+                hint = "생성기 토큰이 이 프로젝트에서 발급한 것인지, 발급한 사람이 아직 운영자인지 확인하세요. 토큰은 운영 콘솔 설정 › 서비스 연결 › Supabase에서 새로 발급할 수 있습니다.";
             else if (s.Contains("알 수 없는 action"))
                 hint = "프로젝트의 운영 콘솔 서버가 옛 판입니다. 운영 콘솔 서버 함수를 새로 배포해야 합니다.";
             else if (s.Contains("http 404"))
@@ -317,10 +317,10 @@ namespace TrueBase.Editor
 
         /// <summary>
         /// 생성기 창 상단의 공통 연결 설정 바. 설정 에셋을 창 안에서 만들거나 선택하고,
-        /// 생성기 열쇠를 쓰는 생성기는 여기서 바로 입력·수정할 수 있습니다.
-        /// 필드 목록을 가져올 준비(설정 에셋 존재 + URL + 필요 시 생성기 열쇠)가 됐으면 true.
+        /// 생성기 토큰을 쓰는 생성기는 여기서 바로 입력·수정할 수 있습니다.
+        /// 필드 목록을 가져올 준비(설정 에셋 존재 + URL + 필요 시 생성기 토큰)가 됐으면 true.
         /// </summary>
-        /// <param name="needsSecret">생성기 열쇠로 콘솔 서버에 묻는 생성기(유저 데이터·원격 설정)면 true. 리더보드는 publishable 키를 써서 false.</param>
+        /// <param name="needsSecret">생성기 토큰으로 콘솔 서버에 묻는 생성기(유저 데이터·원격 설정)면 true. 리더보드는 publishable 키를 써서 false.</param>
         public static bool DrawConnectionSetup(SupabaseSettings settings, bool needsSecret)
         {
             if (settings == null)
@@ -339,7 +339,7 @@ namespace TrueBase.Editor
                 {
                     if (_tokenDraft == null) _tokenDraft = GetGeneratorToken();
                     EditorGUI.BeginChangeCheck();
-                    _tokenDraft = EditorGUILayout.PasswordField("생성기 열쇠", _tokenDraft);
+                    _tokenDraft = EditorGUILayout.PasswordField("생성기 토큰", _tokenDraft);
                     if (EditorGUI.EndChangeCheck())
                         SetGeneratorToken(_tokenDraft);
                     if (GUILayout.Button(new GUIContent("설정 열기", "SupabaseSettings 에셋을 선택합니다 — URL·타임아웃 등을 고칠 때"), GUILayout.Width(70)))
@@ -347,7 +347,7 @@ namespace TrueBase.Editor
                 }
                 if (string.IsNullOrWhiteSpace(GetGeneratorToken()))
                 {
-                    EditorGUILayout.HelpBox("운영 콘솔 설정 › 서비스 연결 › Supabase에서 발급한 생성기 열쇠를 넣습니다.", MessageType.Info);
+                    EditorGUILayout.HelpBox("운영 콘솔 설정 › 서비스 연결 › Supabase에서 발급한 생성기 토큰을 넣습니다.", MessageType.Info);
                     ready = false;
                 }
             }

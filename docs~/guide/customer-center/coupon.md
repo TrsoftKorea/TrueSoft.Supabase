@@ -4,7 +4,7 @@
 Task<SupabaseResult> Supabase.OpenCouponAsync(string language = null)
 ```
 
-고객센터 창을 첫 화면 대신 쿠폰 등록 화면으로 엽니다. 창 모양과 본인 확인은 [고객센터 창 열기](/guide/customer-center/open)와 같습니다. 플레이어가 창에서 쿠폰 번호를 넣으면 보상이 우편함으로 들어갑니다.
+고객센터 창을 첫 화면 대신 쿠폰 등록 화면으로 엽니다. 창 모양과 본인 확인은 [고객센터 창 열기](/guide/customer-center/open)와 같습니다. 플레이어가 창에서 쿠폰 코드를 넣으면 보상이 우편함으로 들어갑니다.
 
 ```csharp
 var result = await Supabase.OpenCouponAsync(GameSettings.LanguageCode);
@@ -44,5 +44,5 @@ public async void OnClickCoupon()
 ```
 
 ::: tip 게임 안에 입력 칸을 직접 두려면
-쿠폰 번호 입력 화면을 게임이 직접 그리려면 [쿠폰 사용](/guide/coupon/)을 참고하세요.
+쿠폰 코드 입력 화면을 게임이 직접 그리려면 [쿠폰 사용](/guide/coupon/)을 참고하세요.
 :::

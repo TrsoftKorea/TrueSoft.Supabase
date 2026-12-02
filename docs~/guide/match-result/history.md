@@ -17,7 +17,7 @@ if (!page.IsSuccess)
 foreach (var record in page.Data)
     AddRow(record.IsWin, record.Score, record.Status, record.ReportedAt);
 
-// 다음 쪽
+// 다음 페이지
 if (page.Data.Count > 0)
 {
     var next = await Supabase.GetMatchHistoryAsync(
@@ -31,7 +31,7 @@ if (page.Data.Count > 0)
 |----------|------|
 | `gameCode` | 게임 코드. 비우면 모든 게임 코드의 기록을 섞어 돌려줍니다 (기본값: `null`) |
 | `limit` | 한 번에 받을 개수. 1~100 밖이면 그 범위로 맞춥니다 (기본값: `20`) |
-| `before` | 다음 쪽을 받을 때 앞 쪽 마지막 기록의 `ReportedAt` (기본값: `null`) |
+| `before` | 다음 페이지를 받을 때 앞 페이지 마지막 기록의 `ReportedAt` (기본값: `null`) |
 
 **반환**
 
@@ -50,7 +50,7 @@ if (page.Data.Count > 0)
 
 **실사용 예시**
 
-전적 창을 열거나 목록 끝까지 내리면 다음 쪽을 이어 받고, 무효가 된 판은 따로 표시합니다.
+전적 창을 열거나 목록 끝까지 내리면 다음 페이지를 이어 받고, 무효가 된 판은 따로 표시합니다.
 
 ```csharp
 public async void OnHistoryScrollReachedEnd()

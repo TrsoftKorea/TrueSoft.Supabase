@@ -8,7 +8,7 @@ Apple 로그인([신규 로그인](/guide/social/apple/signin))을 쓰기 전 �
 
 ## 운영 콘솔 {#console}
 
-운영 콘솔 **설정 › 서비스 연결 › 스토어 › App Store**의 **번들 ID**에 앱 Bundle ID를 넣습니다. 저장하면 Supabase 로그인 설정에 Apple 로그인이 켜지고 Bundle ID가 들어갑니다. **Supabase** 탭의 관리 열쇠가 들어 있어야 합니다.
+운영 콘솔 **설정 › 서비스 연결 › 스토어 › App Store**의 **번들 ID**에 앱 Bundle ID를 넣습니다. 저장하면 Supabase 로그인 설정에 Apple 로그인이 켜지고 Bundle ID가 들어갑니다. **Supabase** 탭의 액세스 토큰이 들어 있어야 합니다.
 
 ## Android 추가 {#android}
 

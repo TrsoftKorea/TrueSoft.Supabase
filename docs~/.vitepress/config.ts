@@ -179,6 +179,27 @@ export default defineConfig({
               { text: '친구 삭제', link: '/guide/friend/remove' },
               { text: '제한값 읽기', link: '/guide/friend/limits' }
             ]
+          },
+          {
+            text: '차단·신고',
+            link: '/guide/block/',
+            collapsed: true,
+            items: [
+              { text: '플레이어 차단', link: '/guide/block/block' },
+              { text: '차단 해제', link: '/guide/block/unblock' },
+              { text: '차단 목록', link: '/guide/block/list' },
+              { text: '차단 확인', link: '/guide/block/among' },
+              { text: '플레이어 신고', link: '/guide/block/report' }
+            ]
+          },
+          {
+            text: '공개 데이터',
+            link: '/guide/public-data/',
+            collapsed: true,
+            items: [
+              { text: '공개 데이터 쓰기', link: '/guide/public-data/set' },
+              { text: '공개 데이터 읽기', link: '/guide/public-data/get' }
+            ]
           }
         ]
       },
@@ -416,7 +437,9 @@ export default defineConfig({
             collapsed: true,
             items: [
               { text: '채팅', link: '/guide/api/chat' },
-              { text: '친구', link: '/guide/api/friend' }
+              { text: '친구', link: '/guide/api/friend' },
+              { text: '차단·신고', link: '/guide/api/block' },
+              { text: '공개 데이터', link: '/guide/api/public-data' }
             ]
           },
           { text: '우편함', link: '/guide/api/mailbox' },

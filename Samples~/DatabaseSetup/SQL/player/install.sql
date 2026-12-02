@@ -8050,7 +8050,7 @@ declare
   -- 지우는 순서: 서로 가리키는 표는 가리키는 쪽 먼저, 프로필은 마지막(다른 표가 프로필로 잇는다).
   v_tables text[] := array[
     'mail_self_once', 'mail_batch_skips', 'mails', 'user_data_resets', 'user_data', 'user_data_logs', 'display_names',
-    'leaderboard_scores', 'match_results', 'match_lobby_members', 'match_lobbies', 'friend_requests',
+    'leaderboard_scores', 'match_results', 'match_lobby_members', 'match_lobbies', 'friend_requests', 'player_blocks', 'player_public_data',
     'chat_messages', 'chat_mutes', 'push_outbox', 'push_devices', 'push_preferences',
     'request_limit_blocks', 'request_limit_counters', 'user_ban_messages', 'apple_auth_tokens',
     'anonymous_recovery_tokens', 'user_sessions', 'account_closures', 'user_profiles'];
@@ -8088,7 +8088,7 @@ end;
 $$;
 
 comment on function public.ts_admin_reset_all_players(text, text) is
-  '플레이어 전체 초기화 — 모든 계정과 플레이어 데이터 삭제(결제·문의·통계·쿠폰 사용 기록·운영 계정·콘솔 설정은 남김, 늦은 우편 배달은 멈춤). 점검 중에만, p_confirm = ''DELETE ALL PLAYERS''. 되돌릴 수 없음. service_role 전용.';
+  '플레이어 전체 초기화 — 모든 계정과 플레이어 데이터 삭제(결제·문의·신고·통계·쿠폰 사용 기록·운영 계정·콘솔 설정은 남김, 늦은 우편 배달은 멈춤). 점검 중에만, p_confirm = ''DELETE ALL PLAYERS''. 되돌릴 수 없음. service_role 전용.';
 revoke all on function public.ts_admin_reset_all_players(text, text) from public, anon, authenticated;
 grant execute on function public.ts_admin_reset_all_players(text, text) to service_role;
 
@@ -13456,6 +13456,7 @@ grant execute on function public.ts_chat_send(text, text) to authenticated;
 --   채널 설정(max_length 등)은 싣지 않는다 — 정적인 값이라 ts_chat_channels 로 한 번만 받는다.
 --   삭제된 메시지는 내용 없이 deleted 로 표시해 내려보낸다 — 클라이언트가
 --   이미 표시 중인 말풍선을 지울 수 있어야 하기 때문이다.
+--   내가 차단한 플레이어(20절 player_blocks)의 메시지는 내려보내지 않는다 — 로비 대화도 같다.
 -- ---------------------------------------------------------------------------
 drop function if exists public.ts_chat_fetch(text, bigint, int);
 drop function if exists public.ts_chat_fetch_many(jsonb, int);
@@ -13520,6 +13521,7 @@ begin
                (m.deleted_at is not null) as deleted, m.created_at, m.is_notice
           from public.chat_messages m
          where m.channel_id = c.id and m.scope_key = v_scope
+           and not exists (select 1 from public.player_blocks b where b.blocker_account_id = v_uid and b.blocked_account_id = m.account_id)
          order by m.id desc limit v_limit
       ) t;
     else
@@ -13530,6 +13532,7 @@ begin
                (m.deleted_at is not null) as deleted, m.created_at, m.is_notice
           from public.chat_messages m
          where m.channel_id = c.id and m.scope_key = v_scope and m.id > v_after
+           and not exists (select 1 from public.player_blocks b where b.blocker_account_id = v_uid and b.blocked_account_id = m.account_id)
          order by m.id limit v_limit
       ) t;
     end if;
@@ -14444,6 +14447,8 @@ notify pgrst, 'reload schema';
 -- 두 사람이 동시에 서로에게 요청을 보내면, 나중 요청은 새 행을 만들지 않고 상대의 기존 pending
 -- 행을 즉시 accepted로 전환합니다 — 안 그러면 양쪽 다 "요청 보냄"인 상태로 서로를 못 보고
 -- 영원히 pending으로 남습니다.
+--
+-- 이 절 끝에 플레이어 차단(player_blocks)·신고(player_reports)·공개 데이터(player_public_data)도 있습니다.
 -- =============================================================================
 -- 친구 — friend_requests + RPC
 -- 선행: 02(user_profiles, display_names)
@@ -14595,6 +14600,10 @@ begin
   if v_target = v_uid then
     raise exception 'friend_self_request';
   end if;
+  -- 나를 차단한 사람은 검색에 나오지 않는다 — 닉네임을 알아도 접속 시각을 볼 수 없게.
+  if exists (select 1 from public.player_blocks where blocker_account_id = v_target and blocked_account_id = v_uid) then
+    raise exception 'friend_nickname_not_found';
+  end if;
 
   select case
            when status = 'accepted' then 'friends'
@@ -14610,12 +14619,17 @@ begin
    order by created_at desc
    limit 1;
 
+  -- 내가 차단한 상대. 차단하면 친구 관계·요청이 정리되므로 위 결과보다 앞선다.
+  if exists (select 1 from public.player_blocks where blocker_account_id = v_uid and blocked_account_id = v_target) then
+    v_status := 'blocked';
+  end if;
+
   return jsonb_build_object(
     'account_id', v_target,
     'display_name', (select display_name from public.display_names where account_id = v_target),
     'status', coalesce(v_status, 'none'),
     -- 검색은 닉네임 정확 일치라 이미 닉네임을 아는 사람만 조회할 수 있다(부분 검색·목록 열람 불가).
-    -- 그 전제 위에서 노출하기로 한 값이다 — 개인이 끄는 수단(플레이어 간 차단)은 아직 없다.
+    -- 그 전제 위에서 노출하기로 한 값이다 — 보이기 싫으면 차단한다(차단한 사람에게는 검색되지 않는다).
     'last_activity_at', (select last_activity_at from public.user_profiles where account_id = v_target)
   );
 end;
@@ -14663,6 +14677,9 @@ begin
   -- 있다. 쌍 자체를 advisory lock으로 잠가 한쪽씩 처리되게 한다.
   perform pg_advisory_xact_lock(hashtextextended(
     least(v_uid, p_target_account_id)::text || ':' || greatest(v_uid, p_target_account_id)::text, 0));
+
+  -- 차단은 같은 쌍 잠금 안에서 본다 — 차단과 친구 요청이 엇갈려 들어와도 순서가 선다.
+  perform public.ts_player_block_guard(v_uid, p_target_account_id);
 
   -- 두 사람 사이의 최신 유효 행(가는 방향 무관)을 잠근다 — 동시 요청·중복 요청을 직렬화.
   select * into v_existing
@@ -14815,6 +14832,7 @@ begin
 
   -- 요청을 보낸 뒤 그 사이에 양쪽 중 한 명이 상한을 채웠을 수 있어 수락 시점에 다시 본다.
   if p_accept then
+    perform public.ts_player_block_guard(v_uid, v_req.requester_account_id);
     v_cfg := public.ts_friend_settings();
     if public.ts_friend_count(v_uid) >= v_cfg.max_friends then
       raise exception 'friend_limit_reached';
@@ -15110,6 +15128,11 @@ begin
     raise exception 'chat_channel_inactive';
   end if;
 
+  -- 내가 차단한 상대와의 대화는 보이지 않는다.
+  if exists (select 1 from public.player_blocks where blocker_account_id = v_uid and blocked_account_id = p_target_account_id) then
+    return '[]'::jsonb;
+  end if;
+
   v_scope := public.ts_chat_direct_scope_key(v_uid, p_target_account_id);
   v_limit := least(greatest(coalesce(p_limit, 50), 1), 200);
 
@@ -15308,6 +15331,7 @@ begin
                  (m.deleted_at is not null) as deleted, m.created_at
             from public.chat_messages m
            where m.channel_id = c.id and m.scope_key = v_scope
+             and not exists (select 1 from public.player_blocks b where b.blocker_account_id = v_uid and b.blocked_account_id = m.account_id)
            order by m.id desc limit v_limit
         ) t
     ), '[]'::jsonb);
@@ -15321,6 +15345,7 @@ begin
                (m.deleted_at is not null) as deleted, m.created_at
           from public.chat_messages m
          where m.channel_id = c.id and m.scope_key = v_scope and m.id > p_after_id
+           and not exists (select 1 from public.player_blocks b where b.blocker_account_id = v_uid and b.blocked_account_id = m.account_id)
          order by m.id limit v_limit
       ) t
   ), '[]'::jsonb);
@@ -15510,6 +15535,621 @@ comment on function public.ts_admin_friend_settings_update(int, int, int, text) 
 revoke all on function public.ts_admin_friend_settings_update(int, int, int, text) from public, anon, authenticated;
 grant execute on function public.ts_admin_friend_settings_update(int, int, int, text) to service_role;
 
+-- ---------------------------------------------------------------------------
+-- 플레이어 차단 — player_blocks
+--   차단한 사람(blocker)이 차단당한 사람(blocked)을 한 줄로 남긴다. 효과는 서버가 지킨다:
+--     · 친구 요청·로비 초대는 어느 쪽이 차단했든 거절(ts_player_block_guard)
+--     · 차단하는 순간 둘 사이의 친구 관계·대기 요청·대기 초대를 정리(ts_player_block)
+--     · 차단한 사람에게는 상대의 채팅이 내려가지 않음(채팅 조회 함수들이 거른다)
+--     · 상대가 나를 차단했으면 닉네임 검색에서 나오지 않음(ts_friend_search)
+--   깔린 옛 빌드도 이 효과를 그대로 받는다 — 전부 서버 함수 안에서 거르기 때문이다.
+--   계정을 지우면 FK 로 함께 지워진다.
+-- ---------------------------------------------------------------------------
+create table if not exists public.player_blocks (
+  blocker_account_id uuid not null references auth.users (id) on delete cascade,
+  blocked_account_id uuid not null references auth.users (id) on delete cascade,
+  created_at         timestamptz not null default now(),
+  primary key (blocker_account_id, blocked_account_id),
+  constraint player_blocks_not_self check (blocker_account_id <> blocked_account_id)
+);
+
+-- 「나를 차단한 사람」을 찾는 반대 방향 조회(검색·초대 판정)용.
+create index if not exists player_blocks_blocked_idx on public.player_blocks (blocked_account_id);
+
+comment on table public.player_blocks is
+  '플레이어 간 차단. 효과(친구 요청·초대 거절, 채팅 숨김, 검색 숨김)는 서버 함수가 지킨다. 클라이언트 직접 접근 없음.';
+
+alter table public.player_blocks enable row level security;
+revoke all on table public.player_blocks from anon, authenticated;
+
+-- ts_player_block_guard — 나(p_me)와 상대 사이에 차단이 있으면 예외. 친구 요청·로비 초대가 함께 쓴다.
+--   내가 막았으면 player_blocked(게임이 "차단을 풀어야 한다"고 안내), 상대가 막았으면 blocked_by_player.
+create or replace function public.ts_player_block_guard(p_me uuid, p_other uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if p_me is null or p_other is null or p_me = p_other then
+    return;
+  end if;
+  if exists (select 1 from public.player_blocks where blocker_account_id = p_me and blocked_account_id = p_other) then
+    raise exception 'player_blocked';
+  end if;
+  if exists (select 1 from public.player_blocks where blocker_account_id = p_other and blocked_account_id = p_me) then
+    raise exception 'blocked_by_player';
+  end if;
+end;
+$$;
+
+revoke all on function public.ts_player_block_guard(uuid, uuid) from public, anon, authenticated;
+
+-- ts_player_block — 상대를 차단한다. 이미 차단했으면 그대로 성공.
+--   한 계정이 차단할 수 있는 수는 500 — 채팅 조회마다 이 목록을 거르므로 끝없이 늘지 않게 둔다.
+create or replace function public.ts_player_block(p_target_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_target_account_id is null then
+    raise exception 'player_target_required';
+  end if;
+  if p_target_account_id = v_uid then
+    raise exception 'player_target_self';
+  end if;
+  if not exists (select 1 from auth.users where id = p_target_account_id) then
+    raise exception 'player_not_found';
+  end if;
+
+  -- 친구 요청과 같은 쌍 잠금 — 차단과 친구 요청·수락이 엇갈려 들어와도 한쪽씩 처리된다.
+  perform pg_advisory_xact_lock(hashtextextended(
+    least(v_uid, p_target_account_id)::text || ':' || greatest(v_uid, p_target_account_id)::text, 0));
+
+  if not exists (select 1 from public.player_blocks
+                  where blocker_account_id = v_uid and blocked_account_id = p_target_account_id) then
+    if (select count(*) from public.player_blocks where blocker_account_id = v_uid) >= 500 then
+      raise exception 'player_block_limit_reached';
+    end if;
+    insert into public.player_blocks (blocker_account_id, blocked_account_id)
+    values (v_uid, p_target_account_id)
+    on conflict do nothing;
+  end if;
+
+  -- 친구였으면 끊는다(행을 지우는 것은 친구 삭제와 같다). 오가던 대기 요청도 닫는다.
+  delete from public.friend_requests
+   where status = 'accepted'
+     and ((requester_account_id = v_uid and addressee_account_id = p_target_account_id)
+       or (requester_account_id = p_target_account_id and addressee_account_id = v_uid));
+  update public.friend_requests
+     set status = 'cancelled', responded_at = now()
+   where status = 'pending'
+     and ((requester_account_id = v_uid and addressee_account_id = p_target_account_id)
+       or (requester_account_id = p_target_account_id and addressee_account_id = v_uid));
+
+  -- 열린 로비에서 한쪽이 방장이고 다른 쪽이 아직 초대만 받은 상태면 그 초대를 거절로 닫는다.
+  update public.match_lobby_members m
+     set status = 'declined', responded_at = now()
+    from public.match_lobbies l
+   where l.id = m.lobby_id and l.status = 'open' and m.status = 'invited'
+     and ((l.host_account_id = v_uid and m.account_id = p_target_account_id)
+       or (l.host_account_id = p_target_account_id and m.account_id = v_uid));
+
+  return jsonb_build_object('status', 'blocked');
+end;
+$$;
+
+comment on function public.ts_player_block(uuid) is
+  '플레이어 차단. 친구 관계·대기 요청·대기 초대를 함께 정리한다. 이미 차단했으면 그대로 성공.';
+
+revoke all on function public.ts_player_block(uuid) from public, anon;
+grant execute on function public.ts_player_block(uuid) to authenticated;
+
+-- ts_player_unblock — 차단을 푼다. 끊긴 친구 관계는 되살리지 않는다.
+create or replace function public.ts_player_unblock(p_target_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_n   int;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_target_account_id is null then
+    raise exception 'player_target_required';
+  end if;
+
+  delete from public.player_blocks
+   where blocker_account_id = v_uid and blocked_account_id = p_target_account_id;
+  get diagnostics v_n = row_count;
+  if v_n = 0 then
+    raise exception 'player_block_not_found';
+  end if;
+
+  return jsonb_build_object('status', 'unblocked');
+end;
+$$;
+
+comment on function public.ts_player_unblock(uuid) is
+  '플레이어 차단 해제. 차단 때 끊긴 친구 관계는 되살리지 않는다.';
+
+revoke all on function public.ts_player_unblock(uuid) from public, anon;
+grant execute on function public.ts_player_unblock(uuid) to authenticated;
+
+-- ts_player_blocks_list — 내가 차단한 플레이어 목록(최근 차단 순).
+create or replace function public.ts_player_blocks_list()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'account_id', b.blocked_account_id,
+             'display_name', coalesce(d.display_name, ''),
+             'blocked_at', b.created_at)
+           order by b.created_at desc)
+      from public.player_blocks b
+      left join public.display_names d on d.account_id = b.blocked_account_id
+     where b.blocker_account_id = v_uid
+  ), '[]'::jsonb);
+end;
+$$;
+
+comment on function public.ts_player_blocks_list() is
+  '내가 차단한 플레이어 목록(닉네임 포함, 최근 차단 순).';
+
+revoke all on function public.ts_player_blocks_list() from public, anon;
+grant execute on function public.ts_player_blocks_list() to authenticated;
+
+-- ts_player_blocked_among — 넘긴 계정들 중 나와 어느 방향이든 차단이 걸린 계정만 돌려준다.
+--   게임이 자체 매칭에서 짝을 고를 때 쓴다. 방향은 알려 주지 않는다 — 누가 나를 막았는지까지
+--   드러내지 않으려는 것이다. 한 번에 200개까지.
+create or replace function public.ts_player_blocked_among(p_account_ids uuid[])
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if coalesce(array_length(p_account_ids, 1), 0) > 200 then
+    raise exception 'player_ids_too_many';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(distinct t.id)
+      from unnest(coalesce(p_account_ids, '{}')) as t(id)
+     where t.id is not null and t.id <> v_uid
+       and exists (select 1 from public.player_blocks b
+                    where (b.blocker_account_id = v_uid and b.blocked_account_id = t.id)
+                       or (b.blocker_account_id = t.id and b.blocked_account_id = v_uid))
+  ), '[]'::jsonb);
+end;
+$$;
+
+comment on function public.ts_player_blocked_among(uuid[]) is
+  '넘긴 계정 중 나와 차단이 걸린 계정(방향 무관). 게임 자체 매칭용. 200개까지.';
+
+revoke all on function public.ts_player_blocked_among(uuid[]) from public, anon;
+grant execute on function public.ts_player_blocked_among(uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 플레이어 신고 — player_reports
+--   사유는 게임이 정한 짧은 코드 여러 개(욕설·방해·닉네임 등)라 게임마다 다를 수 있다. 운영 콘솔은
+--   대상별·사유별 횟수를 모아 보여 주고, 운영자가 처리 상태를 적는다.
+--   신고는 증거라 계정이 지워져도 남긴다 — 그래서 FK 없이 계정 번호·유저 ID·닉네임을 그때 값으로 적는다.
+--   채팅 신고면 그 메시지 내용도 그때 값으로 적는다(메시지는 보관 기간이 지나면 지워진다).
+--   같은 상대는 24시간에 한 번, 한 사람이 하루에 보낼 수 있는 신고는 20건.
+-- ---------------------------------------------------------------------------
+create table if not exists public.player_reports (
+  id                    uuid primary key default gen_random_uuid(),
+  reporter_account_id   uuid not null,
+  reporter_user_id      text not null default '',
+  target_account_id     uuid not null,
+  target_user_id        text not null default '',
+  target_display_name   text not null default '',
+  reasons               text[] not null,
+  memo                  text null,
+  chat_message_id       bigint null,
+  chat_content          text null,
+  status                text not null default 'open' check (status in ('open', 'resolved', 'dismissed')),
+  handled_at            timestamptz null,
+  handled_by            text null,
+  handled_note          text null,
+  created_at            timestamptz not null default now()
+);
+
+create index if not exists player_reports_target_idx   on public.player_reports (target_account_id, created_at desc);
+create index if not exists player_reports_reporter_idx on public.player_reports (reporter_account_id, created_at desc);
+create index if not exists player_reports_status_idx   on public.player_reports (status, created_at desc);
+
+comment on table public.player_reports is
+  '플레이어 신고. 증거라 계정 삭제·전체 초기화에도 남긴다. 운영 콘솔이 처리 상태(open·resolved·dismissed)를 적는다.';
+
+alter table public.player_reports enable row level security;
+revoke all on table public.player_reports from anon, authenticated;
+
+create or replace function public.ts_player_report(
+  p_target_account_id uuid,
+  p_reasons           text[],
+  p_memo              text   default null,
+  p_chat_message_id   bigint default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid     uuid := auth.uid();
+  v_reasons text[];
+  v_memo    text;
+  v_chat    text;
+  v_id      uuid;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_target_account_id is null then
+    raise exception 'player_target_required';
+  end if;
+  if p_target_account_id = v_uid then
+    raise exception 'player_target_self';
+  end if;
+  if not exists (select 1 from auth.users where id = p_target_account_id) then
+    raise exception 'player_not_found';
+  end if;
+
+  -- 사유: 1~10개, 각 1~40자, 같은 사유는 하나로.
+  select array_agg(distinct btrim(r)) into v_reasons
+    from unnest(coalesce(p_reasons, '{}')) as r
+   where r is not null and btrim(r) <> '';
+  if v_reasons is null or array_length(v_reasons, 1) > 10
+     or exists (select 1 from unnest(v_reasons) r where char_length(r) > 40) then
+    raise exception 'player_report_reason_invalid';
+  end if;
+
+  v_memo := nullif(btrim(coalesce(p_memo, '')), '');
+  if v_memo is not null and char_length(v_memo) > 500 then
+    raise exception 'player_report_memo_too_long';
+  end if;
+
+  if p_chat_message_id is not null then
+    select content into v_chat from public.chat_messages
+     where id = p_chat_message_id and account_id = p_target_account_id and not is_notice;
+    if not found then
+      raise exception 'player_report_message_invalid';
+    end if;
+  end if;
+
+  -- 같은 사람이 동시에 두 번 눌러도 한 건만 들어가게 신고자 단위로 줄 세운다.
+  perform pg_advisory_xact_lock(hashtextextended('ts_player_report:' || v_uid::text, 0));
+
+  if exists (select 1 from public.player_reports
+              where reporter_account_id = v_uid and target_account_id = p_target_account_id
+                and created_at > now() - interval '24 hours') then
+    raise exception 'player_report_too_soon';
+  end if;
+  if (select count(*) from public.player_reports
+       where reporter_account_id = v_uid and created_at > now() - interval '24 hours') >= 20 then
+    raise exception 'player_report_limit_reached';
+  end if;
+
+  insert into public.player_reports (
+    reporter_account_id, reporter_user_id, target_account_id, target_user_id, target_display_name,
+    reasons, memo, chat_message_id, chat_content)
+  values (
+    v_uid,
+    coalesce((select user_id from public.user_profiles where account_id = v_uid), v_uid::text),
+    p_target_account_id,
+    coalesce((select user_id from public.user_profiles where account_id = p_target_account_id), p_target_account_id::text),
+    coalesce((select display_name from public.display_names where account_id = p_target_account_id), ''),
+    v_reasons, v_memo, p_chat_message_id, v_chat)
+  returning id into v_id;
+
+  return jsonb_build_object('report_id', v_id);
+end;
+$$;
+
+comment on function public.ts_player_report(uuid, text[], text, bigint) is
+  '플레이어 신고. 사유 1~10개(각 40자), 메모 500자, 채팅 메시지 id 를 주면 내용을 함께 남긴다. 같은 상대 24시간 1회·하루 20건.';
+
+revoke all on function public.ts_player_report(uuid, text[], text, bigint) from public, anon;
+grant execute on function public.ts_player_report(uuid, text[], text, bigint) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 운영 콘솔 — 신고 목록·대상별 모음·처리 상태·플레이어별 요약. service_role 전용.
+-- ---------------------------------------------------------------------------
+
+-- ts_admin_player_reports_list — 신고 목록(최근 순). p_status 가 null 이면 전부.
+--   p_target·p_reporter 는 계정 번호나 유저 ID — 플레이어 상세에서 그 사람 것만 볼 때 쓴다.
+create or replace function public.ts_admin_player_reports_list(
+  p_status   text default 'open',
+  p_target   text default null,
+  p_reporter text default null,
+  p_limit    int  default 50,
+  p_offset   int  default 0
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_limit  int := least(greatest(coalesce(p_limit, 50), 1), 200);
+  v_offset int := greatest(coalesce(p_offset, 0), 0);
+begin
+  if p_status is not null and p_status not in ('open', 'resolved', 'dismissed') then
+    raise exception 'player_report_status_invalid';
+  end if;
+
+  return (
+    with f as (
+      select r.*
+        from public.player_reports r
+       where (p_status is null or r.status = p_status)
+         and (p_target is null or r.target_account_id::text = p_target or r.target_user_id = p_target)
+         and (p_reporter is null or r.reporter_account_id::text = p_reporter or r.reporter_user_id = p_reporter)
+    )
+    select jsonb_build_object(
+      'total', (select count(*) from f),
+      'rows', coalesce((
+        select jsonb_agg(jsonb_build_object(
+                 'id', x.id, 'created_at', x.created_at, 'status', x.status,
+                 'reasons', to_jsonb(x.reasons), 'memo', x.memo,
+                 'chat_message_id', x.chat_message_id, 'chat_content', x.chat_content,
+                 'target_account_id', x.target_account_id, 'target_user_id', x.target_user_id,
+                 'target_display_name', coalesce(dt.display_name, x.target_display_name),
+                 'reporter_account_id', x.reporter_account_id, 'reporter_user_id', x.reporter_user_id,
+                 'reporter_display_name', coalesce(dr.display_name, ''),
+                 'handled_at', x.handled_at, 'handled_by', x.handled_by, 'handled_note', x.handled_note)
+               order by x.created_at desc)
+          from (select * from f order by created_at desc limit v_limit offset v_offset) x
+          left join public.display_names dt on dt.account_id = x.target_account_id
+          left join public.display_names dr on dr.account_id = x.reporter_account_id
+      ), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+
+comment on function public.ts_admin_player_reports_list(text, text, text, int, int) is
+  '신고 목록(최근 순). 상태·대상·신고자로 거른다. service_role 전용.';
+
+revoke all on function public.ts_admin_player_reports_list(text, text, text, int, int) from public, anon, authenticated;
+grant execute on function public.ts_admin_player_reports_list(text, text, text, int, int) to service_role;
+
+-- ts_admin_player_report_targets — 최근 p_days 일 동안 신고받은 플레이어별 모음. 사유별 횟수·처리 안 된 수·
+--   신고한 사람 수(같은 사람이 여러 번 낸 것은 한 명). 처리 안 된 신고가 많은 순.
+create or replace function public.ts_admin_player_report_targets(p_days int default 30, p_limit int default 50)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with f as (
+    select * from public.player_reports
+     where created_at > now() - make_interval(days => least(greatest(coalesce(p_days, 30), 1), 3650))
+  ),
+  t as (
+    select target_account_id,
+           max(target_user_id) as target_user_id,
+           count(*) as total,
+           count(*) filter (where status = 'open') as open,
+           count(distinct reporter_account_id) as reporters,
+           max(created_at) as last_at
+      from f group by target_account_id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'target_account_id', t.target_account_id,
+           'target_user_id', t.target_user_id,
+           'target_display_name', coalesce(d.display_name,
+              (select f2.target_display_name from f f2 where f2.target_account_id = t.target_account_id
+                order by f2.created_at desc limit 1), ''),
+           'total', t.total, 'open', t.open, 'reporters', t.reporters, 'last_at', t.last_at,
+           'by_reason', (select jsonb_object_agg(x.reason, x.n) from (
+                           select r as reason, count(*) as n
+                             from f f3, unnest(f3.reasons) r
+                            where f3.target_account_id = t.target_account_id
+                            group by r) x))
+         order by t.open desc, t.total desc, t.last_at desc), '[]'::jsonb)
+    from (select * from t order by open desc, total desc, last_at desc
+           limit least(greatest(coalesce(p_limit, 50), 1), 200)) t
+    left join public.display_names d on d.account_id = t.target_account_id;
+$$;
+
+comment on function public.ts_admin_player_report_targets(int, int) is
+  '최근 p_days 일 신고받은 플레이어별 모음(사유별 횟수·처리 안 된 수·신고한 사람 수). service_role 전용.';
+
+revoke all on function public.ts_admin_player_report_targets(int, int) from public, anon, authenticated;
+grant execute on function public.ts_admin_player_report_targets(int, int) to service_role;
+
+-- ts_admin_player_report_set_status — 신고 처리 상태를 적는다(여러 건 한 번에). 되돌리기(open)도 된다.
+create or replace function public.ts_admin_player_report_set_status(
+  p_ids    uuid[],
+  p_status text,
+  p_note   text default null,
+  p_by     text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v_n int;
+begin
+  if p_status not in ('open', 'resolved', 'dismissed') then
+    raise exception 'player_report_status_invalid';
+  end if;
+  if coalesce(array_length(p_ids, 1), 0) = 0 then
+    raise exception 'player_report_ids_required';
+  end if;
+
+  update public.player_reports
+     set status       = p_status,
+         handled_at   = case when p_status = 'open' then null else now() end,
+         handled_by   = case when p_status = 'open' then null else p_by end,
+         handled_note = case when p_status = 'open' then null else nullif(btrim(coalesce(p_note, '')), '') end
+   where id = any(p_ids);
+  get diagnostics v_n = row_count;
+
+  return jsonb_build_object('updated', v_n);
+end;
+$$;
+
+comment on function public.ts_admin_player_report_set_status(uuid[], text, text, text) is
+  '신고 처리 상태 변경(open·resolved·dismissed). service_role 전용.';
+
+revoke all on function public.ts_admin_player_report_set_status(uuid[], text, text, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_player_report_set_status(uuid[], text, text, text) to service_role;
+
+-- ts_admin_player_safety_summary — 플레이어 상세용. 받은 신고(사유별)·보낸 신고 수, 차단한·차단당한 수.
+create or replace function public.ts_admin_player_safety_summary(p_account_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'reports_received', (select count(*) from public.player_reports where target_account_id = p_account_id),
+    'reports_received_open', (select count(*) from public.player_reports where target_account_id = p_account_id and status = 'open'),
+    'reports_by_reason', coalesce((select jsonb_object_agg(x.reason, x.n) from (
+                            select r as reason, count(*) as n
+                              from public.player_reports p, unnest(p.reasons) r
+                             where p.target_account_id = p_account_id group by r) x), '{}'::jsonb),
+    'reports_sent', (select count(*) from public.player_reports where reporter_account_id = p_account_id),
+    'blocking', (select count(*) from public.player_blocks where blocker_account_id = p_account_id),
+    'blocked_by', (select count(*) from public.player_blocks where blocked_account_id = p_account_id)
+  );
+$$;
+
+comment on function public.ts_admin_player_safety_summary(uuid) is
+  '플레이어 상세용 신고·차단 요약. service_role 전용.';
+
+revoke all on function public.ts_admin_player_safety_summary(uuid) from public, anon, authenticated;
+grant execute on function public.ts_admin_player_safety_summary(uuid) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 공개 데이터 — player_public_data
+--   다른 플레이어에게 보여 줄 값(대표 캐릭터·모드별 기록 등)을 플레이어가 자기 몫만 JSON 객체로 써 두고,
+--   다른 플레이어가 계정 번호로 읽는다. 무엇을 넣을지는 게임이 정하고 서버는 해석하지 않는다.
+--   쓸 때마다 통째로 바꾼다(16KB 까지). 나를 차단한 사람에게는 보이지 않는다.
+--   계정을 지우면 FK 로 함께 지워진다.
+-- ---------------------------------------------------------------------------
+create table if not exists public.player_public_data (
+  account_id uuid primary key references auth.users (id) on delete cascade,
+  data       jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+comment on table public.player_public_data is
+  '플레이어 공개 데이터(게임이 정한 JSON 객체). 본인만 쓰고 다른 플레이어가 읽는다. 클라이언트 직접 접근 없음.';
+
+alter table public.player_public_data enable row level security;
+revoke all on table public.player_public_data from anon, authenticated;
+
+create or replace function public.ts_public_data_set(p_data jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_at  timestamptz;
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_data is null or jsonb_typeof(p_data) <> 'object' then
+    raise exception 'public_data_invalid';
+  end if;
+  if octet_length(p_data::text) > 16384 then
+    raise exception 'public_data_too_large';
+  end if;
+
+  insert into public.player_public_data (account_id, data, updated_at)
+  values (v_uid, p_data, now())
+  on conflict (account_id) do update set data = excluded.data, updated_at = excluded.updated_at
+  returning updated_at into v_at;
+
+  return jsonb_build_object('updated_at', v_at);
+end;
+$$;
+
+comment on function public.ts_public_data_set(jsonb) is
+  '내 공개 데이터를 통째로 바꾼다. JSON 객체, 16KB 까지.';
+
+revoke all on function public.ts_public_data_set(jsonb) from public, anon;
+grant execute on function public.ts_public_data_set(jsonb) to authenticated;
+
+-- ts_public_data_get — 한 플레이어의 공개 데이터와 닉네임. 써 둔 것이 없으면 빈 객체.
+--   그 플레이어가 나를 차단했거나 계정이 없으면 player_not_found — 둘을 가르지 않는다.
+create or replace function public.ts_public_data_get(p_account_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_account_id is null then
+    raise exception 'player_target_required';
+  end if;
+  if not exists (select 1 from auth.users where id = p_account_id)
+     or exists (select 1 from public.player_blocks where blocker_account_id = p_account_id and blocked_account_id = v_uid) then
+    raise exception 'player_not_found';
+  end if;
+
+  return jsonb_build_object(
+    'account_id', p_account_id,
+    'display_name', coalesce((select display_name from public.display_names where account_id = p_account_id), ''),
+    'data', coalesce((select data from public.player_public_data where account_id = p_account_id), '{}'::jsonb),
+    'updated_at', (select updated_at from public.player_public_data where account_id = p_account_id)
+  );
+end;
+$$;
+
+comment on function public.ts_public_data_get(uuid) is
+  '플레이어 공개 데이터 읽기(닉네임 포함). 나를 차단했거나 없는 계정이면 player_not_found.';
+
+revoke all on function public.ts_public_data_get(uuid) from public, anon;
+grant execute on function public.ts_public_data_get(uuid) to authenticated;
+
 notify pgrst, 'reload schema';
 
 
@@ -15674,6 +16314,8 @@ begin
   if p_target = p_inviter then
     return;  -- 방장 자신은 초대가 아니라 참가다.
   end if;
+
+  perform public.ts_player_block_guard(p_inviter, p_target);
 
   v_cfg := public.ts_match_lobby_settings();
 
@@ -15879,6 +16521,7 @@ begin
   -- 초대받을 때는 자리가 있었어도 그사이 다른 사람들이 먼저 수락했을 수 있다. 수락하는 이 시점에
   -- 다시 센다 — 안 그러면 대기 초대가 정원보다 많을 때 먼저 누른 순서대로 정원을 넘어 들어간다.
   if p_accept then
+    perform public.ts_player_block_guard(v_uid, v_lobby.host_account_id);
     select count(*) into v_accepted from public.match_lobby_members
      where lobby_id = p_lobby_id and status = 'accepted';
     if v_accepted >= v_lobby.max_members then
@@ -18735,6 +19378,15 @@ grant execute on function public.ts_friend_request_cancel(uuid)                 
 grant execute on function public.ts_friends_list()                                   to authenticated;
 grant execute on function public.ts_friend_remove(uuid)                              to authenticated;
 grant execute on function public.ts_friend_limits()                                   to authenticated;
+
+-- 차단·신고
+grant execute on function public.ts_player_block(uuid)                               to authenticated;
+grant execute on function public.ts_player_unblock(uuid)                             to authenticated;
+grant execute on function public.ts_player_blocks_list()                             to authenticated;
+grant execute on function public.ts_player_blocked_among(uuid[])                     to authenticated;
+grant execute on function public.ts_player_report(uuid, text[], text, bigint)        to authenticated;
+grant execute on function public.ts_public_data_set(jsonb)                           to authenticated;
+grant execute on function public.ts_public_data_get(uuid)                            to authenticated;
 
 -- 매치 로비(초대)
 grant execute on function public.ts_match_lobby_create(text, uuid[], text, int, jsonb) to authenticated;

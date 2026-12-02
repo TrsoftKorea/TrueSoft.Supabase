@@ -48,6 +48,10 @@ async Task OnAccept(FriendRequestSummary request)
 
 `FriendFailMessage`는 게임이 만드는 함수입니다. 아래 제한 사유와 [전체 카탈로그](/guide/api/fail-reasons)를 보고 안내 문구를 붙이세요.
 
+## 차단한 사이 {#blocked}
+
+[차단](/guide/block/)한 사이에는 어느 쪽에서도 친구 요청을 보낼 수 없고, 차단하는 순간 친구 관계도 끊깁니다. 나를 차단한 사람은 닉네임 검색에 나오지 않습니다.
+
 ## 새 요청은 폴링으로 확인합니다 {#polling}
 
 실시간 알림이 아닙니다. [받은 요청 목록](/guide/friend/requests-list)을 원하는 주기로 직접 불러 배지·알림을 표시하세요.

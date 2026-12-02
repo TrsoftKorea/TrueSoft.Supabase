@@ -25,6 +25,8 @@ if (r.IsSuccess)
 |--------|------|
 | `SupabaseReason.FriendRequestNotFound` | 해당 요청이 없거나 본인이 받는 쪽이 아닙니다 |
 | `SupabaseReason.FriendRequestNotPending` | 이미 처리된 요청입니다 |
+| `SupabaseReason.PlayerBlocked` | 내가 차단한 플레이어입니다. [차단 해제](/guide/block/unblock) 뒤에 할 수 있습니다 |
+| `SupabaseReason.BlockedByPlayer` | 상대가 나를 차단했습니다 |
 
 **실사용 예시**
 

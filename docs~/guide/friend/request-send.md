@@ -41,6 +41,8 @@ ShowToast(r.Data.Accepted ? "서로 요청이 있어 바로 친구가 되었습�
 | `SupabaseReason.FriendSelfRequest` | 자기 자신에게 보내려 했습니다 |
 | `SupabaseReason.FriendAlreadyFriends` | 이미 친구입니다 |
 | `SupabaseReason.FriendRequestAlreadySent` | 이미 보낸 요청이 대기 중입니다 |
+| `SupabaseReason.PlayerBlocked` | 내가 차단한 플레이어입니다. [차단 해제](/guide/block/unblock) 뒤에 할 수 있습니다 |
+| `SupabaseReason.BlockedByPlayer` | 상대가 나를 차단했습니다 |
 
 **실사용 예시**
 

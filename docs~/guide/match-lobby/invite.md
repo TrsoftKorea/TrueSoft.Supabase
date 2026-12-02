@@ -26,6 +26,8 @@ if (r.IsSuccess)
 | `SupabaseReason.MatchLobbyNotFound` | 해당 로비가 없거나 호스트가 아닙니다 |
 | `SupabaseReason.MatchLobbyNotOpen` | 로비가 이미 시작됐거나 취소·만료되었습니다 |
 | `SupabaseReason.MatchLobbyInviteLimitReached` | 상대가 떠안고 있는 대기 초대가 상한에 도달했습니다 |
+| `SupabaseReason.PlayerBlocked` | 내가 차단한 플레이어입니다. [차단 해제](/guide/block/unblock) 뒤에 할 수 있습니다 |
+| `SupabaseReason.BlockedByPlayer` | 상대가 나를 차단했습니다 |
 | `SupabaseReason.MatchLobbyInviteTooFast` | 연속 초대 최소 간격을 지키지 않았습니다 |
 | `SupabaseReason.MatchLobbyFull` | 로비 정원이 가득 찼습니다 |
 

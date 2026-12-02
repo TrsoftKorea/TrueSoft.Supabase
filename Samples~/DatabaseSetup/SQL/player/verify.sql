@@ -116,6 +116,9 @@ from (
       ('match_results'),
       ('friend_requests'),
       ('friend_settings'),
+      ('player_blocks'),
+      ('player_reports'),
+      ('player_public_data'),
       ('match_lobbies'),
       ('match_lobby_members'),
       ('match_lobby_settings')
@@ -245,7 +248,19 @@ from (
       ('ts_admin_leaderboard_update_column'),
       ('ts_admin_leaderboard_drop_column'),
       ('ts_admin_leaderboard_attach_column'),
-      ('ts_admin_leaderboard_detach_column')
+      ('ts_admin_leaderboard_detach_column'),
+      ('ts_player_block_guard'),
+      ('ts_player_block'),
+      ('ts_player_unblock'),
+      ('ts_player_blocks_list'),
+      ('ts_player_blocked_among'),
+      ('ts_player_report'),
+      ('ts_admin_player_reports_list'),
+      ('ts_admin_player_report_targets'),
+      ('ts_admin_player_report_set_status'),
+      ('ts_admin_player_safety_summary'),
+      ('ts_public_data_set'),
+      ('ts_public_data_get')
   ) as exp(name)
   left join lateral (
     select p.oid
@@ -507,6 +522,8 @@ from (
       'ts_match_lobby_leave', 'ts_match_lobby_list_my', 'ts_match_lobby_respond',
       'ts_match_lobby_set_member_meta', 'ts_match_lobby_start', 'ts_match_report_result',
       'ts_match_report_solo_result', 'ts_match_stats', 'ts_my_server_id', 'ts_my_withdrawal_status',
+      'ts_player_block', 'ts_player_blocked_among', 'ts_player_blocks_list', 'ts_player_report', 'ts_player_unblock',
+      'ts_public_data_get', 'ts_public_data_set',
       'ts_push_preferences_get', 'ts_push_preferences_set', 'ts_push_register', 'ts_push_unregister',
       'ts_remote_config_get', 'ts_request_limit_check', 'ts_request_limit_ping',
       'ts_request_withdrawal', 'ts_server_now', 'ts_session_heartbeat', 'ts_support_unread_count',

@@ -94,6 +94,69 @@ namespace TrueBase.Unity
             return await _friend.GetLimitsAsync(token);
         }
 
+        public async Task<SupabaseResult> BlockAsync(string targetAccountId)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.BlockAsync(token, targetAccountId);
+        }
+
+        public async Task<SupabaseResult> UnblockAsync(string targetAccountId)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.UnblockAsync(token, targetAccountId);
+        }
+
+        public async Task<SupabaseResult<IReadOnlyList<BlockedPlayer>>> ListBlocksAsync()
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult<IReadOnlyList<BlockedPlayer>>.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.ListBlocksAsync(token);
+        }
+
+        public async Task<SupabaseResult<IReadOnlyList<string>>> GetBlockedAmongAsync(IEnumerable<string> accountIds)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult<IReadOnlyList<string>>.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.GetBlockedAmongAsync(token, accountIds);
+        }
+
+        public async Task<SupabaseResult> ReportAsync(string targetAccountId, IEnumerable<string> reasons, string memo, long? chatMessageId)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.ReportAsync(token, targetAccountId, reasons, memo, chatMessageId);
+        }
+
+        public async Task<SupabaseResult> SetPublicDataAsync<T>(T data)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.SetPublicDataAsync(token, data);
+        }
+
+        public async Task<SupabaseResult<PlayerPublicData<T>>> GetPublicDataAsync<T>(string accountId)
+        {
+            var token = RequireToken(_sessionGetter?.Invoke());
+            if (token == null)
+                return SupabaseResult<PlayerPublicData<T>>.Fail(SupabaseErrorCode.NotSignedIn);
+
+            return await _friend.GetPublicDataAsync<T>(token, accountId);
+        }
+
         /// <summary>세션에서 액세스 토큰을 추출합니다. 세션이 null이거나 토큰이 비어 있으면 null.</summary>
         private static string RequireToken(SupabaseSession session)
         {

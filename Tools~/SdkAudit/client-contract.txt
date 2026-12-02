@@ -117,3 +117,10 @@ rpc ts_remote_config_get p_keys
 rpc ts_legal_consent_get
 rpc ts_legal_consent_save p_age_confirmed,p_privacy_version,p_terms_version
 rpc ts_legal_versions
+rpc ts_player_block p_target_account_id
+rpc ts_player_blocked_among p_account_ids
+rpc ts_player_blocks_list
+rpc ts_player_report p_chat_message_id,p_memo,p_reasons,p_target_account_id
+rpc ts_player_unblock p_target_account_id
+rpc ts_public_data_get p_account_id
+rpc ts_public_data_set p_data

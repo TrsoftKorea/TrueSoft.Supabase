@@ -471,6 +471,51 @@ namespace TrueBase.Core.Common
         /// <summary>친구 제한값 설정 행이 없습니다. DB 설치가 깨진 상태입니다.</summary>
         public const string FriendSettingsMissing = "friend_settings_missing";
 
+        /// <summary>차단·신고 대상 계정이 지정되지 않았습니다.</summary>
+        public const string PlayerTargetRequired = "player_target_required";
+
+        /// <summary>자기 자신을 차단·신고하려 했습니다.</summary>
+        public const string PlayerTargetSelf = "player_target_self";
+
+        /// <summary>대상 계정이 없습니다. 탈퇴한 플레이어일 수 있습니다.</summary>
+        public const string PlayerNotFound = "player_not_found";
+
+        /// <summary>내가 차단한 플레이어라 친구 요청·초대를 할 수 없습니다.</summary>
+        public const string PlayerBlocked = "player_blocked";
+
+        /// <summary>상대가 나를 차단해 친구 요청·초대를 할 수 없습니다.</summary>
+        public const string BlockedByPlayer = "blocked_by_player";
+
+        /// <summary>차단할 수 있는 수(500명)를 넘었습니다.</summary>
+        public const string PlayerBlockLimitReached = "player_block_limit_reached";
+
+        /// <summary>차단하지 않은 플레이어의 차단을 풀려 했습니다.</summary>
+        public const string PlayerBlockNotFound = "player_block_not_found";
+
+        /// <summary>한 번에 확인할 수 있는 계정 수(200개)를 넘었습니다.</summary>
+        public const string PlayerIdsTooMany = "player_ids_too_many";
+
+        /// <summary>신고 사유가 없거나, 10개를 넘거나, 40자를 넘는 사유가 있습니다.</summary>
+        public const string PlayerReportReasonInvalid = "player_report_reason_invalid";
+
+        /// <summary>신고 메모가 500자를 넘습니다.</summary>
+        public const string PlayerReportMemoTooLong = "player_report_memo_too_long";
+
+        /// <summary>같은 플레이어를 24시간 안에 이미 신고했습니다.</summary>
+        public const string PlayerReportTooSoon = "player_report_too_soon";
+
+        /// <summary>24시간 동안 보낼 수 있는 신고(20건)를 넘었습니다.</summary>
+        public const string PlayerReportLimitReached = "player_report_limit_reached";
+
+        /// <summary>함께 넘긴 채팅 메시지가 없거나 신고 대상이 보낸 메시지가 아닙니다.</summary>
+        public const string PlayerReportMessageInvalid = "player_report_message_invalid";
+
+        /// <summary>공개 데이터가 비었거나 JSON 객체로 바뀌지 않는 값입니다.</summary>
+        public const string PublicDataInvalid = "public_data_invalid";
+
+        /// <summary>공개 데이터가 16KB 를 넘습니다.</summary>
+        public const string PublicDataTooLarge = "public_data_too_large";
+
         /// <summary>상대가 떠안고 있는 대기 초대가 상한에 도달했습니다.</summary>
         public const string MatchLobbyInviteLimitReached = "match_lobby_invite_limit_reached";
 

@@ -17,12 +17,12 @@ https://github.com/trsoftkorea/TrueSoft.Supabase.git
 
 SDK가 사용하는 Newtonsoft.Json 패키지는 함께 설치됩니다.
 
-## 판 고르기 {#version}
+## 버전 고르기 {#version}
 
-주소 끝에 `#v` 와 판 번호를 붙이면 그 판을 받습니다. 붙이지 않으면 가장 최신 판을 받습니다. 판마다 달라지는 점은 [업데이트 내역](/guide/updates)을 참고하세요.
+주소 끝에 `#v` 와 버전 번호를 붙이면 그 버전을 받습니다. 붙이지 않으면 가장 최신 버전을 받습니다. 버전마다 달라지는 점은 [업데이트 내역](/guide/updates)을 참고하세요.
 
 ```
 https://github.com/trsoftkorea/TrueSoft.Supabase.git#v0.1.1
 ```
 
-이미 설치한 게임은 `Packages/manifest.json` 의 `com.truesoft.supabase` 주소 끝 판 번호를 바꾸면 그 판으로 옮겨 갑니다. 판 번호 없이 설치했으면 `Packages/packages-lock.json` 이 받은 시점의 판에 묶여 있어 최신 판이 나와도 저절로 바뀌지 않습니다.
+이미 설치한 게임은 `Packages/manifest.json` 의 `com.truesoft.supabase` 주소 끝 버전 번호를 바꾸면 그 버전으로 옮겨 갑니다. 버전 번호 없이 설치했으면 `Packages/packages-lock.json` 이 받은 시점의 버전에 묶여 있어 최신 버전이 나와도 저절로 바뀌지 않습니다.

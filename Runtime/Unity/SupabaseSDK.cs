@@ -345,6 +345,13 @@ namespace TrueBase.Unity
             public const string FriendsList = "Supabase.Friend.List";
             public const string FriendRemove = "Supabase.Friend.Remove";
             public const string FriendLimits = "Supabase.Friend.Limits";
+            public const string PlayerBlock = "Supabase.Player.Block";
+            public const string PlayerUnblock = "Supabase.Player.Unblock";
+            public const string PlayerBlocksList = "Supabase.Player.BlocksList";
+            public const string PlayerBlockedAmong = "Supabase.Player.BlockedAmong";
+            public const string PlayerReport = "Supabase.Player.Report";
+            public const string PublicDataSet = "Supabase.Player.PublicDataSet";
+            public const string PublicDataGet = "Supabase.Player.PublicDataGet";
             public const string MatchLobbyCreate = "Supabase.MatchLobby.Create";
             public const string MatchLobbyInvite = "Supabase.MatchLobby.Invite";
             public const string MatchLobbyRespond = "Supabase.MatchLobby.Respond";
@@ -2077,6 +2084,17 @@ namespace TrueBase.Unity
                 case SupabaseErrorCode.FriendPendingLimitReached:
                 case SupabaseErrorCode.FriendRequestTooFast:
 
+                // 차단·신고 — 상대나 내가 차단한 사이, 이미 신고함, 하루 한도, 탈퇴한 상대 등 플레이어 상태로 정상 발생.
+                // 사유 목록·대상 계정·채팅 메시지 id 가 틀린 것은 게임이 넘기는 값이라 여기 넣지 않는다.
+                case SupabaseErrorCode.PlayerNotFound:
+                case SupabaseErrorCode.PlayerBlocked:
+                case SupabaseErrorCode.BlockedByPlayer:
+                case SupabaseErrorCode.PlayerBlockLimitReached:
+                case SupabaseErrorCode.PlayerBlockNotFound:
+                case SupabaseErrorCode.PlayerReportMemoTooLong:
+                case SupabaseErrorCode.PlayerReportTooSoon:
+                case SupabaseErrorCode.PlayerReportLimitReached:
+
                 // 매치 로비 — 정원 초과·이미 시작/취소됨·응답할 초대가 없어짐 등 레이스로 정상 발생
                 case SupabaseErrorCode.MatchLobbyInviteLimitReached:
                 case SupabaseErrorCode.MatchLobbyInviteTooFast:
@@ -3278,6 +3296,146 @@ namespace TrueBase.Unity
             var r = await RemoveFriendAsync(friendAccountId);
             LogApiResult(ApiLogTags.FriendRemove, r.IsSuccess, r.ErrorCode, errorOnFail: !IsExpectedFailureReason(r.ErrorCode));
             return r;
+        }
+
+        /// <summary>
+        /// <c>ts_player_block</c> — 플레이어를 차단합니다. 친구 관계·오가던 친구 요청·대기 중인 로비 초대가 함께 정리되고,
+        /// 그 뒤로 서로 친구 요청·초대를 할 수 없으며 그 플레이어의 채팅이 내려오지 않습니다. 이미 차단했으면 그대로 성공.
+        /// </summary>
+        public static async Task<SupabaseResult> BlockPlayerAsync(string accountId)
+        {
+            var ready = await EnsureReadySessionAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.BlockAsync(accountId);
+        }
+
+        /// <inheritdoc cref="BlockPlayerAsync"/>
+        public static async Task<SupabaseResult> TryBlockPlayerAsync(string accountId)
+        {
+            var r = await BlockPlayerAsync(accountId);
+            LogApiResult(ApiLogTags.PlayerBlock, r.IsSuccess, r.ErrorCode, errorOnFail: !IsExpectedFailureReason(r.ErrorCode));
+            return r;
+        }
+
+        /// <summary><c>ts_player_unblock</c> — 차단을 풉니다. 차단 때 끊긴 친구 관계는 되살아나지 않습니다.</summary>
+        public static async Task<SupabaseResult> UnblockPlayerAsync(string accountId)
+        {
+            var ready = await EnsureReadySessionAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.UnblockAsync(accountId);
+        }
+
+        /// <inheritdoc cref="UnblockPlayerAsync"/>
+        public static async Task<SupabaseResult> TryUnblockPlayerAsync(string accountId)
+        {
+            var r = await UnblockPlayerAsync(accountId);
+            LogApiResult(ApiLogTags.PlayerUnblock, r.IsSuccess, r.ErrorCode, errorOnFail: !IsExpectedFailureReason(r.ErrorCode));
+            return r;
+        }
+
+        /// <summary><c>ts_player_blocks_list</c> — 내가 차단한 플레이어 목록(최근 차단 순).</summary>
+        public static async Task<SupabaseResult<IReadOnlyList<BlockedPlayer>>> GetBlockedPlayersAsync()
+        {
+            var ready = await EnsureReadySessionForReadAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult<IReadOnlyList<BlockedPlayer>>.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.ListBlocksAsync();
+        }
+
+        /// <inheritdoc cref="GetBlockedPlayersAsync"/>
+        public static async Task<SupabaseResult<IReadOnlyList<BlockedPlayer>>> TryGetBlockedPlayersAsync()
+        {
+            var r = await GetBlockedPlayersAsync();
+            return LogAndReturnResult(ApiLogTags.PlayerBlocksList, r);
+        }
+
+        /// <summary>
+        /// <c>ts_player_blocked_among</c> — 넘긴 계정 중 나와 어느 쪽이든 차단이 걸린 계정만 돌려줍니다.
+        /// 게임이 자체 매칭에서 짝을 고를 때 씁니다. 누가 누구를 차단했는지는 알려 주지 않습니다. 한 번에 200개까지.
+        /// </summary>
+        public static async Task<SupabaseResult<IReadOnlyList<string>>> GetBlockedAmongAsync(IEnumerable<string> accountIds)
+        {
+            var ready = await EnsureReadySessionForReadAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult<IReadOnlyList<string>>.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.GetBlockedAmongAsync(accountIds);
+        }
+
+        /// <inheritdoc cref="GetBlockedAmongAsync"/>
+        public static async Task<SupabaseResult<IReadOnlyList<string>>> TryGetBlockedAmongAsync(IEnumerable<string> accountIds)
+        {
+            var r = await GetBlockedAmongAsync(accountIds);
+            return LogAndReturnResult(ApiLogTags.PlayerBlockedAmong, r);
+        }
+
+        /// <summary>
+        /// <c>ts_player_report</c> — 플레이어를 신고합니다. 사유는 게임이 정한 짧은 코드(1~10개, 각 40자)이고 운영 콘솔에 그대로 보입니다.
+        /// 채팅 메시지 id 를 넘기면 그 메시지 내용이 신고와 함께 남습니다. 같은 상대는 24시간에 한 번, 하루 20건까지.
+        /// </summary>
+        public static async Task<SupabaseResult> ReportPlayerAsync(
+            string accountId, IEnumerable<string> reasons, string memo = null, long? chatMessageId = null)
+        {
+            var ready = await EnsureReadySessionAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.ReportAsync(accountId, reasons, memo, chatMessageId);
+        }
+
+        /// <inheritdoc cref="ReportPlayerAsync"/>
+        public static async Task<SupabaseResult> TryReportPlayerAsync(
+            string accountId, IEnumerable<string> reasons, string memo = null, long? chatMessageId = null)
+        {
+            var r = await ReportPlayerAsync(accountId, reasons, memo, chatMessageId);
+            LogApiResult(ApiLogTags.PlayerReport, r.IsSuccess, r.ErrorCode, errorOnFail: !IsExpectedFailureReason(r.ErrorCode));
+            return r;
+        }
+
+        /// <summary>
+        /// <c>ts_public_data_set</c> — 다른 플레이어에게 보여 줄 내 공개 데이터를 통째로 바꿉니다. <typeparamref name="T"/>는 게임이 정한
+        /// 꼴이고 JSON 객체로 바뀌어야 합니다. 16KB 까지. 나를 차단한 플레이어에게는 보이지 않습니다.
+        /// </summary>
+        public static async Task<SupabaseResult> SetPublicDataAsync<T>(T data)
+        {
+            var ready = await EnsureReadySessionAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.SetPublicDataAsync(data);
+        }
+
+        /// <inheritdoc cref="SetPublicDataAsync{T}"/>
+        public static async Task<SupabaseResult> TrySetPublicDataAsync<T>(T data)
+        {
+            var r = await SetPublicDataAsync(data);
+            LogApiResult(ApiLogTags.PublicDataSet, r.IsSuccess, r.ErrorCode, errorOnFail: !IsExpectedFailureReason(r.ErrorCode));
+            return r;
+        }
+
+        /// <summary>
+        /// <c>ts_public_data_get</c> — 플레이어의 공개 데이터와 닉네임을 읽습니다. 써 둔 것이 없으면 빈 객체로 만든 <typeparamref name="T"/>.
+        /// 그 플레이어가 나를 차단했거나 탈퇴했으면 <see cref="SupabaseReason.PlayerNotFound"/>로 실패합니다.
+        /// </summary>
+        public static async Task<SupabaseResult<PlayerPublicData<T>>> GetPublicDataAsync<T>(string accountId)
+        {
+            var ready = await EnsureReadySessionForReadAsync();
+            if (!ready.IsSuccess)
+                return SupabaseResult<PlayerPublicData<T>>.Fail(ready.ErrorCode ?? SupabaseErrorCode.NotSignedIn);
+
+            return await Friend.GetPublicDataAsync<T>(accountId);
+        }
+
+        /// <inheritdoc cref="GetPublicDataAsync{T}"/>
+        public static async Task<SupabaseResult<PlayerPublicData<T>>> TryGetPublicDataAsync<T>(string accountId)
+        {
+            var r = await GetPublicDataAsync<T>(accountId);
+            return LogAndReturnResult(ApiLogTags.PublicDataGet, r);
         }
 
         /// <summary>

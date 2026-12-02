@@ -641,6 +641,39 @@ namespace TrueBase.Unity
         public static Task<SupabaseResult<FriendLimits>> GetFriendLimitsAsync() =>
             SupabaseSDK.TryGetFriendLimitsAsync();
 
+        // ── 차단·신고 ──
+
+        /// <inheritdoc cref="SupabaseSDK.TryBlockPlayerAsync"/>
+        public static Task<SupabaseResult> BlockPlayerAsync(string accountId) =>
+            SupabaseSDK.TryBlockPlayerAsync(accountId);
+
+        /// <inheritdoc cref="SupabaseSDK.TryUnblockPlayerAsync"/>
+        public static Task<SupabaseResult> UnblockPlayerAsync(string accountId) =>
+            SupabaseSDK.TryUnblockPlayerAsync(accountId);
+
+        /// <inheritdoc cref="SupabaseSDK.TryGetBlockedPlayersAsync"/>
+        public static Task<SupabaseResult<IReadOnlyList<BlockedPlayer>>> GetBlockedPlayersAsync() =>
+            SupabaseSDK.TryGetBlockedPlayersAsync();
+
+        /// <inheritdoc cref="SupabaseSDK.TryGetBlockedAmongAsync"/>
+        public static Task<SupabaseResult<IReadOnlyList<string>>> GetBlockedAmongAsync(IEnumerable<string> accountIds) =>
+            SupabaseSDK.TryGetBlockedAmongAsync(accountIds);
+
+        /// <inheritdoc cref="SupabaseSDK.TryReportPlayerAsync"/>
+        public static Task<SupabaseResult> ReportPlayerAsync(
+            string accountId, IEnumerable<string> reasons, string memo = null, long? chatMessageId = null) =>
+            SupabaseSDK.TryReportPlayerAsync(accountId, reasons, memo, chatMessageId);
+
+        // ── 공개 데이터 ──
+
+        /// <inheritdoc cref="SupabaseSDK.TrySetPublicDataAsync{T}"/>
+        public static Task<SupabaseResult> SetPublicDataAsync<T>(T data) =>
+            SupabaseSDK.TrySetPublicDataAsync(data);
+
+        /// <inheritdoc cref="SupabaseSDK.TryGetPublicDataAsync{T}"/>
+        public static Task<SupabaseResult<PlayerPublicData<T>>> GetPublicDataAsync<T>(string accountId) =>
+            SupabaseSDK.TryGetPublicDataAsync<T>(accountId);
+
         // ── 매치 로비(친구 초대) ─────────────────────────────────────────────────
         //
         // 사람을 초대해 같은 대기방에 모읍니다. 초대 대상은 친구가 아니어도 됩니다. 팀·상대·같은 방인지는

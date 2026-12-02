@@ -9,6 +9,6 @@ Google Play · Apple App Store 결제를 서버 영수증 검증으로 처리하
 - [**사용법**<br><small>구매 버튼부터 아이템 지급까지</small>](/guide/iap/usage)
 - [**상품 정보 조회**<br><small>상점에 가격 보이기</small>](/guide/iap/product-info)
 - [**더 알아보기**<br><small>결제가 확인되는 방식</small>](/guide/iap/advanced)
-- [**버전별 차이**<br><small>유니티 결제 패키지 판별 차이</small>](/guide/iap/versions)
+- [**버전별 차이**<br><small>유니티 결제 패키지 버전별 차이</small>](/guide/iap/versions)
 
 </div>

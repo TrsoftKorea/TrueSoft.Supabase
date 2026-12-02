@@ -244,6 +244,31 @@ bool Handle(SupabaseResult result)
 | `FriendRequestTooFast` | 연속 요청 최소 간격을 지키지 않았습니다 |
 | `FriendSettingsMissing` | 제한값 설정이 DB에 없습니다. 설치가 깨진 상태입니다 |
 
+## 차단 · 신고
+
+| Reason | 설명 |
+|--------|------|
+| `PlayerTargetRequired` | 차단·신고 대상 계정이 지정되지 않았습니다 |
+| `PlayerTargetSelf` | 자기 자신을 차단·신고하려 했습니다 |
+| `PlayerNotFound` | 대상 계정이 없습니다. 탈퇴한 플레이어일 수 있습니다 |
+| `PlayerBlocked` | 내가 차단한 플레이어라 친구 요청·초대를 할 수 없습니다 |
+| `BlockedByPlayer` | 상대가 나를 차단해 친구 요청·초대를 할 수 없습니다 |
+| `PlayerBlockLimitReached` | 차단할 수 있는 수 500명을 넘었습니다 |
+| `PlayerBlockNotFound` | 차단하지 않은 플레이어의 차단을 풀려 했습니다 |
+| `PlayerIdsTooMany` | 한 번에 확인할 수 있는 계정 수 200개를 넘었습니다 |
+| `PlayerReportReasonInvalid` | 신고 사유가 없거나, 10개를 넘거나, 40자를 넘는 사유가 있습니다 |
+| `PlayerReportMemoTooLong` | 신고 메모가 500자를 넘습니다 |
+| `PlayerReportTooSoon` | 같은 플레이어를 24시간 안에 이미 신고했습니다 |
+| `PlayerReportLimitReached` | 24시간 동안 보낼 수 있는 신고 20건을 넘었습니다 |
+| `PlayerReportMessageInvalid` | 함께 넘긴 채팅 메시지가 없거나 신고 대상이 보낸 메시지가 아닙니다 |
+
+## 공개 데이터
+
+| Reason | 설명 |
+|--------|------|
+| `PublicDataInvalid` | 공개 데이터가 비었거나 JSON 객체가 아닙니다 |
+| `PublicDataTooLarge` | 공개 데이터가 16KB를 넘습니다 |
+
 ## 매치 로비
 
 | Reason | 설명 |

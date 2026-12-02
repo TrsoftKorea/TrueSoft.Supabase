@@ -12,7 +12,7 @@
 씬에는 `PlayNanooRuntime` / `PlayNanooLegacyRuntime` 중 하나만 둡니다. `SupabaseRuntime`을 따로 배치하지 않습니다.
 
 ::: warning 0.8.0 전에 샘플로 가져온 게임
-0.8.0부터 병행 런타임은 샘플이 아니라 SDK 안에 들어 있습니다. 판을 올리기 전에 `Assets/Samples/TrueBase/<판>/PlayNANOO Migration` 폴더를 먼저 지우세요. 남겨 두면 같은 이름의 클래스가 둘이 돼 컴파일되지 않습니다. 0.5.1 샘플을 쓰던 씬은 컴포넌트와 설정값이 그대로 이어집니다. 그보다 옛 판 샘플을 쓰던 씬은 컴포넌트가 `Missing`으로 보이니 한 번 다시 넣으세요.
+0.8.0부터 병행 런타임은 샘플이 아니라 SDK 안에 들어 있습니다. 버전을 올리기 전에 `Assets/Samples/TrueBase/<버전>/PlayNANOO Migration` 폴더를 먼저 지우세요. 남겨 두면 같은 이름의 클래스가 둘이 돼 컴파일되지 않습니다. 0.5.1 샘플을 쓰던 씬은 컴포넌트와 설정값이 그대로 이어집니다. 그보다 옛 버전 샘플을 쓰던 씬은 컴포넌트가 `Missing`으로 보이니 한 번 다시 넣으세요.
 :::
 
 ## 운영 콘솔 설정 {#console}

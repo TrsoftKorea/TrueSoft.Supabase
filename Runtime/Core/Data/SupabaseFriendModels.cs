@@ -19,6 +19,9 @@ namespace TrueBase.Core.Data
         /// <summary>상대가 보낸 요청이 대기 중입니다(내가 수락·거절 가능).</summary>
         RequestReceived,
 
+        /// <summary>내가 차단한 플레이어입니다. 차단을 풀어야 친구 요청·초대를 할 수 있습니다.</summary>
+        Blocked,
+
         /// <summary>이 SDK가 모르는 관계입니다. 서버가 SDK보다 새로울 때 나옵니다.</summary>
         Unknown,
     }
@@ -44,6 +47,7 @@ namespace TrueBase.Core.Data
             "friends" => FriendRelation.Friends,
             "request_sent" => FriendRelation.RequestSent,
             "request_received" => FriendRelation.RequestReceived,
+            "blocked" => FriendRelation.Blocked,
             "none" => FriendRelation.None,
             _ => FriendRelation.Unknown,
         };
@@ -115,6 +119,34 @@ namespace TrueBase.Core.Data
         /// <summary>연속 요청 최소 간격(초). 0이면 제한 없음.</summary>
         [JsonProperty("request_cooldown_seconds")]
         public int RequestCooldownSeconds { get; set; }
+    }
+
+    /// <summary>내가 차단한 플레이어 한 명.</summary>
+    public sealed class BlockedPlayer
+    {
+        [JsonProperty("account_id")]
+        public string AccountId { get; set; }
+
+        [JsonProperty("display_name")]
+        public string Name { get; set; }
+
+        /// <summary>차단한 시각.</summary>
+        [JsonProperty("blocked_at")]
+        public DateTimeOffset BlockedAt { get; set; }
+    }
+
+    /// <summary>다른 플레이어의 공개 데이터. <typeparamref name="T"/>는 게임이 정한 공개 데이터 꼴.</summary>
+    public sealed class PlayerPublicData<T>
+    {
+        public string AccountId { get; set; }
+
+        public string Name { get; set; }
+
+        /// <summary>게임이 써 둔 값. 아직 써 둔 것이 없으면 빈 객체에서 만든 <typeparamref name="T"/>(필드는 기본값).</summary>
+        public T Data { get; set; }
+
+        /// <summary>마지막으로 써 둔 시각. 써 둔 적이 없으면 null.</summary>
+        public DateTimeOffset? UpdatedAt { get; set; }
     }
 
     /// <summary><see cref="SupabaseFriendService.ListRequestsAsync"/>의 조회 방향.</summary>

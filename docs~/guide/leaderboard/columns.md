@@ -29,7 +29,7 @@ public sealed partial class GuildLeaderboard : ILeaderboard
 
 생성 파일에는 **메서드가 없습니다.** 속성과 필드 선언뿐이라 SDK가 바뀌어도 깨지지 않고, **DB 컬럼이 바뀔 때만** 다시 생성하면 됩니다. 조작은 전부 `Supabase` 파사드에 있습니다.
 
-::: info partial 이라 덧붙일 수 있습니다
+::: info partial 이라 추가할 수 있습니다
 생성 파일은 건드리지 말고 별도 파일에 같은 이름의 `partial` 클래스를 두어 헬퍼를 추가하세요. 재생성해도 사라지지 않습니다.
 :::
 
