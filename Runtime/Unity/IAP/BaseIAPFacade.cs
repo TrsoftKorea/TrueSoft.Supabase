@@ -251,8 +251,24 @@ namespace TrueBase.Unity
         /// <param name="alreadyGranted">서버가 이 주문을 이미 지급 완료로 표시했으면 true. 중복 지급 방지 판단용.</param>
         /// <param name="pendingOrder">소비(<c>ConfirmPurchase</c>) 대상 주문.</param>
         protected async Task<IAPPurchaseEndInfo> GrantAndConfirmAsync(
-            string productId, string orderId, bool alreadyGranted, PendingOrder pendingOrder)
+            string productId, string orderId, bool alreadyGranted, PendingOrder pendingOrder, bool mailed = false)
         {
+            if (mailed)
+            {
+                // 서버가 결제 상품 우편을 넣었다 — 플레이어가 우편함에서 받는다. 게임 지급 콜백은 부르지 않는다.
+                var c = _storeController;
+                if (c != null)
+                {
+                    c.ConfirmPurchase(pendingOrder);
+                    Debug.Log($"{LogTag} 우편으로 보냄·결제 확정 완료. product={productId}, order={orderId}");
+                }
+                else
+                    Debug.LogWarning($"{LogTag} 우편은 보냈지만 스토어 연결이 없어 결제를 확정하지 못했습니다. product={productId}, order={orderId}");
+                var end = IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Granted, alreadyGranted: alreadyGranted);
+                end.Mailed = true;
+                return end;
+            }
+
             if (OnGrantItemAsync == null)
             {
                 Debug.LogWarning($"{LogTag} OnGrantItemAsync가 설정되지 않았습니다. 구매가 Pending 상태로 남습니다. product={productId}, order={orderId}");

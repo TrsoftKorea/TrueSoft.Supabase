@@ -160,7 +160,7 @@ namespace TrueBase.Unity
                 Debug.LogWarning($"{LogTag} 구매를 거부했습니다{path}. reason={response.reason}, product={productId}");
                 return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
             }
-            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder, response.mailed);
         }
 
 

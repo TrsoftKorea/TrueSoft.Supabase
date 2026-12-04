@@ -175,6 +175,7 @@ interface RequestBody {
   receipt:    string;
   product_id: string;
   bundle_id?: string;
+  mail?:      boolean;
 }
 
 // 번들 ID와 거래 목록은 최상위가 아니라 receipt 안에 있다(애플 문서 responseBody.Receipt).
@@ -251,7 +252,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, reason: "invalid_json" }, 400);
   }
 
-  const { receipt, product_id } = body;
+  const { receipt, product_id, mail } = body;
   if (!receipt || !product_id) {
     return jsonResponse({ ok: false, reason: "missing_fields" }, 400);
   }
@@ -385,10 +386,12 @@ Deno.serve(async (req: Request) => {
     runAfterResponse(fillPriceFromApple(adminClient, transactionId, receiptBundleId, viaSandbox));
   }
 
+  const mailed = mail === true && await sendPurchaseMail(adminClient, transactionId, user.id);
   return jsonResponse({
     ok:               true,
     already_verified: alreadyVerified,
-    already_granted:  alreadyGranted,
+    already_granted:  mailed || alreadyGranted,
+    mailed,
     transaction_id:   transactionId,
     product_id,
     reason:           null,
@@ -452,4 +455,15 @@ function jsonResponse(data: Record<string, unknown>, status = 200): Response {
       "Access-Control-Allow-Headers": "authorization, content-type",
     },
   });
+}
+
+// 우편을 받을 줄 아는 SDK(요청에 mail: true)에만 결제 상품 우편을 넣는다 — 옛 빌드는 게임이 바로 지급한다.
+// 실패하면 mailed=false 로 답해 게임이 바로 지급한다(우편은 같은 처리 안에서만 들어가 반쪽 상태가 없다).
+async function sendPurchaseMail(db: ReturnType<typeof createClient>, token: string, accountId: string): Promise<boolean> {
+  const { data, error } = await db.rpc("ts_purchase_send_mail", { p_purchase_token: token, p_account_id: accountId });
+  if (error) {
+    console.error(`[purchase-mail] ${error.message}`);
+    return false;
+  }
+  return !!(data as { mailed?: boolean } | null)?.mailed;
 }

@@ -281,12 +281,14 @@ type VerifyRequest = {
   jws_token?: string;   // StoreKit 2: jwsRepresentation (iOS 15+)
   product_id?: string;
   bundle_id?: string;
+  mail?: boolean;
 };
 
 type VerifyResponse = {
   ok: boolean;
   already_verified?: boolean;
   already_granted?: boolean;
+  mailed?: boolean;
   transaction_id?: string;
   product_id?: string;
   reason?: string;
@@ -408,7 +410,7 @@ Deno.serve(async (req) => {
     return json({ ok: false, reason: "invalid_json" } satisfies VerifyResponse, 400);
   }
 
-  const { jws_token, product_id } = body;
+  const { jws_token, product_id, mail } = body;
 
   const ALLOWED_BUNDLE_IDS = await serverConfigList("APPLE_BUNDLE_ID");
   if (ALLOWED_BUNDLE_IDS.length === 0) {
@@ -510,18 +512,34 @@ Deno.serve(async (req) => {
       if (owner && owner.account_id !== user.id) {
         return json({ ok: false, reason: "purchase_owned_by_other_account" } satisfies VerifyResponse, 409);
       }
+      const mailed = mail === true && await sendPurchaseMail(adminClient, transactionId, user.id);
       return json({
         ok: true, already_verified: true,
-        already_granted: !!owner?.granted_at,
+        already_granted: mailed || !!owner?.granted_at,
+        mailed,
         transaction_id: transactionId, product_id,
       } satisfies VerifyResponse);
     }
     return json({ ok: false, reason: insertError.message } satisfies VerifyResponse, 500);
   }
 
+  const mailed = mail === true && await sendPurchaseMail(adminClient, transactionId, user.id);
   return json({
     ok: true, already_verified: false,
     already_granted: false,
+    mailed,
     transaction_id: transactionId, product_id,
   } satisfies VerifyResponse);
 });
+
+// 우편을 받을 줄 아는 SDK(요청에 mail: true)에만 결제 상품 우편을 넣는다 — 옛 빌드는 게임이 바로 지급한다.
+// 실패하면 mailed=false 로 답해 게임이 바로 지급한다(우편은 같은 처리 안에서만 들어가 반쪽 상태가 없다).
+async function sendPurchaseMail(db: ReturnType<typeof createClient>, token: string, accountId: string): Promise<boolean> {
+  const { data, error } = await db.rpc("ts_purchase_send_mail", { p_purchase_token: token, p_account_id: accountId });
+  if (error) {
+    console.error(`[purchase-mail] ${error.message}`);
+    return false;
+  }
+  return !!(data as { mailed?: boolean } | null)?.mailed;
+}
+

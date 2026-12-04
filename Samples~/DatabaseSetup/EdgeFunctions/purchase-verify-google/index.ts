@@ -30,15 +30,28 @@ type VerifyRequest = {
   package_name?: string;
   price_amount?: number;
   price_currency?: string;
+  mail?: boolean;
 };
 
 type VerifyResponse = {
   ok: boolean;
   already_verified?: boolean;
   already_granted?: boolean;
+  mailed?: boolean;
   order_id?: string;
   reason?: string;
 };
+
+// 우편을 받을 줄 아는 SDK(요청에 mail: true)에만 결제 상품 우편을 넣는다 — 옛 빌드는 게임이 바로 지급한다.
+// 실패하면 mailed=false 로 답해 게임이 바로 지급한다(우편은 같은 처리 안에서만 들어가 반쪽 상태가 없다).
+async function sendPurchaseMail(db: ReturnType<typeof createClient>, token: string, accountId: string): Promise<boolean> {
+  const { data, error } = await db.rpc("ts_purchase_send_mail", { p_purchase_token: token, p_account_id: accountId });
+  if (error) {
+    console.error(`[purchase-mail] ${error.message}`);
+    return false;
+  }
+  return !!(data as { mailed?: boolean } | null)?.mailed;
+}
 
 // Google Play Developer API 응답 (inapp product)
 type GoogleProductPurchase = {
@@ -216,7 +229,7 @@ Deno.serve(async (req) => {
     return json({ ok: false, reason: "invalid_json" } satisfies VerifyResponse, 400);
   }
 
-  const { purchase_token, product_id, package_name, price_amount, price_currency } = body;
+  const { purchase_token, product_id, package_name, price_amount, price_currency, mail } = body;
   if (!purchase_token || !product_id || !package_name) {
     return json({ ok: false, reason: "missing_fields" } satisfies VerifyResponse, 400);
   }
@@ -335,20 +348,24 @@ Deno.serve(async (req) => {
       if (owner && owner.account_id !== user.id) {
         return json({ ok: false, reason: "purchase_owned_by_other_account" } satisfies VerifyResponse, 409);
       }
+      const mailed = mail === true && await sendPurchaseMail(adminClient, purchase_token, user.id);
       return json({
         ok: true,
         already_verified: true,
-        already_granted: !!owner?.granted_at,
+        already_granted: mailed || !!owner?.granted_at,
+        mailed,
         order_id: googlePurchase.orderId,
       } satisfies VerifyResponse);
     }
     return json({ ok: false, reason: insertError.message } satisfies VerifyResponse, 500);
   }
 
+  const mailed = mail === true && await sendPurchaseMail(adminClient, purchase_token, user.id);
   return json({
     ok: true,
     already_verified: false,
     already_granted: false,
+    mailed,
     order_id: googlePurchase.orderId,
   } satisfies VerifyResponse);
 });

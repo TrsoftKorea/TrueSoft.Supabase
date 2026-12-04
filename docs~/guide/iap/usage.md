@@ -89,6 +89,20 @@ public void OnClickBuy(string productId)
 
 서버 검증이 실패하거나 `onGrant`가 `false`를 반환한 주문은 스토어에 **Pending 상태로 남아** 다음 `CreateIAPAsync` 호출 때 자동으로 다시 처리됩니다 — 보통 다음 앱 실행입니다.
 
+## 우편으로 지급 {#mail-delivery}
+
+운영 콘솔 「결제 상품」에 상품을 등록하면 그 상품은 바로 지급하지 않고 우편함으로 보냅니다. 결제 확인이 통과하는 순간 서버가 우편을 넣으므로, 앱이 꺼져도 우편은 남습니다. 이때 `onGrant`는 불리지 않고 `onEnded`의 `IAPPurchaseEndInfo.Mailed`가 `true`입니다. 우편 아이템은 [우편 아이템 처리](/guide/mailbox/item-handler)와 같은 방식으로 받는 순간 지급됩니다.
+
+```csharp
+void OnPurchaseEnded(IAPPurchaseEndInfo info)
+{
+    HideLoading();
+    if (info.Mailed) ShowToast("우편함에서 받아 주세요");
+}
+```
+
+결제 우편은 분류 `purchase`로 들어갑니다. 우편함에 결제 탭을 따로 두려면 `Supabase.GetMailsAsync(category: "purchase")`로 불러옵니다. 콘솔에 등록하지 않은 상품은 지금처럼 `onGrant`로 바로 지급합니다.
+
 ## 결제 중 로딩 {#purchase-end}
 
 결제 한 건은 위 흐름의 어느 길로 끝나든 `onEnded`가 **정확히 한 번** 옵니다. 결제창이 닫히고 서버 확인을 시작할 때는 `iap.OnPurchaseVerifying`이 상품 ID와 함께 옵니다. 서버 확인 동안 로딩을 띄우고 `onEnded`에서 걷으면 됩니다.
@@ -109,6 +123,7 @@ void OnPurchaseEnded(IAPPurchaseEndInfo info)
 | `ProductId` | `string` | 상품 ID. 알 수 없으면 `"unknown"` |
 | `Status` | `IAPPurchaseStatus` | 끝난 방식 |
 | `AlreadyGranted` | `bool` | 서버가 이미 지급 완료로 기록해 둔 주문이면 `true` |
+| `Mailed` | `bool` | 우편함으로 보냈으면 `true`. 이때 `onGrant`는 불리지 않음 |
 | `Reason` | `string` | 실패 사유 원문. 로그용이며 성공이면 `null` |
 
 | `Status` | 뜻 | 결제 |

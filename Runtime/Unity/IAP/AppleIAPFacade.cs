@@ -103,7 +103,7 @@ namespace TrueBase.Unity
                     Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다. reason={response.reason}, product={productId}");
                     return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
                 }
-                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
+                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder, response.mailed);
             }
 
             // StoreKit 1 폴백 (iOS 14 이하, IAP 5.1+ forceStoreKit1 활성화 시)
@@ -133,7 +133,7 @@ namespace TrueBase.Unity
                     Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다(SK1). reason={response.reason}, product={productId}");
                     return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
                 }
-                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
+                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder, response.mailed);
             }
         }
 

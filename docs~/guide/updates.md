@@ -2,6 +2,16 @@
 
 SDK 버전마다 게임에 달라지는 점입니다. 버전을 올리는 방법은 [설치](/guide/start/install)를 참고하세요.
 
+## 0.11.1 {#v0-11-1}
+
+2026-12-04
+
+- **결제 상품을 우편으로 지급** — 운영 콘솔 「결제 상품」에 등록한 상품은 결제 확인이 통과하면 서버가 우편함에 넣고, `onGrant`를 부르지 않습니다. `onEnded`의 `IAPPurchaseEndInfo.Mailed`가 `true`면 우편 안내를 띄우세요. 결제 우편은 분류 `purchase`라 `Supabase.GetMailsAsync(category: "purchase")`로 따로 불러올 수 있습니다. 등록하지 않은 상품과 이전 버전 빌드는 지금처럼 바로 지급합니다. [우편으로 지급](/guide/iap/usage#mail-delivery)을 참고하세요.
+
+::: warning 우편으로 바꿀 상품의 아이템 처리
+우편 아이템 중 숫자 데이터 필드가 아닌 것(광고 제거 등)은 `Supabase.RegisterMailItemHandlers`에 처리기를 등록해야 받을 수 있습니다. 처리기가 없으면 그 우편은 받기가 실패합니다.
+:::
+
 ## 0.11.0 {#v0-11-0}
 
 2026-12-04

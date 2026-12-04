@@ -39,6 +39,8 @@ namespace TrueBase.Unity
         public IAPPurchaseStatus Status;
         /// <summary>서버가 이 주문을 이미 지급 완료로 기록해 뒀으면 true.</summary>
         public bool AlreadyGranted;
+        /// <summary>서버가 우편함에 넣었으면 true. 이때 지급 콜백은 불리지 않고, 플레이어가 우편을 받을 때 지급된다.</summary>
+        public bool Mailed;
         /// <summary>실패 사유 원문(로그용). 성공이면 null.</summary>
         public string Reason;
 

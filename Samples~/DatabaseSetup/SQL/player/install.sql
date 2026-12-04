@@ -8945,6 +8945,194 @@ comment on function public.ts_admin_mail_settings_update(int, text) is
 revoke all on function public.ts_admin_mail_settings_update(int, text) from public, anon, authenticated;
 grant execute on function public.ts_admin_mail_settings_update(int, text) to service_role;
 
+-- ---------------------------------------------------------------------------
+-- 결제 상품 우편 — purchase_products
+--   결제 확인이 통과하면 결제 확인 서버 함수가 ts_purchase_send_mail 로 그 상품의 우편을 넣는다.
+--   플레이어는 우편함에서 받는다(받을 때의 지급은 6절 우편 받기와 같다). 분류는 늘 'purchase'(14절) — 게임이 탭을 나눌 때 쓴다. 상품이 여기 없으면 우편 없이
+--   예전처럼 게임이 바로 지급한다. 우편을 받을 줄 아는 SDK 만 우편을 요청한다 — 옛 빌드는 늘 바로 지급.
+-- ---------------------------------------------------------------------------
+create table if not exists public.purchase_products (
+  product_id   text primary key check (char_length(product_id) between 1 and 200),
+  title        text not null check (char_length(btrim(title)) between 1 and 100),
+  content      text not null default '' check (char_length(content) <= 2000),
+  localized    jsonb,
+  items        jsonb not null,
+  updated_at   timestamptz not null default now(),
+  updated_by   text
+);
+
+comment on table public.purchase_products is
+  '결제 상품마다 보낼 우편(제목·본문·아이템). 결제 확인 서버 함수가 읽는다. service_role 전용.';
+
+alter table public.purchase_products enable row level security;
+revoke all on table public.purchase_products from public, anon, authenticated;
+grant all on table public.purchase_products to service_role;
+
+-- 결제 우편은 수령 기한이 없다. 만료 칸이 비어 있을 수 없어 먼 날짜를 넣는다(SDK·콘솔이 날짜로 읽는다).
+create or replace function public.ts_purchase_mail_expires_at()
+returns timestamptz
+language sql
+immutable
+as $$ select timestamptz '2999-12-31 00:00:00+00' $$;
+revoke all on function public.ts_purchase_mail_expires_at() from public, anon, authenticated;
+
+-- 결제마다 넣은 우편. 같은 결제를 다시 확인해도 우편은 한 통뿐이다.
+alter table public.purchases add column if not exists mail_id uuid;
+
+-- 결제 확인 서버 함수 전용. 결제 기록·상품 설정을 잠그고 우편을 한 통 넣는다.
+create or replace function public.ts_purchase_send_mail(p_purchase_token text, p_account_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_p    public.purchases%rowtype;
+  v_c    public.purchase_products%rowtype;
+  v_mail uuid;
+begin
+  select * into v_p from public.purchases where purchase_token = p_purchase_token for update;
+  if not found or v_p.account_id is distinct from p_account_id then
+    return jsonb_build_object('mailed', false, 'reason', 'purchase_not_found');
+  end if;
+  if v_p.mail_id is not null then
+    return jsonb_build_object('mailed', true, 'mail_id', v_p.mail_id, 'already', true);
+  end if;
+  -- 우편 전(옛 빌드)에 게임이 이미 지급한 결제 — 우편까지 보내면 두 번 받는다.
+  if v_p.granted_at is not null then
+    return jsonb_build_object('mailed', false, 'reason', 'already_granted');
+  end if;
+  select * into v_c from public.purchase_products where product_id = v_p.product_id;
+  if not found then
+    return jsonb_build_object('mailed', false, 'reason', 'no_product');
+  end if;
+  if v_p.user_id is null then
+    select pr.user_id into v_p.user_id from public.user_profiles pr where pr.account_id = p_account_id;
+    if v_p.user_id is null then
+      return jsonb_build_object('mailed', false, 'reason', 'no_profile');
+    end if;
+  end if;
+
+  insert into public.mails (account_id, user_id, sender_type, title, content, expires_at, created_at, items, category, localized)
+  values (p_account_id, v_p.user_id, 'purchase', btrim(v_c.title), v_c.content,
+          public.ts_purchase_mail_expires_at(), now(),
+          case when jsonb_array_length(v_c.items) = 0 then null else v_c.items end,
+          'purchase', v_c.localized)
+  returning id into v_mail;
+
+  update public.purchases set mail_id = v_mail, granted_at = now() where id = v_p.id;
+  return jsonb_build_object('mailed', true, 'mail_id', v_mail, 'already', false);
+end;
+$$;
+
+comment on function public.ts_purchase_send_mail(text, uuid) is
+  '결제 확인이 통과한 결제에 그 상품의 우편을 한 통 넣는다(이미 넣었으면 그 우편). 이미 바로 지급한 결제·설정 없는 상품은 mailed=false. service_role 전용.';
+
+revoke all on function public.ts_purchase_send_mail(text, uuid) from public, anon, authenticated;
+grant execute on function public.ts_purchase_send_mail(text, uuid) to service_role;
+
+-- 콘솔: 결제 상품 목록(최근 90일 결제 수 포함 — 설정 안 된 상품도 결제가 있으면 보인다).
+create or replace function public.ts_admin_purchase_products_list()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'product_id',   ids.product_id,
+           'configured',   c.product_id is not null,
+           'title',        c.title,
+           'content',      c.content,
+           'localized',    c.localized,
+           'items',        c.items,
+           'updated_at',   c.updated_at,
+           'updated_by',   c.updated_by,
+           'recent_count', coalesce(n.n, 0))
+         order by (c.product_id is null), ids.product_id), '[]'::jsonb)
+    from (select product_id from public.purchase_products
+          union
+          select distinct product_id from public.purchases where verified_at > now() - interval '90 days') ids
+    left join public.purchase_products c on c.product_id = ids.product_id
+    left join (select product_id, count(*) as n from public.purchases
+                where verified_at > now() - interval '90 days' group by product_id) n on n.product_id = ids.product_id;
+$$;
+
+comment on function public.ts_admin_purchase_products_list() is
+  '결제 상품 우편 설정과 최근 90일 결제 수. service_role 전용.';
+revoke all on function public.ts_admin_purchase_products_list() from public, anon, authenticated;
+grant execute on function public.ts_admin_purchase_products_list() to service_role;
+
+-- 콘솔: 결제 상품 우편 저장. 아이템은 아이템 목록(game_items)에 있는 코드만.
+create or replace function public.ts_admin_purchase_product_set(
+  p_product_id   text,
+  p_title        text,
+  p_items        jsonb,
+  p_content      text  default '',
+  p_localized    jsonb default null,
+  p_by           text  default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item jsonb;
+  v_key  text;
+begin
+  if char_length(btrim(coalesce(p_product_id, ''))) not between 1 and 200 then
+    raise exception 'invalid_product_id';
+  end if;
+  if char_length(btrim(coalesce(p_title, ''))) not between 1 and 100 then
+    raise exception 'title_empty';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 20 then
+    raise exception 'invalid_items';
+  end if;
+  for v_item in select value from jsonb_array_elements(p_items) as t(value) loop
+    v_key := btrim(coalesce(v_item->>'key', ''));
+    if v_key = '' or (v_item->>'count') is null or (v_item->>'count') !~ '^[0-9]{1,9}$' or (v_item->>'count')::int <= 0 then
+      raise exception 'invalid_items';
+    end if;
+    if not exists (select 1 from public.game_items gi where gi.key = v_key) then
+      raise exception 'unknown_item: %', v_key;
+    end if;
+  end loop;
+  if p_localized is not null and jsonb_typeof(p_localized) <> 'object' then
+    raise exception 'invalid_localized';
+  end if;
+
+  insert into public.purchase_products (product_id, title, content, localized, items, updated_at, updated_by)
+  values (btrim(p_product_id), btrim(p_title), coalesce(p_content, ''), p_localized, p_items,
+          now(), p_by)
+  on conflict (product_id) do update
+    set title = excluded.title, content = excluded.content, localized = excluded.localized,
+        items = excluded.items,
+        updated_at = now(), updated_by = excluded.updated_by;
+end;
+$$;
+
+comment on function public.ts_admin_purchase_product_set(text, text, jsonb, text, jsonb, text) is
+  '결제 상품 우편 저장(아이템은 game_items 코드만). service_role 전용.';
+revoke all on function public.ts_admin_purchase_product_set(text, text, jsonb, text, jsonb, text) from public, anon, authenticated;
+grant execute on function public.ts_admin_purchase_product_set(text, text, jsonb, text, jsonb, text) to service_role;
+
+-- 콘솔: 결제 상품 우편 설정 지우기 — 그 상품은 다시 게임이 바로 지급한다.
+create or replace function public.ts_admin_purchase_product_delete(p_product_id text)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.purchase_products where product_id = btrim(p_product_id);
+$$;
+
+comment on function public.ts_admin_purchase_product_delete(text) is
+  '결제 상품 우편 설정 지우기. service_role 전용.';
+revoke all on function public.ts_admin_purchase_product_delete(text) from public, anon, authenticated;
+grant execute on function public.ts_admin_purchase_product_delete(text) to service_role;
+
 notify pgrst, 'reload schema';
 
 
@@ -9395,7 +9583,7 @@ comment on table public.mail_categories is
 
 -- 기본 분류 시드(멱등)
 insert into public.mail_categories (key, display_name, sort_order)
-values ('default', '기본', 0)
+values ('default', '기본', 0), ('purchase', '결제', 10)
 on conflict (key) do nothing;
 
 alter table public.mail_categories enable row level security;

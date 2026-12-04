@@ -105,7 +105,7 @@ namespace TrueBase.Unity
                 return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
             }
 
-            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder, response.mailed);
         }
     }
 }
