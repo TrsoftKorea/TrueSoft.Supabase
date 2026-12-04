@@ -831,6 +831,24 @@ const mockGrantable = (key: string) => {
   return kind !== undefined && elementFits(key, kind)
 }
 const mockGameItems: Record<string, MockGameItem[]> = {}
+// ── 결제 상품 ── 결제 수는 상품 ID 로만 정한다(같은 상품은 늘 같은 수).
+type MockProduct = {
+  product_id: string; title: string; content: string; localized: Record<string, { title: string; content: string }> | null
+  items: { key: string; count: number }[]; updated_at: string; updated_by: string
+}
+const PRODUCT_RECENT: Record<string, number> = { 'gem_pack_small': 412, 'gem_pack_large': 96, 'starter_bundle': 230, 'monthly_pass': 58 }
+const purchaseProducts = new Map<string, MockProduct>([
+  ['gem_pack_small', {
+    product_id: 'gem_pack_small', title: '보석 꾸러미', content: '구매해 주셔서 감사합니다.', localized: { en: { title: 'Gem Pack', content: 'Thank you for your purchase.' } },
+    items: [{ key: 'gem', count: 100 }], updated_at: addDays(kstToday(), -6) + 'T14:20:00+09:00', updated_by: MOCK_EMAIL,
+  }],
+  ['starter_bundle', {
+    product_id: 'starter_bundle', title: '시작 꾸러미', content: '', localized: null,
+    items: [{ key: 'gem', count: 300 }, { key: 'gold', count: 10000 }, { key: 'ticket', count: 5 }],
+    updated_at: addDays(kstToday(), -2) + 'T10:05:00+09:00', updated_by: MOCK_EMAIL,
+  }],
+])
+
 function gameItemsOf(target: ProjectTarget): MockGameItem[] {
   return (mockGameItems[target] ??= [
     { key: 'gem', display_name: '보석', created_at: addDays(kstToday(), -30) + 'T10:00:00+09:00', source: 'manual', grant_mode: 'game' },
@@ -1680,6 +1698,30 @@ const HANDLERS: Record<string, Handler> = {
       .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
     return { rows }
   },
+  'purchaseProducts.list': () => ({
+    rows: [
+      ...[...purchaseProducts.values()].map((x) => ({ ...x, configured: true, recent_count: PRODUCT_RECENT[x.product_id] ?? 0 })),
+      ...Object.keys(PRODUCT_RECENT).filter((id) => !purchaseProducts.has(id)).map((id) => ({
+        product_id: id, configured: false, title: null, content: null, localized: null, items: null, updated_at: null, updated_by: null, recent_count: PRODUCT_RECENT[id] ?? 0,
+      })),
+    ].sort((a, b) => b.recent_count - a.recent_count || a.product_id.localeCompare(b.product_id)),
+  }),
+  'purchaseProducts.set': (t, p) => {
+    const id = String(p['productId'] ?? '').trim()
+    if (!/^[A-Za-z0-9._-]{1,200}$/.test(id)) throw new Error('상품 ID가 올바르지 않습니다.')
+    const title = String(p['title'] ?? '').trim()
+    if (!title) throw new Error('제목을 넣어 주세요.')
+    const items = Array.isArray(p['items']) ? (p['items'] as { key: string; count: number }[]) : []
+    const unknown = items.find((it) => !gameItemsOf(t).some((g) => g.key === it.key))
+    if (unknown) throw new Error(`아이템 카탈로그에 없는 아이템입니다: ${unknown.key}`)
+    purchaseProducts.set(id, {
+      product_id: id, title, content: String(p['content'] ?? ''), localized: (p['localized'] as MockProduct['localized']) ?? null,
+      items,
+      updated_at: new Date().toISOString(), updated_by: MOCK_EMAIL,
+    })
+    return null
+  },
+  'purchaseProducts.delete': (_t, p) => { purchaseProducts.delete(String(p['productId'] ?? '')); return null },
   'reports.setReasonLabel': (_t, p) => {
     const code = String(p['code'] ?? '').trim()
     if (!code) throw new Error('사유 코드가 올바르지 않습니다.')

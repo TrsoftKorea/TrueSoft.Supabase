@@ -21,6 +21,7 @@ import MailSchedules from './pages/MailSchedules'
 import Leaderboard from './pages/Leaderboard'
 import SchemaChanges from './pages/SchemaChanges'
 import Purchases from './pages/Purchases'
+import PurchaseProducts from './pages/PurchaseProducts'
 import RemoteConfig from './pages/RemoteConfig'
 import Coupons from './pages/Coupons'
 import Support from './pages/Support'
@@ -206,6 +207,7 @@ export default function App() {
         <Route path="/mails/settings" element={<Navigate to="/mails/categories?tab=keep" replace />} />
         <Route path="/leaderboard" element={<Leaderboard target={target} onUnauthenticated={signOut} />} />
         <Route path="/purchases" element={<Purchases target={target} onUnauthenticated={signOut} />} />
+        <Route path="/purchase-products" element={<PurchaseProducts target={target} onUnauthenticated={signOut} />} />
         <Route path="/remote-config" element={<RemoteConfig target={target} onUnauthenticated={signOut} />} />
         <Route path="/coupons" element={<Coupons target={target} onUnauthenticated={signOut} />} />
         <Route path="/support" element={<Support target={target} onUnauthenticated={signOut} />} />

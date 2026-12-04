@@ -298,6 +298,15 @@ const RULES = [
     good: '<Card className="px-4 py-4"><OutlineButton>취소</OutlineButton><div className="rounded-lg bg-white"><div className="border-b border-neutral-200 bg-white">',
   },
   {
+    id: 'U30', name: '입력칸 이름 묶음 부품을 화면에서 따로 정의함', fix: 'FormField(label·hint·error)를 쓴다. 검색 줄 안이면 FilterField',
+    // 칸 이름 + 입력 + 안내를 묶는 Field 를 네 화면이 따로 정의해 이름 크기·굵기가 갈렸다(2026-12-04). 화면 파일 안에서
+    // {children} 을 받으면서 칸 이름 꼴(<label> 이나 12px 회색 글자)을 그리는 부품 정의를 잡는다.
+    find: (t) => componentDefs(maskComments(t)).filter((d) =>
+      /\{children\}/.test(d.body) && (/<label\b/.test(d.body) || /className=["{`][^"}`]*\btext-xs\b[^"}`]*\btext-neutral-[45]00\b/.test(d.body))),
+    bad: 'function Field({ label, children }: P) {\n  return <div><label className="block text-xs text-neutral-500">{label}</label>{children}</div>\n}\n',
+    good: 'function Step({ title, children }: P) {\n  return <WhiteCard><CardHeader title={title} />{children}</WhiteCard>\n}\nfunction Note({ text }: P) {\n  return <p className="text-xs text-neutral-500">{text}</p>\n}\n',
+  },
+  {
     id: 'U8', name: '브라우저 기본 알림·확인 창', fix: 'ConfirmDialog·ErrorBanner 를 쓴다',
     find: (t) => matchAll(t, /\bwindow\.(alert|confirm|prompt)\s*\(|(?<![.\w])alert\s*\(/g),
     bad: "if (window.confirm('지울까요?')) remove()", good: '<ConfirmDialog open={asking} title="지울까요?" />',
@@ -375,6 +384,12 @@ function tagEnd(t, from) {
     else if (c === '>' && depth === 0) return i
   }
   return t.length
+}
+
+/** 맨 바깥의 부품 정의(function Name( · const Name = () 마다 { index, body } — body 는 다음 맨 바깥 정의 앞까지. */
+function componentDefs(t) {
+  const starts = matchAll(t, /^(?:export\s+)?(?:default\s+)?(?:function\s+([A-Z]\w*)\s*[(<]|const\s+([A-Z]\w*)\s*=\s*\()/gm)
+  return starts.map((m, i) => ({ index: m.index, body: t.slice(m.index, starts[i + 1]?.index ?? t.length) }))
 }
 
 /** <button …>…</button> 마다 { index, cls(여는 태그의 className 글자), inner(안쪽) }. */

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode, type ComponentType, type CSSProperties } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Database, FilePen, Trophy, Settings, Users, ReceiptText, Package, Ticket,
+  LayoutDashboard, Database, FilePen, Trophy, Settings, Users, ReceiptText, ShoppingBag, Package, Ticket,
   MessageSquare, Send, Inbox, Tags, CalendarClock, ScrollText, History, UserCog,
   Swords, Medal, SlidersHorizontal, Server, ClipboardList, ShieldBan, Flag,
   UserRound, MessagesSquare, Mail, Gift, Crown, Settings2, Gauge,
@@ -147,6 +147,7 @@ const NAV_SECTIONS: { label: string; icon: Icon; items: NavItem[] }[] = [
     icon: Gift,
     items: [
       { to: '/purchases', label: '구매 내역', icon: ReceiptText },
+      { to: '/purchase-products', label: '결제 상품', icon: ShoppingBag },
       { to: '/coupons', label: '쿠폰', icon: Ticket },
       { to: '/items', label: '아이템 카탈로그', icon: Package },
     ],

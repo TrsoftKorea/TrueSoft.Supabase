@@ -17,6 +17,12 @@ export const itemImage = (i: ChangelogItem) => (typeof i === 'string' ? null : `
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-04',
+    items: [
+      { text: '결제·보상 › 결제 상품 화면이 생겼습니다. 상품마다 결제하면 우편함으로 보낼 제목·본문·아이템을 정합니다. 이 우편은 수령 기한이 없습니다. 등록하지 않은 상품은 지금처럼 게임에서 바로 지급되고, 결제가 있었던 상품은 「미등록」으로 보입니다.', image: '2026-12-04-purchase-products' },
+    ],
+  },
+  {
     date: '2026-12-02',
     items: [
       { text: '커뮤니티 › 신고 화면이 생겼습니다. 신고받은 플레이어마다 사유별 신고 수를 모아 보고, 신고를 한 건씩 또는 여러 건 골라 처리 완료나 기각으로 적습니다.', image: '2026-12-02-player-reports' },

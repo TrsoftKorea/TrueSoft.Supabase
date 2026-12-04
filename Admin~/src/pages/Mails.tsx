@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Loader2, Send, X, Plus, Check, ChevronDown, Search } from 'lucide-react'
+import { Loader2, Send, X, Check, ChevronDown, Search } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import { Link, useSearchParams } from 'react-router-dom'
 import { type ProjectTarget } from '../lib/projectTarget'
@@ -16,15 +16,15 @@ import { Tag, Tags } from '../components/ui/StatusText'
 import { areaCls, inputCls } from '../components/ui/Input'
 import { localInputToIso, timeZoneName, useGameTimeZone } from '../lib/gameTime'
 import { playerLabel } from '../components/ui/PlayerLink'
-import { brokenItemsIn, itemOptionLabel, type CatalogItem } from '../lib/gameItems'
-import { BrokenItemNote, BrokenItemsConfirm } from '../components/ItemGrantNote'
-import { defaultLangField, langLabel, pickableLangs, useDefaultLanguage } from '../lib/languages'
+import { brokenItemsIn, type CatalogItem } from '../lib/gameItems'
+import { BrokenItemsConfirm } from '../components/ItemGrantNote'
+import { defaultLangField, useDefaultLanguage } from '../lib/languages'
+import { FormField } from '../components/ui/FormField'
+import { ItemRowsField, LangRowsField, langRowsCheck, toLocalized, type ItemRow, type LangRow } from '../components/MailFields'
 
 type Mode = 'all' | 'server' | 'players' | 'operators'
 type Sched = 'immediate' | 'scheduled' | 'repeat'
 type RepeatUnit = 'day' | 'week' | 'month'
-type ItemRow = { key: string; count: number }
-type LangRow = { lang: string; title: string; content: string }
 type ServerRow = { id: string; server_code: string; display_name: string }
 type GameItem = CatalogItem
 type CategoryRow = { key: string; display_name: string }
@@ -32,14 +32,6 @@ type PlayerRow = { account_id: string; display_name: string | null }
 
 const DOW_LABEL = ['일', '월', '화', '수', '목', '금', '토']
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <label className="block text-xs font-medium text-neutral-500 mb-1">{label}</label>
-      {children}
-    </div>
-  )
-}
 
 function StepNextButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
   return (
@@ -163,16 +155,9 @@ export default function Mails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, playerQuery, target])
 
-  const addItem = () => setItems((x) => [...x, { key: catalog[0]?.key ?? '', count: 1 }])
-  const setItem = (i: number, patch: Partial<ItemRow>) => setItems((x) => x.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const delItem = (i: number) => setItems((x) => x.filter((_, j) => j !== i))
   const togglePlayer = (p: PlayerRow) => setSelected((s) => { const n = { ...s }; if (n[p.account_id]) delete n[p.account_id]; else n[p.account_id] = playerLabel(p.display_name, p.account_id); return n })
 
   const defaultLang = useDefaultLanguage(target)
-  const addLang = () => setLangRows((x) => [...x, { lang: pickableLangs(defaultLang, x.map((r) => r.lang))[0] ?? '', title: '', content: '' }])
-  const canAddLang = pickableLangs(defaultLang, langRows.map((r) => r.lang)).length > 0
-  const setLang = (i: number, patch: Partial<LangRow>) => setLangRows((x) => x.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const delLang = (i: number) => setLangRows((x) => x.filter((_, j) => j !== i))
 
   const playerIds = Object.keys(selected)
 
@@ -190,18 +175,12 @@ export default function Mails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, target])
 
-  const localized = (() => {
-    const o: Record<string, { title: string; content: string }> = {}
-    for (const r of langRows) { const l = r.lang.trim(); if (l) o[l] = { title: r.title, content: r.content } }
-    return Object.keys(o).length > 0 ? o : null
-  })()
+  const localized = toLocalized(langRows)
 
   const schedOk = sched === 'immediate' || (sched === 'scheduled' && !!scheduledAt) || (sched === 'repeat' && !!repeatTime)
   const targetOk = mode === 'all' || (mode === 'server' && !!serverId) || (mode === 'players' && playerIds.length > 0)
     || (mode === 'operators' && (operatorCount ?? 0) > 0)
-  const langFilled = langRows.every((r) => r.lang.trim() !== '' && (r.title.trim() !== '' || r.content.trim() !== ''))
-  const langDup = langRows.some((r, i) => r.lang.trim() !== '' && langRows.some((x, j) => j < i && x.lang.trim() === r.lang.trim()))
-  const langOk = langFilled && !langDup
+  const langOk = langRowsCheck(langRows).ok
   const msgOk = title.trim() !== '' && langOk
   const stepDone = [schedOk, targetOk, msgOk]
 
@@ -327,33 +306,33 @@ export default function Mails({
         <Segmented value={sched} onChange={setSched}
           options={[{ v: 'immediate', label: '즉시' }, { v: 'scheduled', label: '예약' }, { v: 'repeat', label: '반복' }]} />
         {sched === 'scheduled' && (
-          <Field label="예약 시각">
+          <FormField label="예약 시각">
             <input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className={inputCls + ' w-full max-w-xs'} />
             <p className="text-xs text-neutral-400 mt-1">{tzText}</p>
-          </Field>
+          </FormField>
         )}
         {sched === 'repeat' && (
           <div className="space-y-3">
-            <Field label="반복 주기">
+            <FormField label="반복 주기">
               <Segmented value={repeatUnit} onChange={setRepeatUnit}
                 options={[{ v: 'day', label: '매일' }, { v: 'week', label: '매주' }, { v: 'month', label: '매월' }]} />
-            </Field>
+            </FormField>
             <div className="flex flex-wrap items-end gap-3">
               {repeatUnit === 'week' && (
-                <Field label="요일">
+                <FormField label="요일">
                   <select value={repeatDow} onChange={(e) => setRepeatDow(Number(e.target.value))} className={inputCls + ' w-28'}>
                     {DOW_LABEL.map((d, i) => (<option key={i} value={i}>{d}요일</option>))}
                   </select>
-                </Field>
+                </FormField>
               )}
               {repeatUnit === 'month' && (
-                <Field label="일자">
+                <FormField label="일자">
                   <select value={repeatDom} onChange={(e) => setRepeatDom(Number(e.target.value))} className={inputCls + ' w-28'}>
                     {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (<option key={d} value={d}>{d}일</option>))}
                   </select>
-                </Field>
+                </FormField>
               )}
-              <Field label="발송 시각"><input type="time" value={repeatTime} onChange={(e) => setRepeatTime(e.target.value)} className={inputCls + ' w-32'} /></Field>
+              <FormField label="발송 시각"><input type="time" value={repeatTime} onChange={(e) => setRepeatTime(e.target.value)} className={inputCls + ' w-32'} /></FormField>
             </div>
             <p className="text-xs text-neutral-400">{tz ? `발송 시각은 ${timeZoneName(tz)} 기준입니다.` : ''}</p>
             {repeatUnit === 'month' && repeatDom > 28 && (
@@ -386,12 +365,12 @@ export default function Mails({
           )}
 
           {mode === 'server' && (
-            <Field label="서버">
+            <FormField label="서버">
               <select value={serverId} onChange={(e) => setServerId(e.target.value)} className={inputCls + ' w-full max-w-sm'}>
                 <option value="">서버 선택…</option>
                 {servers.map((s) => (<option key={s.id} value={s.id}>{s.display_name || s.server_code}</option>))}
               </select>
-            </Field>
+            </FormField>
           )}
 
           {(mode === 'all' || mode === 'server') && sched !== 'repeat' && (
@@ -406,7 +385,7 @@ export default function Mails({
 
           {mode === 'players' && (
             <div className="space-y-3">
-              <Field label="닉네임·ID 검색">
+              <FormField label="닉네임·ID 검색">
                 <div className="flex items-center gap-2">
                   <input value={playerInput} onChange={(e) => setPlayerInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && setPlayerQuery(playerInput)}
                     placeholder="닉네임 / 계정 ID" className={inputCls + ' flex-1'} />
@@ -414,7 +393,7 @@ export default function Mails({
                     <Search className="w-3.5 h-3.5" />검색
                   </Button>
                 </div>
-              </Field>
+              </FormField>
               <div className="max-h-40 overflow-auto border border-neutral-200 rounded-md divide-y divide-neutral-100">
                 {playerRows.map((p) => (
                   <label key={p.account_id} className="flex items-center gap-2 px-3 py-1.5 text-sm hover:bg-neutral-50 cursor-pointer">
@@ -447,43 +426,16 @@ export default function Mails({
       {/* 3. 메시지 */}
       {reached >= 2 && (
         <Step n={3} title="메시지" state={stepState(2)} summary={title || '제목 없음'} onEdit={() => setActive(2)}>
-          <Field label="분류">
+          <FormField label="분류">
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls + ' w-full'}>
               {!categories.some((c) => c.key === 'default') && <option value="default">기본</option>}
               {categories.map((c) => (<option key={c.key} value={c.key}>{c.display_name || c.key}</option>))}
             </select>
-          </Field>
-          <Field label={defaultLangField(defaultLang, '제목')}><input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls + ' w-full'} /></Field>
-          <Field label={defaultLangField(defaultLang, '본문')}><textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} className={areaCls + ' w-full'} /></Field>
+          </FormField>
+          <FormField label={defaultLangField(defaultLang, '제목')}><input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls + ' w-full'} /></FormField>
+          <FormField label={defaultLangField(defaultLang, '본문')}><textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} className={areaCls + ' w-full'} /></FormField>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs font-medium text-neutral-500">다국어 메시지</span>
-            <button onClick={addLang} disabled={!canAddLang}
-              className="inline-flex items-center gap-1 text-xs text-[#1677ff] disabled:opacity-40 disabled:cursor-not-allowed">
-              <Plus className="w-3 h-3" />언어 추가
-            </button>
-          </div>
-          {langRows.length === 0 && <p className="text-xs text-neutral-400">추가한 언어를 쓰는 플레이어에게는 이 제목·본문이 보입니다. 나머지 플레이어에게는 위의 제목·본문이 보입니다.</p>}
-          {langRows.map((r, i) => (
-            <div key={i} className="border border-neutral-200 rounded-md p-2.5 space-y-2 bg-neutral-50/50">
-              <div className="flex items-center gap-2">
-                <div className="w-28"><select value={r.lang} onChange={(e) => setLang(i, { lang: e.target.value })} className={inputCls + ' w-full'}>
-                  {pickableLangs(defaultLang, langRows.filter((_, j) => j !== i).map((x) => x.lang), r.lang)
-                    .map((l) => (<option key={l} value={l}>{langLabel(l)}</option>))}
-                </select></div>
-                <div className="flex-1" />
-                <button onClick={() => delLang(i)} title="이 언어 삭제" aria-label="이 언어 삭제" className="text-neutral-400 hover:text-red-500 shrink-0"><X className="w-4 h-4" /></button>
-              </div>
-              <Field label="제목"><input value={r.title} onChange={(e) => setLang(i, { title: e.target.value })} className={inputCls + ' w-full'} /></Field>
-              <Field label="본문"><textarea value={r.content} onChange={(e) => setLang(i, { content: e.target.value })} rows={2} className={areaCls + ' w-full'} /></Field>
-            </div>
-          ))}
-          {!langFilled && (
-            <p className="text-xs text-amber-600">추가한 언어에는 제목이나 본문 중 하나 이상을 입력하세요. 사용하지 않을 언어는 삭제하면 됩니다.</p>
-          )}
-          {langDup && (
-            <p className="text-xs text-amber-600">같은 언어가 중복 선택됐습니다. 중복된 언어를 삭제하세요.</p>
-          )}
+          <LangRowsField rows={langRows} onChange={setLangRows} defaultLang={defaultLang} />
           {active === 2 && <StepNextButton label={reached > 2 ? '완료' : '다음'} disabled={!msgOk} onClick={() => goNext(2)} />}
         </Step>
       )}
@@ -496,26 +448,7 @@ export default function Mails({
             <span className="text-sm font-semibold text-neutral-800">보상·발송</span>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-neutral-500">보상 아이템</span>
-              <button onClick={addItem} className="inline-flex items-center gap-1 text-xs text-[#1677ff]"><Plus className="w-3 h-3" />추가</button>
-            </div>
-            {items.length === 0 && <p className="text-xs text-neutral-400">첨부할 보상이 없으면 비워 두세요.</p>}
-            {items.map((it, i) => (
-              <div key={i} className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <select value={it.key} onChange={(e) => setItem(i, { key: e.target.value })} className={inputCls + ' flex-1'}>
-                    {catalog.map((c) => (<option key={c.key} value={c.key}>{itemOptionLabel(c)}</option>))}
-                  </select>
-                  <input type="number" min={1} value={it.count} onChange={(e) => setItem(i, { count: Number(e.target.value) })} className={inputCls + ' w-24'} />
-                  <button onClick={() => delItem(i)} className="text-neutral-400 hover:text-red-500 shrink-0"><X className="w-4 h-4" /></button>
-                </div>
-                <BrokenItemNote mode={catalog.find((c) => c.key === it.key)?.grant_mode} />
-              </div>
-            ))}
-            {catalog.length === 0 && <div className="text-xs text-amber-600">카탈로그가 비어 있습니다. 아이템 카탈로그 페이지에서 먼저 등록하세요.</div>}
-          </div>
+          <ItemRowsField items={items} onChange={setItems} catalog={catalog} emptyText="첨부할 보상이 없으면 비워 두세요." />
 
           <div className="flex items-center gap-2 border-t border-neutral-100 pt-3">
             <span className="text-sm text-neutral-600 shrink-0">수령 기한</span>

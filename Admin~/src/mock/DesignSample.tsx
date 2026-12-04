@@ -7,6 +7,7 @@ import { SubTabs } from '../components/ui/SubTabs'
 import { Segmented } from '../components/ui/Segmented'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { Button, ButtonLink } from '../components/ui/Button'
+import { FormField } from '../components/ui/FormField'
 import { IconButton, IconButtonGap } from '../components/ui/IconButton'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { Switch } from '../components/ui/Switch'
@@ -262,27 +263,22 @@ export default function DesignSample() {
           {sub === 'b' && (
             <FormCard>
               <CardHeader title="값을 넣는 카드" description="FormCard — 카드는 전체 폭, 안쪽 입력칸은 읽기 좋은 폭으로 묶입니다." />
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-neutral-500">이름</span>
+              <FormField label="이름">
                 <input className={inputCls + ' w-full'} defaultValue="새 시즌 보상" />
-              </label>
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-neutral-500">고르기</span>
+              </FormField>
+              <FormField label="고르기">
                 <select className={inputCls + ' w-full'} defaultValue="b"><option value="a">서버 1</option><option value="b">서버 2</option></select>
-              </label>
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-neutral-500">본문</span>
+              </FormField>
+              <FormField label="본문">
                 <textarea className={areaCls + ' w-full'} rows={3} defaultValue="여러 줄 입력칸입니다." />
-              </label>
+              </FormField>
               <div className="flex items-center gap-3">
                 <input className={inputCompactCls + ' w-24'} defaultValue="300" />
                 <span className="text-xs text-neutral-500">표 안의 작은 칸</span>
               </div>
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-neutral-500">지우기 확인</span>
+              <FormField label="지우기 확인" hint="확인 글자를 그대로 넣습니다.">
                 <input className={dangerInputCls + ' w-full'} defaultValue="DELETE ALL PLAYERS" />
-                <span className="block text-xs text-neutral-500">확인 글자를 그대로 넣습니다.</span>
-              </label>
+              </FormField>
               <div className="flex gap-2"><Button>취소</Button><Button variant="primary">저장</Button></div>
             </FormCard>
           )}
@@ -330,10 +326,9 @@ export default function DesignSample() {
           error="예시 오류 — 저장하지 못했습니다."
           footer={<><Button onClick={() => setEdit(false)}>취소</Button><Button variant="primary" onClick={() => setEdit(false)}>저장</Button></>}
         >
-          <label className="block space-y-1">
-            <span className="block text-xs font-medium text-neutral-500">기본값</span>
+          <FormField label="기본값">
             <input className={inputCls + ' w-full'} defaultValue="1" />
-          </label>
+          </FormField>
         </EditDialog>
       )}
       <ConfirmDialog

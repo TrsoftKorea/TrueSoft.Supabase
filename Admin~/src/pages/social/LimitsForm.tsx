@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { FormField } from '../../components/ui/FormField'
 import { Save } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
@@ -151,7 +152,7 @@ export function LimitsForm({
       ))}
 
       {fields.map((f) => (
-        <Field
+        <LimitInput
           key={f.param}
           label={f.label}
           hint={blocked?.[f.param] ?? f.hint}
@@ -225,7 +226,7 @@ function ChangeRow({ label, before, after }: { label: string; before: number; af
   )
 }
 
-function Field({
+function LimitInput({
   label,
   hint,
   value,
@@ -242,8 +243,7 @@ function Field({
 }) {
   const bad = !disabled && parseField(value, limits) === null
   return (
-    <div className="space-y-1">
-      <label className="block text-sm font-medium text-neutral-800">{label}</label>
+    <FormField label={label} hint={hint} error={bad ? `${limits.zeroOff ? '0 또는 ' : ''}${limits.min}에서 ${limits.max} 사이의 정수를 넣어 주세요.` : undefined}>
       <input
         type="number"
         min={limits.min}
@@ -253,9 +253,6 @@ function Field({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
-      <p className={`text-xs ${bad ? 'text-red-600' : 'text-neutral-500'}`}>
-        {bad ? `${limits.zeroOff ? '0 또는 ' : ''}${limits.min}에서 ${limits.max} 사이의 정수를 넣어 주세요.` : hint}
-      </p>
-    </div>
+    </FormField>
   )
 }

@@ -1725,6 +1725,40 @@ async function handleAction(
       }
 
       // 신고 사유 이름 — 게임이 보내는 사유 코드에 운영자가 붙인 이름. 이름을 비우면 지운다.
+      // 결제 상품 — 등록한 상품은 결제가 확인되면 서버가 우편으로 넣는다. 미등록 상품은 게임이 바로 지급한다.
+      case "purchaseProducts.list": {
+        const { data, error } = await db.rpc("ts_admin_purchase_products_list");
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: { rows: Array.isArray(data) ? data : [] } });
+      }
+
+      case "purchaseProducts.set": {
+        const { error } = await db.rpc("ts_admin_purchase_product_set", {
+          p_product_id: str(params, "productId"),
+          p_title: str(params, "title"),
+          p_items: Array.isArray(params["items"]) ? params["items"] : [],
+          p_content: optStr(params, "content"),
+          p_localized: params["localized"] && typeof params["localized"] === "object" ? params["localized"] : null,
+          p_by: email,
+        });
+        if (error) {
+          if (error.message.includes("invalid_product_id")) return fail("상품 ID가 올바르지 않습니다.", 400);
+          if (error.message.includes("title_empty")) return fail("제목을 넣어 주세요.", 400);
+          if (error.message.includes("invalid_items")) return fail("보상 아이템이 올바르지 않습니다.", 400);
+          const unknown = /unknown_item:\s*(\S+)/.exec(error.message);
+          if (unknown) return fail(`아이템 카탈로그에 없는 아이템입니다: ${unknown[1]}`, 400);
+          if (error.message.includes("invalid_localized")) return fail("다국어 메시지가 올바르지 않습니다.", 400);
+          throw new Error(error.message);
+        }
+        return json({ ok: true, data: null });
+      }
+
+      case "purchaseProducts.delete": {
+        const { error } = await db.rpc("ts_admin_purchase_product_delete", { p_product_id: str(params, "productId") });
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: null });
+      }
+
       case "reports.getReasons": {
         const { data, error } = await db.rpc("ts_admin_report_reasons_list");
         if (error) throw new Error(error.message);

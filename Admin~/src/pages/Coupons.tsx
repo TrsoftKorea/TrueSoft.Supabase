@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Pencil, Trash2, X, Loader2, List, Download } from 'lucide-react'
+import { Plus, Pencil, Trash2, Loader2, List, Download } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import { downloadCsv, todayStamp } from '../lib/csv'
 import type { ProjectTarget } from '../lib/projectTarget'
@@ -15,8 +15,9 @@ import { Button } from '../components/ui/Button'
 import { Segmented } from '../components/ui/Segmented'
 import { RefreshButton } from '../components/ui/FilterBar'
 import { PlayerLink } from '../components/ui/PlayerLink'
-import { brokenItemsIn, itemOptionLabel, type CatalogItem } from '../lib/gameItems'
-import { BrokenItemNote, BrokenItemsConfirm } from '../components/ItemGrantNote'
+import { brokenItemsIn, type CatalogItem } from '../lib/gameItems'
+import { BrokenItemsConfirm } from '../components/ItemGrantNote'
+import { ItemRowsField } from '../components/MailFields'
 
 type ItemRow = { key: string; count: number }
 type GameItem = CatalogItem
@@ -168,9 +169,6 @@ function CouponModal({ target, onUnauthenticated, coupon, categories, catalog, o
   const [loading, setLoading] = useState(false)
   const [issuedMsg, setIssuedMsg] = useState('')
 
-  const addItem = () => setItems((x) => [...x, { key: catalog[0]?.key ?? '', count: 1 }])
-  const setItem = (i: number, patch: Partial<ItemRow>) => setItems((x) => x.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const delItem = (i: number) => setItems((x) => x.filter((_, j) => j !== i))
 
   // 수정 화면의 코드는 잠겨 있어 검사하지 않는다(이미 만들어진 코드).
   const codeInvalid = kind === 'keyword' && !isEdit && code.trim() !== '' && !KEYWORD_RE.test(code.trim())
@@ -274,24 +272,7 @@ function CouponModal({ target, onUnauthenticated, coupon, categories, catalog, o
             <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={3} className={inputCls + ' w-full h-auto py-2'} />
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-neutral-500">보상 아이템</span>
-              <button onClick={addItem} className="inline-flex items-center gap-1 text-xs text-[#1677ff]"><Plus className="w-3 h-3" />추가</button>
-            </div>
-            {items.map((it, i) => (
-              <div key={i} className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <select value={it.key} onChange={(e) => setItem(i, { key: e.target.value })} className={inputCls + ' flex-1'}>
-                    {catalog.map((c) => (<option key={c.key} value={c.key}>{itemOptionLabel(c)}</option>))}
-                  </select>
-                  <input type="number" min={1} value={it.count} onChange={(e) => setItem(i, { count: Number(e.target.value) })} className={inputCls + ' w-24'} />
-                  <button onClick={() => delItem(i)} title="이 보상 삭제" aria-label="이 보상 삭제" className="text-neutral-400 hover:text-red-500 shrink-0"><X className="w-4 h-4" /></button>
-                </div>
-                <BrokenItemNote mode={catalog.find((c) => c.key === it.key)?.grant_mode} />
-              </div>
-            ))}
-          </div>
+          <ItemRowsField items={items} onChange={setItems} catalog={catalog} emptyText="첨부할 보상이 없으면 비워 두세요." />
 
           <div className="grid grid-cols-2 gap-3">
             <div>

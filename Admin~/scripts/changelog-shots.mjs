@@ -47,6 +47,7 @@ const COVER_CHECK = `
  * 요소는 화면 안 글자로 찾는다 — 클래스가 바뀌어도 덜 깨지게.
  */
 const SHOTS = [
+  { name: '2026-12-04-purchase-products', go: '/purchase-products', pick: `__card('starter_bundle')` },
   { name: '2026-12-02-report-reasons', go: '/reports?tab=reasons', pick: `__card('받은 신고')` },
   {
     name: '2026-12-02-menu-counts', go: '/reports', setup: `await __w(800);`,

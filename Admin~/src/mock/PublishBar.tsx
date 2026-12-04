@@ -160,12 +160,12 @@ function FileGroup({ title, note, group }: { title: string; note?: string | unde
   )
 }
 
-/** 마지막 게시 판에서 어느 자리가 올랐는지로 붙이는 이름. */
+/** 마지막 게시 버전에서 어느 자리가 올랐는지로 붙이는 이름 — 가운데 자리는 게임 코드를 고쳐야 받을 수 있는 변경에만 올린다. */
 function versionKind(before: string, v: string): string {
   if (v === before) return '올리지 않음'
   const [a = 0, b = 0] = before.split('.').map(Number)
   const [x = 0, y = 0] = v.split('.').map(Number)
-  return x > a ? '큰 변경' : y > b ? '기능 추가' : '고침'
+  return x > a ? '큰 변경' : y > b ? '게임 코드 수정' : '고침·기능 추가'
 }
 
 /** 게시할 SDK 판 번호 고르기. 게시 한 번에는 한 단계만 오를 수 있어 고를 수 있는 판만 보인다. */
