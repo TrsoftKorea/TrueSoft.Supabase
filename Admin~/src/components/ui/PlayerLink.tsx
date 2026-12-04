@@ -5,7 +5,7 @@ import { copyToClipboard } from '../../lib/clipboard'
 
 /**
  * 플레이어는 어느 화면에서나 같은 꼴이다 — 닉네임, 눌러서 상세, 닉네임이 없으면 계정 ID 앞부분.
- * 화면마다 짜면 어떤 곳은 유저 ID 를, 어떤 곳은 눌리지 않는 글자를 보이게 된다(.claude/rules/console.md 검사 U12).
+ * 화면마다 짜면 어떤 곳은 유저 ID 를, 어떤 곳은 눌리지 않는 글자를 보이게 된다(scripts/check-ui.mjs U12).
  */
 export const withPlayer = (path: string, accountId: string, name?: string | null) =>
   `${path}?account=${encodeURIComponent(accountId)}&name=${encodeURIComponent(name ?? '')}`
@@ -42,7 +42,7 @@ export function PlayerLink({
       to={playerPath(accountId, name)}
       // 줄 전체를 누르면 열리는 표(고객센터 등)에서도 이 글자는 상세로 간다.
       onClick={(e) => e.stopPropagation()}
-      className={`text-[#1677ff] hover:underline ${className}`}
+      className={`text-brand hover:underline ${className}`}
       title={accountId}
     >
       {children ?? (name || <span className="font-mono text-xs">{accountId.slice(0, 8)}</span>)}

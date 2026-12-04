@@ -16,10 +16,20 @@ export default {
         emerald: themed('emerald'),
         green: themed('green'),
         blue: themed('blue'),
-        // 선택된 행·칩의 옅은 파란 바탕
+        // 값의 뜻은 src/theme.css 의 「공통 디자인 값」 주석에 있다.
+        brand: 'rgb(var(--brand) / <alpha-value>)',
+        night: 'rgb(var(--night) / <alpha-value>)',
         'brand-soft': 'rgb(var(--brand-soft) / <alpha-value>)',
-        // 흰 카드 바탕. text-white(색 바탕 위 흰 글자)와 갈라 두어야 어두운 화면에서 글자가 같이 어두워지지 않는다.
         surface: 'rgb(var(--surface) / <alpha-value>)',
+        chart: {
+          1: 'rgb(var(--chart-1) / <alpha-value>)',
+          2: 'rgb(var(--chart-2) / <alpha-value>)',
+          3: 'rgb(var(--chart-3) / <alpha-value>)',
+          4: 'rgb(var(--chart-4) / <alpha-value>)',
+          5: 'rgb(var(--chart-5) / <alpha-value>)',
+          6: 'rgb(var(--chart-6) / <alpha-value>)',
+          muted: 'rgb(var(--chart-muted) / <alpha-value>)',
+        },
       },
       // 색을 안 적은 border·divide 의 기본색. Tailwind 기본(고정 회색)이면 어두운 화면에서 선만 밝게 튄다.
       borderColor: {

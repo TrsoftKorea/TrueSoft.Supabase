@@ -4,15 +4,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 프로젝트 색 — 콘솔에 정한 색이 있으면 화면이 바꿔 넣는다(App.tsx). 없으면 주 색. */
 :root {
-  --brand-soft: 232 240 254;
-  --surface: 255 255 255;
-  --accent: #1677ff;
+  --accent: rgb(var(--brand));
 }
 
 html.dark {
-  --brand-soft: 27 42 74;
-  --surface: 23 24 29;
   color-scheme: dark;
 }
 
@@ -40,6 +37,6 @@ body {
 
 /* 애플 로그인 단추 — 어두운 바탕에서는 애플 안내대로 흰 단추로 바꾼다(검은 단추는 바탕에 묻힌다). */
 :where(html.dark) .apple-signin {
-  background-color: #fff;
-  color: #000;
+  background-color: white;
+  color: black;
 }

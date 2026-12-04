@@ -82,7 +82,7 @@ export function ConfirmDialog({
               disabled={busy || confirmDisabled}
               className={[
                 'ml-auto inline-flex items-center gap-1.5 h-9 px-5 rounded-md text-white text-sm font-medium disabled:opacity-50',
-                danger ? 'bg-red-600 hover:bg-red-700' : 'bg-[#1677ff] hover:bg-[#1677ff]/90',
+                danger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand hover:bg-brand/90',
               ].join(' ')}
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}

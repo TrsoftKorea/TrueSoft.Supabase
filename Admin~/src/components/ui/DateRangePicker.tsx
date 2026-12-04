@@ -77,11 +77,11 @@ function MonthGrid({
                 'h-8 w-8 mx-auto flex items-center justify-center text-sm rounded-md transition-colors',
                 !inMonth ? 'text-neutral-300' : 'text-neutral-800',
                 isEndpoint
-                  ? 'bg-[#1677ff] text-white font-medium'
+                  ? 'bg-brand text-white font-medium'
                   : inRange
                     ? 'bg-brand-soft'
                     : 'hover:bg-neutral-100',
-                !isEndpoint && isToday ? 'ring-1 ring-[#1677ff]/40' : '',
+                !isEndpoint && isToday ? 'ring-1 ring-brand/40' : '',
               ].join(' ')}
             >
               {date.getDate()}
@@ -237,7 +237,7 @@ export function DateRangePicker({ start, end, onApply }: Props) {
               <button
                 type="button"
                 onClick={apply}
-                className="h-8 px-3 rounded-md bg-[#1677ff] text-white text-xs hover:bg-[#1677ff]/90"
+                className="h-8 px-3 rounded-md bg-brand text-white text-xs hover:bg-brand/90"
               >
                 적용
               </button>

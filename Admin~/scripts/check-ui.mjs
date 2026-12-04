@@ -1,4 +1,5 @@
-// 콘솔 화면 꼴 검사(npm run check:ui). 규칙과 이유는 .claude/rules/console.md 에 있다.
+// 콘솔·고객센터 웹 화면 꼴 검사(npm run check:ui). 항목마다 막는 것·대신 쓸 것·이유가 아래 RULES 에 있고, 기계가 못 가르는
+// 판단(배치·글)은 .claude/rules/console.md 에 있다. 디자인 값(색)은 src/theme.css 한 곳에서만 정한다(U25·U26).
 //
 // 비슷한 화면이 공용 부품 대신 각자 짠 꼴로 갈라지는 것을 잡는다. 기계가 확실히 가를 수 있는 것만 여기 두고,
 // 판단이 필요한 것(설명 문구·이름 표기 등)은 규칙 문장으로 둔다.
@@ -10,6 +11,7 @@
 //   node scripts/check-ui.mjs                  검사
 //   node scripts/check-ui.mjs --list           남은 어긋남을 규칙별로 전부 나열
 //   node scripts/check-ui.mjs --update-baseline 줄어든 개수를 기준선에 반영
+//   node scripts/check-ui.mjs --add-rule U25   새로 넣거나 넓힌 규칙의 지금 어긋남을 기준선에 올림
 //   node scripts/check-ui.mjs --if-changed     콘솔 화면 파일이 바뀌었을 때만 검사(작업 끝 훅용)
 //
 // 실패는 종료 코드 2 — 작업 끝 훅이 이 출력을 에이전트에게 돌려줘 고치게 한다.
@@ -29,7 +31,7 @@ const SKIP_DIRS = [path.join(SRC, 'mock')]
 // 가짜 데이터(.ts)는 보지 않는다.
 const MOCK_DIR = path.join(SRC, 'mock')
 const MOCK_SCREENS = fs.readdirSync(MOCK_DIR).filter((f) => f.endsWith('.tsx')).map((f) => path.join(MOCK_DIR, f))
-// 고객센터 웹(플레이어가 보는 창)도 용어 규칙만 본다. 꼴 규칙은 콘솔 공용 부품 기준이라 맞지 않는다.
+// 고객센터 웹(플레이어가 보는 창)은 용어 규칙(terms)과 디자인 값 규칙(web)만 본다. 꼴 규칙은 콘솔 공용 부품 기준이라 맞지 않는다.
 const SUPPORT_SRC = path.join(ADMIN, 'support', 'src')
 /** 결과에 보일 경로 — 콘솔은 src/ 기준, 고객센터 웹은 ../support/src 로 잡혀 있어 앞을 떼어 support/src/ 로. */
 const shown = (f) => (f.startsWith('../') ? f.slice(3) : `src/${f}`)
@@ -84,13 +86,14 @@ const RULES = [
   {
     id: 'U6', name: '파란·흰 테두리 버튼을 직접 짬', fix: '공용 Button(variant primary·outline·dangerOutline)을 쓴다',
     // 아이콘만 있는 작은 버튼·글자 링크·닫기(X)는 공용 Button 꼴이 아니라 대상이 아니다 — 꼴이 Button 과 겹치는 것만 본다.
-    find: (t) => matchAll(t, /<button\b/g).filter((m) => {
-      const end = t.indexOf('</button>', m.index)
+    // 화면 이동 링크(<Link>·<a>)를 버튼 모양으로 짠 것도 같다 — <button> 만 보던 때 플레이어 상세의 "데이터에서 열기"가 빠져나갔다.
+    find: (t) => matchAll(t, /<(button|Link|a)\b/g).filter((m) => {
+      const end = t.indexOf(`</${m[1]}>`, m.index)
       const cls = /className=["{`]([^"}`]*)/.exec(t.slice(m.index, end < 0 ? m.index + 600 : end))?.[1] ?? ''
       // 모서리는 rounded·rounded-md 둘 다 — rounded 만 쓴 흰 테두리 버튼(예약 발송 켜기·끄기)이 빠져나갔다.
       return /bg-\[#1677ff\]/.test(cls) || (/(^|\s)rounded(-md)?(\s|$)/.test(cls) && /border-neutral-300/.test(cls))
     }),
-    bad: '<button onClick={toggle} className="px-2 py-1 rounded border border-neutral-300 text-xs">끄기</button>',
+    bad: '<button onClick={toggle} className="px-2 py-1 rounded border border-neutral-300 text-xs">끄기</button><Link to="/x" className="h-9 px-3 rounded-md border border-neutral-300 text-sm">열기</Link>',
     good: '<button onClick={close} className="text-neutral-400 hover:text-neutral-700" aria-label="닫기">',
   },
   {
@@ -242,6 +245,59 @@ const RULES = [
     good: '// 금액 · 인원\n<Button>점검·버전 열기</Button><p>영문·숫자·밑줄만</p>',
   },
   {
+    id: 'U25', name: '색을 직접 적음(#색·rgb(…))', fix: '테마 색 클래스(text-brand·bg-surface·text-chart-1 등)를 쓴다. 코드에서 쓸 색(그래프·style)은 src/theme.ts 의 BRAND·chartColor·themeColor. 새 색이 필요하면 src/theme.css 에 변수로 더한다',
+    alsoUi: true, web: true,
+    // 디자인 값은 src/theme.css 한 곳에서만 정한다(2026-12-02 사용자 승인 — 규칙집 대신 공용 부품 + 검사). 클래스 임의값(text-[#1677ff])과
+    // 코드 글자('#f59e0b'·rgba(22, 119, 255, …)) 둘 다 본다. var(--…) 를 쓴 것은 테마 값이라 통과한다.
+    // 프로젝트 색은 화면 꼴이 아니라 운영자가 고르는 데이터라 뺀다 — 고르기 선택지(hex: '…')와 기본 색(EXEMPT 의 projectTarget).
+    // 2026-12-02 첫 실행 142곳 중 오탐 20곳(프로젝트 색 14·가짜 데이터 2·이미지 바탕 1·계산값 style 3)을 이렇게 걷어냈다.
+    find: (t) => matchAll(maskComments(t), /(?<![\w&#/$-])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?)\(\s*\d/g)
+      .filter((m) => !/\bhex:\s*['"]$/.test(t.slice(Math.max(0, m.index - 12), m.index))),
+    bad: '<b className="text-[#1677ff] hover:bg-[#1677ff]/90" /><path fill="#f59e0b" />{ background: `rgba(22, 119, 255, ${a})` }',
+    good: '// 예전 #1677ff\n<b className="text-brand bg-[color:var(--accent)]" /><a href="#faq" /><i style={{ color: themeColor(\'brand\', 0.5) }} />{`#${n}`}<p>&#8203;</p><b>rgb(var(--brand))</b>{ name: \'보라\', hex: \'#7c3aed\' }',
+  },
+  {
+    id: 'U26', name: '여백·모서리·테두리·줄 간격을 임의값으로 적음', fix: 'Tailwind 기본 단계(p-4·gap-2·rounded-md·border·leading-5)를 쓴다. 고객센터 웹 글자 크기는 text-body·text-tiny(support/tailwind.config.js). 정말 새 값이 필요하면 tailwind 설정에 이름을 붙여 더한다',
+    alsoUi: true, web: true,
+    // 화면마다 [13px]·[18px] 를 적으면 같은 역할의 여백이 갈린다. 폭·높이(w-[…]·max-w-[…])는 칸마다 실제로 달라 보지 않는다.
+    // 안전 영역(env(safe-area-…))은 기기가 정하는 값이라 통과. 콘솔 글자 크기는 U21 이 따로 보므로 text-[…] 는 고객센터 웹에서만 본다.
+    // 인라인 style 의 여백·글자 값도 같다 — 들여쓰기처럼 계산하는 값은 기준선에 남는다.
+    find: (t, rel = '') => [
+      ...matchAll(maskComments(t), /(?<![\w-])(?:[a-z-]+:)*-?(p[xytblrse]?|m[xytblrse]?|gap(?:-[xy])?|space-[xy]|inset(?:-[xy])?|top|right|bottom|left|rounded(?:-[a-z]{1,2})?|border(?:-[trblxy])?|leading|tracking|text)-\[([^\]\s]+)\]/g)
+        .filter((m) => !/^(#|color:|rgb|hsl|var\()/.test(m[2]) && !/env\(safe-area/.test(m[2]))
+        .filter((m) => m[1] !== 'text' || rel.startsWith('../')),
+      // 숫자를 그대로 적은 것만 — 깊이만큼 들여쓰기·아이콘 크기에 맞춘 글자처럼 계산하는 값은 클래스로 못 쓴다.
+      ...matchAll(maskComments(t), /style=\{\{[^}]*?\b(padding\w*|margin\w*|gap|rowGap|columnGap|borderRadius|borderWidth|fontSize|lineHeight|letterSpacing)\s*:\s*['"`]?-?\d/g),
+    ],
+    bad: '<b className="p-[13px] sm:-mt-[2px] rounded-[10px] border-[3px] leading-[18px]" /><i style={{ paddingLeft: 12 }} /><i style={{ margin: \'4px 0\' }} />',
+    good: '<b className="p-3 -mt-0.5 rounded-lg border-2 leading-5 w-[120px] min-w-[18px] text-[#1677ff] border-[color:var(--accent)] right-[calc(0.5rem+env(safe-area-inset-right,0px))] text-[13px]" /><i style={{ width: 4, paddingLeft: depth * 16, fontSize: Math.round(size * 0.4) }} />',
+  },
+  {
+    id: 'U27', name: '아이콘 하나짜리 버튼을 직접 짬', fix: 'IconButton(icon·label·tone neutral·danger·ok, 빈자리는 IconButtonGap)을 쓴다. 태그 안의 빼기 X 는 Tag 의 onRemove',
+    // 표 줄 끝 연필·휴지통이 화면마다 w-7·p-1·p-1.5 와 회색 단계를 따로 적어 크기·색이 갈렸다(2026-12-02, 35곳).
+    // 첫 실행 56곳 중 오탐 5곳 — 메뉴 틀 3곳(EXEMPT)과 태그 안 X 2곳(Tag onRemove 를 만들어 고칠 곳이 생겼다).
+    // 글자 없이 아이콘만 든 <button> 을 본다 — {busy ? <Loader2/> : <Check/>} 처럼 아이콘만 고르는 식도 아이콘으로 친다.
+    find: (t) => buttons(maskComments(t)).filter((b) => /<[A-Z]\w*\b/.test(b.inner) && visibleText(b.inner) === ''),
+    bad: '<button onClick={del} className="w-7 h-7 rounded hover:bg-red-50" aria-label="삭제"><Trash2 className="w-3.5 h-3.5" /></button><button onClick={() => save(k)} className="text-emerald-600">{busy ? <Loader2 className="w-4 h-4" /> : <Check className="w-4 h-4" />}</button>',
+    good: '<IconButton icon={Trash2} label="삭제" tone="danger" /><button onClick={() => go()}><Plus className="w-3 h-3" />추가</button><button>{label}</button><button><ChevronDown />{t(lang, \'more\')}</button>',
+  },
+  {
+    id: 'U28', name: '파란 글자 버튼을 직접 짬', fix: 'Button variant="link"(size sm 이면 12px)를 쓴다',
+    // "추가"·"적용 대상"처럼 글 흐름에 놓인 파란 글자 버튼이 12곳에서 각자 짜여 있었다(2026-12-02).
+    find: (t) => buttons(maskComments(t)).filter((b) => /(?<![:\w-])text-(?:brand|\[#1677ff\])(?![\w/-])/.test(b.cls) && !/\b(?:bg|border)-/.test(b.cls)),
+    bad: '<button onClick={add} className="inline-flex items-center gap-1 text-xs text-[#1677ff]"><Plus />추가</button>',
+    good: '<Button variant="link" size="sm" onClick={add}><Plus />추가</Button><button className="text-neutral-400 hover:text-brand"><Pencil /></button><button className="bg-brand text-white">저장</button>',
+  },
+  {
+    id: 'U29', name: '고객센터 웹에서 카드·버튼·입력칸을 직접 짬', fix: 'support/src/ui.tsx 의 Card·CardButton·AccentButton·OutlineButton·inputCls·areaCls 를 쓴다',
+    web: true,
+    // 고객센터 웹 화면(App.tsx)이 흰 카드·흰 버튼·입력칸을 줄마다 클래스로 짜 모서리·여백이 갈렸다(2026-12-02 — 카드 9곳·버튼 2곳).
+    // 웹 파일에서만 본다 — 콘솔 화면의 같은 꼴은 U6·U10·U16 몫이다.
+    find: (t, rel = '') => (rel.startsWith('../') || !rel ? matchAll(maskComments(t), /className=["{`][^"}`]*?\brounded(?:-lg|-md)?\b[^"}`]*?\bborder-neutral-[23]00\b[^"}`]*?\bbg-white\b|className=["{`][^"}`]*?\bbg-white\b[^"}`]*?\brounded(?:-lg|-md)?\b[^"}`]*?\bborder-neutral-[23]00\b|className=["{`][^"}`]*?\bborder-neutral-[23]00\b[^"}`]*?\bbg-white\b[^"}`]*?\brounded/g) : []),
+    bad: '<div className="rounded-lg border border-neutral-200 bg-white px-4 py-4"><button className="h-11 rounded border border-neutral-300 bg-white text-sm">',
+    good: '<Card className="px-4 py-4"><OutlineButton>취소</OutlineButton><div className="rounded-lg bg-white"><div className="border-b border-neutral-200 bg-white">',
+  },
+  {
     id: 'U8', name: '브라우저 기본 알림·확인 창', fix: 'ConfirmDialog·ErrorBanner 를 쓴다',
     find: (t) => matchAll(t, /\bwindow\.(alert|confirm|prompt)\s*\(|(?<![.\w])alert\s*\(/g),
     bad: "if (window.confirm('지울까요?')) remove()", good: '<ConfirmDialog open={asking} title="지울까요?" />',
@@ -262,6 +318,12 @@ const EXEMPT = {
   U21: ['components/ui/CountBadge.tsx'],
   // 로그인 전 화면의 가운데 상자 — 탭줄이 없는 전체 화면이라 맞출 폭이 없다.
   U22: ['pages/Login.tsx'],
+  // 메뉴 틀(사이드바·머리 띠)의 접기·펴기 버튼 — 사이드바 색 변수와 색 띠 위 흰 테두리를 쓰는 틀 전용 꼴이다.
+  U27: ['components/Layout.tsx'],
+  // 프로젝트 기본 색은 운영자가 바꾸는 데이터의 처음 값이다. 고객센터 웹 가짜 데이터는 배포되지 않고, 첨부 이미지 바탕의 흰색은
+  // 투명 부분을 JPEG 로 바꿀 때 채우는 값이라 화면 모드와 무관하다.
+  // theme.css 는 색 값을 정하는 단 한 곳이다.
+  U25: ['theme.css', 'lib/projectTarget.ts', '../support/src/mock.ts', '../support/src/image.ts'],
 }
 
 // U23 — 버튼 글에 붙는 고르기 수식어.
@@ -301,6 +363,53 @@ function longTitles(t) {
   return out
 }
 
+/** from 에서 시작한 여는 태그가 끝나는 '>' 위치 — 속성 안의 {…}(화살표 함수 =>)와 따옴표 안의 > 는 건너뛴다. */
+function tagEnd(t, from) {
+  let depth = 0, quote = null
+  for (let i = from; i < t.length; i++) {
+    const c = t[i]
+    if (quote) { if (c === quote) quote = null; continue }
+    if (c === '"' || c === "'" || c === '`') quote = c
+    else if (c === '{') depth++
+    else if (c === '}') depth--
+    else if (c === '>' && depth === 0) return i
+  }
+  return t.length
+}
+
+/** <button …>…</button> 마다 { index, cls(여는 태그의 className 글자), inner(안쪽) }. */
+function buttons(t) {
+  return matchAll(t, /<button\b/g).map((m) => {
+    const open = tagEnd(t, m.index + 1)
+    const close = t.indexOf('</button>', open)
+    const head = t.slice(m.index, open)
+    return { index: m.index, cls: /className=["{`]([^"}`]*)/.exec(head)?.[1] ?? '', inner: t.slice(open + 1, close < 0 ? open + 1 : close) }
+  })
+}
+
+/**
+ * JSX 안쪽에서 화면에 글자로 나오는 것만 남긴다. 태그는 지우고, {…} 식은 안에 태그가 든 것(아이콘을 고르는 식)만 지운다 —
+ * {label}·{t(lang, 'x')} 처럼 글자를 내는 식은 남겨 글자 버튼으로 본다.
+ */
+function visibleText(inner) {
+  let out = ''
+  for (let i = 0; i < inner.length;) {
+    const c = inner[i]
+    if (c === '<') { i = tagEnd(inner, i + 1) + 1; continue }
+    if (c === '{') {
+      let depth = 0, j = i
+      for (; j < inner.length; j++) { if (inner[j] === '{') depth++; else if (inner[j] === '}' && --depth === 0) break }
+      const block = inner.slice(i, j + 1)
+      if (!block.includes('<')) out += block
+      i = j + 1
+      continue
+    }
+    out += c
+    i++
+  }
+  return out.trim()
+}
+
 /** index 를 감싼 따옴표 글자열(클래스 목록) — 앞뒤로 가장 가까운 따옴표·백틱까지. */
 function stringAround(t, index) {
   const before = Math.max(t.lastIndexOf('"', index), t.lastIndexOf("'", index), t.lastIndexOf('`', index))
@@ -316,7 +425,7 @@ function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name)
     if (e.isDirectory()) { if (!SKIP_DIRS.includes(p)) walk(p, out) }
-    else if (p.endsWith('.tsx') || p.endsWith('.ts')) out.push(p)
+    else if (p.endsWith('.tsx') || p.endsWith('.ts') || p.endsWith('.css')) out.push(p)
   }
   return out
 }
@@ -408,9 +517,12 @@ for (const abs of [...walk(SRC), ...MOCK_SCREENS, ...walk(SUPPORT_SRC)]) {
   const text = fs.readFileSync(abs, 'utf8')
   for (const r of RULES) {
     if (rel.startsWith(UI_DIR) && !r.alsoUi) continue
-    if ((rel.startsWith('mock/') || rel.startsWith('../')) && !r.terms) continue
+    // 스타일 파일(.css)은 색만 본다 — 색 값은 theme.css 한 곳에 둔다(EXEMPT).
+    if (rel.endsWith('.css') && r.id !== 'U25') continue
+    if (rel.startsWith('mock/') && !r.terms) continue
+    if (rel.startsWith('../') && !r.terms && !r.web) continue
     if (EXEMPT[r.id]?.includes(rel)) continue
-    for (const m of r.find(text)) hits.push({ rule: r, file: rel, line: text.slice(0, m.index).split('\n').length })
+    for (const m of r.find(text, rel)) hits.push({ rule: r, file: rel, line: text.slice(0, m.index).split('\n').length })
   }
 }
 const counts = {}
@@ -426,6 +538,24 @@ if (args.has('--list')) {
 }
 
 const baseline = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : null
+
+// 규칙을 새로 넣거나 넓힐 때만 — 그 규칙의 지금 어긋남을 기준선에 올린다(다른 규칙은 여전히 줄이기만). 이미 있던 화면을
+// 한꺼번에 고치지 않고 손볼 때 고치게 하려는 것이다. 몇 곳을 올렸는지 출력하니 그 숫자를 보고에 적는다.
+const addRule = process.argv.find((a, i, all) => all[i - 1] === '--add-rule')
+if (addRule) {
+  if (!RULES.some((r) => r.id === addRule)) fail([`[check-ui] --add-rule ${addRule} — 그런 규칙이 없다`])
+  const next = { ...(baseline ?? {}) }
+  let added = 0
+  for (const [k, n] of Object.entries(counts)) {
+    if (k.split('|')[0] !== addRule || n <= (next[k] ?? 0)) continue
+    added += n - (next[k] ?? 0)
+    next[k] = n
+  }
+  const sorted = Object.fromEntries(Object.entries(next).sort(([a], [b]) => a.localeCompare(b)))
+  fs.writeFileSync(BASELINE, JSON.stringify(sorted, null, 2) + '\n')
+  console.log(`[check-ui] ${addRule} 기준선에 ${added}곳을 올렸다.`)
+  process.exit(0)
+}
 
 if (args.has('--update-baseline')) {
   if (baseline) {

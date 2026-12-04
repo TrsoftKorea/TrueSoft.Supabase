@@ -137,3 +137,61 @@ html.dark {
   --blue-900: 191 219 254;
   --blue-950: 219 234 254;
 }
+
+/* 콘솔·고객센터 웹 공통 디자인 값. 색은 전부 여기서만 정한다 — 화면 코드에 #색·rgb(…) 를 직접 적으면 check:ui 가 막는다.
+   Tailwind 클래스(text-brand·bg-surface 등)는 tailwind.config.js 가, 코드에서 쓸 색(그래프·style)은 src/theme.ts 가 이 변수를 가리킨다.
+   여백·글자 크기·모서리·테두리 굵기는 Tailwind 기본 단계(p-4·text-sm·rounded-md·border)를 쓰고 임의값([12px])을 적지 않는다. */
+:root {
+  /* 주 색(파랑) — 버튼·링크·선택 표시. 두 화면 모드에서 같다. */
+  --brand: 22 119 255;
+  /* 진한 남색 — 로그인 전 화면 바탕, 밝은 칩 위 글자. 두 화면 모드에서 같다. */
+  --night: 22 26 43;
+  /* 선택된 행·칩의 옅은 파란 바탕 */
+  --brand-soft: 232 240 254;
+  /* 흰 카드 바탕. text-white(색 바탕 위 흰 글자)와 갈라 두어야 어두운 화면에서 글자가 같이 어두워지지 않는다. */
+  --surface: 255 255 255;
+  /* 그래프 계열 색 — 순서대로 쓴다. 두 화면 모드에서 같다(계열 구분이 모드마다 바뀌면 안 된다). */
+  --chart-1: 22 119 255;
+  --chart-2: 245 158 11;
+  --chart-3: 16 185 129;
+  --chart-4: 139 92 246;
+  --chart-5: 239 68 68;
+  --chart-6: 6 182 212;
+  /* 그래프의 "나머지"·비교 계열 */
+  --chart-muted: 148 163 184;
+}
+
+html.dark {
+  --brand-soft: 27 42 74;
+  --surface: 23 24 29;
+}
+
+/* 사이드바 색 — 화면 모드를 따른다. 밝은 화면은 흰 바탕, 어두운 화면은 진한 남색.
+   선택된 메뉴는 게임 색(--sb-accent, 사이드바에 인라인으로 준다)으로 표시한다. 게임 색은 흰 글자와 4.5:1 이상이
+   되게 저장을 막으므로 흰 바탕 위 글자로 써도 읽힌다. 파생 변수는 :root 가 아니라 .sidebar 에 둔다 —
+   :root 에 두면 --sb-accent 가 없는 자리에서 값이 굳어 게임 색을 못 받는다.
+   글자색은 바탕 위에서 4.5:1 이상. */
+.sidebar {
+  --sb-bg: #ffffff;
+  --sb-text: #4b5263;
+  --sb-text-strong: #111827;
+  --sb-muted: #6b7280;
+  --sb-hover: rgb(17 24 39 / 0.05);
+  --sb-border: #e5e7eb;
+  --sb-active-bg: color-mix(in srgb, var(--sb-accent) 12%, transparent);
+  --sb-active-text: var(--sb-accent);
+  --sb-scroll: #d4d4d8;
+  --sb-scroll-hover: #a1a1aa;
+}
+html.dark .sidebar {
+  --sb-bg: #161a2b;
+  --sb-text: #c7cbe0;
+  --sb-text-strong: #ffffff;
+  --sb-muted: #8d93b0;
+  --sb-hover: rgb(255 255 255 / 0.05);
+  --sb-border: #2c3250;
+  --sb-active-bg: #262c45;
+  --sb-active-text: #ffffff;
+  --sb-scroll: #3a4166;
+  --sb-scroll-hover: #525b8a;
+}

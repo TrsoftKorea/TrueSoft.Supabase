@@ -7,6 +7,7 @@ import { formatFullTime, formatTime, LANG_NAME, LANGS, pickLang, reasonText, t, 
 import { shrinkImage } from './image'
 import { dayPhrase } from './deleteLocales'
 import { prepareApple, renderGoogleButton, type AppleLogin } from './login'
+import { AccentButton, Banner, Field, Spinner, inputCls } from './ui'
 
 type View =
   | { kind: 'home' } | { kind: 'new' } | { kind: 'coupon' } | { kind: 'tickets' } | { kind: 'ticket'; id: string }
@@ -235,16 +236,6 @@ export function App({ api }: { api: SupportApi | null }) {
   )
 }
 
-function Banner({ tone, children, onClose, closeLabel }: { tone: 'red' | 'amber'; children: ReactNode; onClose?: () => void; closeLabel?: string }) {
-  const cls = tone === 'red' ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-800'
-  return (
-    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${cls}`}>
-      <span className="flex-1">{children}</span>
-      {onClose && <button type="button" aria-label={closeLabel} onClick={onClose}><X className="w-4 h-4" /></button>}
-    </div>
-  )
-}
-
 function CloseButton({ lang, className = '' }: { lang: Lang; className?: string }) {
   if (!IN_APP) return null
   return (
@@ -307,27 +298,6 @@ function Footer({ lang, onLang, email, onLogout, links }: {
   )
 }
 
-function Spinner({ label }: { label: string }) {
-  return (
-    <div className="py-16 flex flex-col items-center gap-2 text-sm text-neutral-500">
-      <Loader2 className="w-5 h-5 animate-spin" />
-      {label}
-    </div>
-  )
-}
-
-function AccentButton({ children, disabled, onClick, className = '', submit = false }: {
-  children: ReactNode; disabled?: boolean; onClick?: () => void; className?: string; submit?: boolean
-}) {
-  return (
-    <button type={submit ? 'submit' : 'button'} disabled={disabled} onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-11 text-sm font-medium text-white disabled:opacity-40 ${className}`}
-      style={{ backgroundColor: 'var(--accent)' }}>
-      {children}
-    </button>
-  )
-}
-
 function StatusBadge({ lang, status }: { lang: Lang; status: Status }) {
   return (
     <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${STATUS_CLS[status]}`}>
@@ -335,18 +305,6 @@ function StatusBadge({ lang, status }: { lang: Lang; status: Status }) {
     </span>
   )
 }
-
-function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h2 className="text-sm font-semibold text-neutral-700">{label}</h2>
-      {children}
-      {hint && <div className="text-xs text-neutral-500">{hint}</div>}
-    </section>
-  )
-}
-
-const INPUT_CLS = 'w-full h-11 rounded-lg border border-neutral-300 bg-white px-3 text-[15px] text-neutral-900 focus:outline-none focus:border-[color:var(--accent)]'
 
 /** 질문을 누르면 답이 펼쳐지는 목록. 항목이 없으면 아무것도 그리지 않는다. */
 function FaqList({ lang, items }: { lang: Lang; items: Faq[] }) {
@@ -1063,7 +1021,7 @@ function CouponView({ api, lang, onDone, onError }: {
       {done && <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-800">{t(lang, 'couponDone')}</div>}
       <Field label={t(lang, 'couponCode')}>
         <input value={code} onChange={(e) => { setCode(e.target.value); setDone(false) }} aria-label={t(lang, 'couponCode')}
-          autoComplete="off" autoCapitalize="characters" spellCheck={false} className={`${INPUT_CLS} uppercase tracking-wide`} />
+          autoComplete="off" autoCapitalize="characters" spellCheck={false} className={`${inputCls} uppercase tracking-wide`} />
       </Field>
       <AccentButton className="w-full" disabled={!canSend} submit>
         {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Gift className="w-4 h-4" />}{t(lang, 'send')}

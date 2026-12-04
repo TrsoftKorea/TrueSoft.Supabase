@@ -135,7 +135,7 @@ function SelectBox({ checked, disabled, title, onToggle, indeterminate = false, 
       ref={(el) => { if (el) el.indeterminate = indeterminate }}
       onChange={onToggle}
       onClick={(e) => e.stopPropagation()}
-      className="h-4 w-4 align-middle accent-[#1677ff] disabled:opacity-30"
+      className="h-4 w-4 align-middle accent-brand disabled:opacity-30"
     />
   )
 }

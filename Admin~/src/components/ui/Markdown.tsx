@@ -79,13 +79,13 @@ function inline(text: string, key: string, inLink = false): ReactNode[] {
     else if (m[6] != null) {
       const href = m[7]!
       out.push(!inLink && SAFE_URL.test(href)
-        ? <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="underline break-all" style={{ color: 'var(--accent, #1677ff)' }}>{inline(m[6], k, true)}</a>
+        ? <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="underline break-all" style={{ color: 'var(--accent, rgb(var(--brand)))' }}>{inline(m[6], k, true)}</a>
         : m[0])
     } else if (m[9] != null) out.push(<em key={k}>{inline(m[9], k, inLink)}</em>)
     else if (m[10] != null) {
       out.push(inLink
         ? m[10]
-        : <a key={k} href={m[10]} target="_blank" rel="noopener noreferrer" className="underline break-all" style={{ color: 'var(--accent, #1677ff)' }}>{m[10]}</a>)
+        : <a key={k} href={m[10]} target="_blank" rel="noopener noreferrer" className="underline break-all" style={{ color: 'var(--accent, rgb(var(--brand)))' }}>{m[10]}</a>)
     }
     last = m.index + m[0].length
   }

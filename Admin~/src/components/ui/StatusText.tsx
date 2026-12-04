@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { X } from 'lucide-react'
 
 /**
  * 상태 색. 정상 초록 · 주의 주황 · 문제 빨강 · 해당 없음 회색, 그리고 문제도 정상도 아닌 보통 상태(미수령 등)는 색 없이.
@@ -27,18 +28,26 @@ export type TagTone = 'neutral' | 'brand' | 'bad'
 
 const TAG_CLS: Record<TagTone, string> = {
   neutral: 'bg-neutral-100 text-neutral-600',
-  brand: 'bg-brand-soft text-[#1677ff]',
+  brand: 'bg-brand-soft text-brand',
   bad: 'bg-red-50 text-red-600',
 }
 
 /**
  * 글자 옆에 붙는 작은 표시(기본·테스트·환불 등). 12px — 화면마다 11px·10px 로 따로 짜면 크기가 갈라진다.
  * 상태 칸 하나를 차지하는 상태는 StatusText, 다른 값 옆에 덧붙는 표시는 이것.
+ * 고른 것 목록처럼 하나씩 뺄 수 있는 태그는 onRemove — 끝에 작은 X 가 붙는다(removeLabel 은 X 를 읽어 줄 글).
  */
-export function Tag({ tone = 'neutral', title, children }: { tone?: TagTone; title?: string; children: ReactNode }) {
+export function Tag({ tone = 'neutral', title, onRemove, removeLabel = '삭제', children }: {
+  tone?: TagTone; title?: string; onRemove?: () => void; removeLabel?: string; children: ReactNode
+}) {
   return (
-    <span title={title} className={`inline-flex items-center rounded px-1.5 text-xs leading-5 font-sans font-medium whitespace-nowrap ${TAG_CLS[tone]}`}>
+    <span title={title} className={`inline-flex items-center gap-1 rounded px-1.5 text-xs leading-5 font-sans font-medium whitespace-nowrap ${TAG_CLS[tone]}`}>
       {children}
+      {onRemove && (
+        <button type="button" onClick={onRemove} aria-label={removeLabel} title={removeLabel} className="-mr-0.5 opacity-60 hover:opacity-100 hover:text-red-500">
+          <X className="w-3 h-3" />
+        </button>
+      )}
     </span>
   )
 }

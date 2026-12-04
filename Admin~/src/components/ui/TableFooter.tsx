@@ -5,7 +5,7 @@ const PAGE_BUTTON = 'w-7 h-7 inline-flex items-center justify-center rounded bor
 
 /**
  * 목록 표 아래 바닥 줄 — 왼쪽은 건수 같은 요약(summary), 오른쪽은 쪽 넘김.
- * 화면마다 같은 줄을 따로 짜던 것(14곳)을 하나로 모았다(.claude/rules/console.md 검사 U5).
+ * 화면마다 같은 줄을 따로 짜던 것(14곳)을 하나로 모았다(scripts/check-ui.mjs U5).
  */
 export function TableFooter({
   summary,

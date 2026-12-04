@@ -8,7 +8,7 @@ import type { ProjectTarget } from './projectTarget'
 export const DEFAULT_TIME_ZONE = 'Asia/Seoul'
 
 // 고를 수 있는 시간대. DB 가 아는 이름(pg_timezone_names)만 받는다 — 목록 밖 값이 이미 저장돼 있으면 그것도 보인다.
-// 이름 뒤 시차는 괄호로 감싸지 않는다 — 항목 이름에 괄호 부연 금지(.claude/rules/console.md 「글」).
+// 이름 뒤 시차는 괄호로 감싸지 않는다 — 항목 이름에 괄호 부연 금지(scripts/check-ui.mjs U11).
 export const TIME_ZONES: readonly (readonly [string, string])[] = [
   ['Asia/Seoul', '한국 UTC+9'],
   ['Asia/Tokyo', '일본 UTC+9'],

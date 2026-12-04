@@ -29,7 +29,7 @@ export function Tabs<T extends string>({
             className={[
               'h-10 shrink-0 px-4 text-sm border-b-2 transition-colors whitespace-nowrap',
               value === key
-                ? 'border-[#1677ff] text-[#1677ff] font-medium'
+                ? 'border-brand text-brand font-medium'
                 : 'border-transparent text-neutral-600 hover:text-neutral-900',
             ].join(' ')}
           >

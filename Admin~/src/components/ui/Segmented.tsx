@@ -16,7 +16,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
     <div ref={box} className="relative inline-flex max-w-full overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
       {options.map((o) => (
         <button key={o.v} type="button" aria-pressed={value === o.v} onClick={() => onChange(o.v)}
-          className={['shrink-0 px-3 sm:px-4 py-1.5 rounded-md text-sm transition-colors whitespace-nowrap', value === o.v ? 'bg-white shadow-sm text-[#1677ff] font-medium' : 'text-neutral-600 hover:text-neutral-800'].join(' ')}>
+          className={['shrink-0 px-3 sm:px-4 py-1.5 rounded-md text-sm transition-colors whitespace-nowrap', value === o.v ? 'bg-white shadow-sm text-brand font-medium' : 'text-neutral-600 hover:text-neutral-800'].join(' ')}>
           {o.label}
         </button>
       ))}

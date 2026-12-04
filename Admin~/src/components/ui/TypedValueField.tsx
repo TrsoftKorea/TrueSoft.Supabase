@@ -54,7 +54,7 @@ export function TypedValueInput({
       <select
         value={boolValue ? 'true' : 'false'}
         onChange={(e) => onBoolChange(e.target.value === 'true')}
-        className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1677ff]/30 focus:border-[#1677ff]"
+        className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
       >
         <option value="true">참</option>
         <option value="false">거짓</option>
@@ -67,7 +67,7 @@ export function TypedValueInput({
         value={text}
         onChange={(e) => onTextChange(e.target.value)}
         rows={8}
-        className="w-full px-3 py-2 rounded-md border border-neutral-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#1677ff]/30 focus:border-[#1677ff]"
+        className="w-full px-3 py-2 rounded-md border border-neutral-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
       />
     )
   }
@@ -77,7 +77,7 @@ export function TypedValueInput({
       step={type === 'number' ? (integer ? 1 : 'any') : undefined}
       value={text}
       onChange={(e) => onTextChange(e.target.value)}
-      className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1677ff]/30 focus:border-[#1677ff]"
+      className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
     />
   )
 }

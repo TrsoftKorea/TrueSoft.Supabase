@@ -5,7 +5,7 @@
 export function CountBadge({ count, tone = 'alert', className = '' }: { count: number; tone?: 'alert' | 'warn'; className?: string }) {
   return (
     <span className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-semibold leading-none ${
-      tone === 'alert' ? 'bg-red-500 text-white' : 'bg-amber-400 text-[#161a2b]'
+      tone === 'alert' ? 'bg-red-500 text-white' : 'bg-amber-400 text-night'
     } ${className}`}>
       {count > 99 ? '99+' : count}
     </span>

@@ -51,7 +51,10 @@ function keep(name, args, onExit) {
     log(`[${name}] 시작(pid ${child.pid})`)
   }
   start()
-  return () => { stopping = true; child?.kill() }
+  const stop = () => { stopping = true; child?.kill() }
+  // 끄기만 하면 위의 exit 처리가 5초 뒤 다시 띄운다.
+  stop.restart = () => child?.kill()
+  return stop
 }
 
 function stopAll(why) {
@@ -68,7 +71,21 @@ log(`깨어남(pid ${process.pid})`)
 
 const vite = path.join(ADMIN_DIR, 'node_modules', 'vite', 'bin', 'vite.js')
 const stops = []
-stops.push(keep('빌드', [vite, 'build', '--mode', 'mock', '--outDir', 'dist-mock', '--watch']))
+const build = keep('빌드', [vite, 'build', '--mode', 'mock', '--outDir', 'dist-mock', '--watch'])
+stops.push(build)
+// vite --watch 는 Tailwind 설정을 다시 읽지 않는다 — 디자인 값(색 이름 등)을 더해도 그 클래스가 안 만들어져 새 색이 빈칸으로
+// 보였다(2026-12-02). 설정 파일이 바뀌면 빌드를 새로 띄운다.
+for (const f of ['tailwind.config.js', 'postcss.config.js']) {
+  let t = null
+  try {
+    fs.watch(path.join(ADMIN_DIR, f), () => {
+      if (t) clearTimeout(t)
+      t = setTimeout(() => { log(`[빌드] ${f} 가 바뀌어 다시 띄움`); build.restart() }, 500)
+    })
+  } catch (e) {
+    log(`[빌드] ${f} 지켜보기 시작 실패 — ${e instanceof Error ? e.message : e}`)
+  }
+}
 // 서버가 끝났는데 4174 에서 다른 미리보기가 답하면(앱이 띄운 것 등) 자리를 내주고 통째로 끝낸다 — 안 그러면 5초마다 끝없이 다시 띄운다.
 stops.push(keep('서버', [path.join(HERE, 'mock-server.mjs')], async () => {
   if (!(await alreadyRunning())) return false

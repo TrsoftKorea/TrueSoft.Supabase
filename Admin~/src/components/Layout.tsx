@@ -387,7 +387,7 @@ export function Layout({
           <NavLinkRow to="/schema-changes" label="변경 관리" icon={History} badge={pendingCount ?? undefined} accent={accent} />
           {/* 운영자 관리는 마스터만. 서버도 같은 조건으로 다시 막는다. */}
           <NavLinkRow to="/operators" label="운영자 관리" icon={UserCog} accent={accent} />
-          {__MOCK__ && <NavLinkRow to="/design-sample" label="디자인 견본" icon={Palette} accent={accent} />}
+          {__MOCK__ && <NavLinkRow to="/design-sample" label="부품 모음" icon={Palette} accent={accent} />}
           <NavLinkRow to="/changelog" label="새 기능" icon={Sparkles} dot={unseenChanges} accent={accent} />
           <a
             href="https://trsoftkorea.github.io/TrueSoft.Supabase/"
