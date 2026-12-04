@@ -2,6 +2,12 @@
 
 SDK 버전마다 게임에 달라지는 점입니다. 버전을 올리는 방법은 [설치](/guide/start/install)를 참고하세요.
 
+## 0.11.0 {#v0-11-0}
+
+2026-12-04
+
+- **결제 끝 알림** — `SupabaseIAP.CreateIAPAsync`·`CreateGooglePlayIAPAsync`·`CreateAppleIAPAsync`에 마지막 인자 `onEnded`가 생겼습니다. 결제 한 건이 지급·서버 확인 실패·거부·취소 등 어느 길로 끝나든 정확히 한 번 오고, `IAPPurchaseEndInfo.Status`로 끝난 방식을 알려 줍니다. 결제창이 닫히고 서버 확인을 시작할 때는 파사드의 `OnPurchaseVerifying`이 옵니다. 결제 중 로딩을 띄웠다면 `onEnded`에서 걷으세요. [결제 중 로딩](/guide/iap/usage#purchase-end)을 참고하세요.
+
 ## 0.10.0 {#v0-10-0}
 
 2026-12-02

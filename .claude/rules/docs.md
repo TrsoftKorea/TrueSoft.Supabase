@@ -198,7 +198,8 @@ Task<SupabaseResult<IAPFacade>> SupabaseIAP.CreateIAPAsync(
     string[]                       productIds,
     Func<string, bool, Task<bool>> onGrant,
     Action<IAPPurchaseFailedInfo>  onFailed  = null,
-    int                            timeoutMs = 10_000)
+    int                            timeoutMs = 10_000,
+    Action<IAPPurchaseEndInfo>     onEnded   = null)
 ```
 `onGrant`는 `(productId, alreadyGranted)`.
 

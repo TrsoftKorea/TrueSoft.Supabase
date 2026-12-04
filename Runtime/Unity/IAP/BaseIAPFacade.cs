@@ -39,6 +39,18 @@ namespace TrueBase.Unity
         /// <summary>구매 실패 알림 (선택). UI 표시 등에 사용.</summary>
         public event Action<IAPPurchaseFailedInfo> OnPurchaseFailed;
 
+        /// <summary>
+        /// 스토어 결제가 끝나 서버 확인을 시작할 때 알립니다(인자: 상품 ID). 확인 중 로딩을 띄우는 데 씁니다.
+        /// 초기화 때 다시 처리되는 대기 결제에도 옵니다.
+        /// </summary>
+        public event Action<string> OnPurchaseVerifying;
+
+        /// <summary>
+        /// 결제 한 건이 어떤 길로 끝나든 정확히 한 번 알립니다. 로딩을 걷는 데 씁니다.
+        /// 초기화 때 다시 처리되는 대기 결제에도 옵니다. <see cref="Purchase"/>가 false 를 돌려준 요청에는 오지 않습니다.
+        /// </summary>
+        public event Action<IAPPurchaseEndInfo> OnPurchaseEnded;
+
         /// <summary>SDK IAP 초기화 완료 여부.</summary>
         public bool IsInitialized => _isInitialized;
 
@@ -205,17 +217,19 @@ namespace TrueBase.Unity
                 _storeController = null;
             }
 
-            OnGrantItemAsync = null;
-            OnPurchaseFailed = null;
+            OnGrantItemAsync    = null;
+            OnPurchaseFailed    = null;
+            OnPurchaseVerifying = null;
+            OnPurchaseEnded     = null;
         }
 
 
         /// <summary>
         /// 플랫폼별 토큰 추출 → 서버 검증 → 아이템 지급을 수행합니다.
-        /// 구현 완료 후 <see cref="GrantAndConfirmAsync"/>를 호출하세요.
+        /// 검증이 통과하면 <see cref="GrantAndConfirmAsync"/>의 결과를, 아니면 끝난 방식을 돌려주세요.
         /// </summary>
         /// <param name="pendingOrder">Unity IAP가 전달한 미확정 주문. 영수증·상품 정보가 들어 있습니다.</param>
-        protected abstract Task ProcessPendingOrderAsync(PendingOrder pendingOrder);
+        protected abstract Task<IAPPurchaseEndInfo> ProcessPendingOrderAsync(PendingOrder pendingOrder);
 
         /// <summary>로그 접두사. 서브클래스에서 재정의하세요.</summary>
         protected virtual string LogTag => "[Supabase.IAP]";
@@ -236,13 +250,13 @@ namespace TrueBase.Unity
         /// <param name="orderId">주문 고유 ID(Google은 orderId, Apple은 transaction_id). 지급 완료 기록에만 내부적으로 사용.</param>
         /// <param name="alreadyGranted">서버가 이 주문을 이미 지급 완료로 표시했으면 true. 중복 지급 방지 판단용.</param>
         /// <param name="pendingOrder">소비(<c>ConfirmPurchase</c>) 대상 주문.</param>
-        protected async Task GrantAndConfirmAsync(
+        protected async Task<IAPPurchaseEndInfo> GrantAndConfirmAsync(
             string productId, string orderId, bool alreadyGranted, PendingOrder pendingOrder)
         {
             if (OnGrantItemAsync == null)
             {
                 Debug.LogWarning($"{LogTag} OnGrantItemAsync가 설정되지 않았습니다. 구매가 Pending 상태로 남습니다. product={productId}, order={orderId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.NotGranted, "no_grant_callback", alreadyGranted);
             }
 
             // Dispose()가 콜백 대기 중 _storeController를 지워도 소비 처리를 놓치지 않도록 미리 붙잡아 둔다.
@@ -272,9 +286,41 @@ namespace TrueBase.Unity
                 }
                 else
                     Debug.LogWarning($"{LogTag} 지급은 했지만 스토어 연결이 없어 결제를 확정하지 못했습니다. product={productId}, order={orderId}");
+                // 확정을 못 했어도 게임은 지급을 마쳤다 — 다음 처리 때 alreadyGranted=true 로 다시 와 소비만 한다.
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Granted, alreadyGranted: alreadyGranted);
             }
-            else
-                Debug.LogWarning($"{LogTag} 아이템 지급 실패 또는 생략(OnGrantItemAsync 가 false). product={productId}, order={orderId}, alreadyGranted={alreadyGranted} — Pending 유지.");
+
+            Debug.LogWarning($"{LogTag} 아이템 지급 실패 또는 생략(OnGrantItemAsync 가 false). product={productId}, order={orderId}, alreadyGranted={alreadyGranted} — Pending 유지.");
+            return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.NotGranted, "grant_declined", alreadyGranted);
+        }
+
+        private async Task RunPendingOrderAsync(PendingOrder pendingOrder)
+        {
+            string productId;
+            try   { productId = pendingOrder?.CartOrdered?.Items()?[0]?.Product?.definition?.id; }
+            catch { productId = null; }
+
+            IAPPurchaseEndInfo end;
+            try
+            {
+                Raise(OnPurchaseVerifying, productId ?? "unknown");
+                end = await ProcessPendingOrderAsync(pendingOrder)
+                      ?? IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "no_result");
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"{LogTag} 결제 처리 중 예외: {e.Message}, product={productId}");
+                end = IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, e.Message);
+            }
+            Raise(OnPurchaseEnded, end);
+        }
+
+        // 게임 콜백의 예외가 결제 처리 흐름을 끊지 않게 한다.
+        private void Raise<T>(Action<T> handler, T arg)
+        {
+            if (handler == null) return;
+            try { handler(arg); }
+            catch (Exception e) { Debug.LogError($"{LogTag} 게임 콜백 예외: {e.Message}"); }
         }
 
         // Unity IAP v5 이벤트 핸들러 (공통)
@@ -295,7 +341,7 @@ namespace TrueBase.Unity
         }
 
         private void OnPurchasePendingHandler(PendingOrder pendingOrder)
-            => _ = ProcessPendingOrderAsync(pendingOrder);
+            => _ = RunPendingOrderAsync(pendingOrder);
 
         private void OnPurchaseConfirmedHandler(Order _) { }
 
@@ -321,7 +367,8 @@ namespace TrueBase.Unity
             catch { productId = "unknown"; }
             var info = new IAPPurchaseFailedInfo { ProductId = productId, FailureReason = order.ToString() };
             Debug.LogWarning($"{LogTag} 구매 실패: product={info.ProductId}, reason={info.FailureReason}");
-            OnPurchaseFailed?.Invoke(info);
+            Raise(OnPurchaseFailed, info);
+            Raise(OnPurchaseEnded, IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.StoreFailed, info.FailureReason));
         }
     }
 }

@@ -70,19 +70,19 @@ namespace TrueBase.Unity
 #endif
         }
 
-        protected override async Task ProcessPendingOrderAsync(PendingOrder pendingOrder)
+        protected override async Task<IAPPurchaseEndInfo> ProcessPendingOrderAsync(PendingOrder pendingOrder)
         {
             if (pendingOrder == null)
             {
                 Debug.LogWarning($"{LogTag} PendingOrder가 null입니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_order");
             }
 
             var cartItems = pendingOrder.CartOrdered?.Items();
             if (cartItems == null || cartItems.Count == 0)
             {
                 Debug.LogWarning($"{LogTag} CartOrdered.Items()가 비어 있습니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_cart");
             }
 
             var productId = cartItems[0].Product.definition.id;
@@ -95,22 +95,20 @@ namespace TrueBase.Unity
             if (string.IsNullOrEmpty(receipt))
             {
                 Debug.LogWarning($"{LogTag} Receipt가 비어 있습니다. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_receipt");
             }
             var token = GooglePlayReceiptParser.ExtractPurchaseToken(receipt);
             if (string.IsNullOrEmpty(token))
             {
                 Debug.LogWarning($"{LogTag} purchaseToken 추출 실패. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_token");
             }
             // micros(주 단위 ×1,000,000, 정수)로 전송 — 소수점 통화($0.99 등)가 0으로 잘리지 않도록.
             priceAmount   = (long)decimal.Round(cartItems[0].Product.metadata.localizedPrice * 1000000m);
             priceCurrency = cartItems[0].Product.metadata.isoCurrencyCode;
 
             var (success, response) = await _verifyAsync(token, productId, priceAmount, priceCurrency, receipt);
-            if (!success || response == null) { Debug.LogWarning($"{LogTag} 서버 검증 실패. product={productId}"); return; }
-            if (!response.ok) { Debug.LogWarning($"{LogTag} 구매를 거부했습니다. reason={response.reason}, product={productId}"); return; }
-            await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+            return await FinishVerifiedAsync(success, response, productId, pendingOrder, "");
 
 #elif UNITY_IOS
             var appleInfo = pendingOrder.Info as IAppleOrderInfo;
@@ -122,9 +120,7 @@ namespace TrueBase.Unity
                 priceAmount   = 0;
                 priceCurrency = null;
                 var (success, response) = await _verifyAsync(jws, productId, priceAmount, priceCurrency, pendingOrder.Info?.Receipt);
-                if (!success || response == null) { Debug.LogWarning($"{LogTag} 서버 검증 실패. product={productId}"); return; }
-                if (!response.ok) { Debug.LogWarning($"{LogTag} 구매를 거부했습니다. reason={response.reason}, product={productId}"); return; }
-                await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+                return await FinishVerifiedAsync(success, response, productId, pendingOrder, "");
             }
             else
             {
@@ -132,23 +128,39 @@ namespace TrueBase.Unity
                 if (_verifyReceiptAsync == null)
                 {
                     Debug.LogWarning($"{LogTag} JWS를 가져올 수 없고 SK1 검증 함수도 없습니다. product={productId}");
-                    return;
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "no_verifier");
                 }
                 var rawReceipt = pendingOrder.Info?.Receipt;
                 var receiptPayload = ExtractAppleReceiptPayload(rawReceipt);
                 if (string.IsNullOrEmpty(receiptPayload))
                 {
                     Debug.LogWarning($"{LogTag} Apple 영수증 Payload를 추출할 수 없습니다. product={productId}");
-                    return;
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_receipt");
                 }
                 var (success, response) = await _verifyReceiptAsync(receiptPayload, productId, rawReceipt);
-                if (!success || response == null) { Debug.LogWarning($"{LogTag} 서버 검증(SK1) 실패. product={productId}"); return; }
-                if (!response.ok) { Debug.LogWarning($"{LogTag} 구매를 거부했습니다(SK1). reason={response.reason}, product={productId}"); return; }
-                await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+                return await FinishVerifiedAsync(success, response, productId, pendingOrder, "(SK1)");
             }
 #else
-            Debug.LogWarning($"{LogTag} 지원되지 않는 플랫폼입니다.");
+            await Task.CompletedTask;
+            Debug.LogWarning($"{LogTag} 지원되지 않는 플랫폼입니다. product={productId}");
+            return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "unsupported_platform");
 #endif
+        }
+
+        private async Task<IAPPurchaseEndInfo> FinishVerifiedAsync(
+            bool success, IAPPurchaseResponse response, string productId, PendingOrder pendingOrder, string path)
+        {
+            if (!success || response == null)
+            {
+                Debug.LogWarning($"{LogTag} 서버 검증{path} 실패. product={productId}");
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "verify_failed");
+            }
+            if (!response.ok)
+            {
+                Debug.LogWarning($"{LogTag} 구매를 거부했습니다{path}. reason={response.reason}, product={productId}");
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
+            }
+            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
         }
 
 

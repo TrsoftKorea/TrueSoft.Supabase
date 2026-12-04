@@ -7,7 +7,8 @@ Task<SupabaseResult<IAPFacade>> SupabaseIAP.CreateIAPAsync(
     string[]                       productIds,
     Func<string, bool, Task<bool>> onGrant,
     Action<IAPPurchaseFailedInfo>  onFailed  = null,
-    int                            timeoutMs = 10_000)
+    int                            timeoutMs = 10_000,
+    Action<IAPPurchaseEndInfo>     onEnded   = null)
 ```
 
 Unity IAP를 초기화하고 서버 영수증 검증 파이프라인을 연결합니다. Android/iOS를 자동 감지하므로 대부분의 게임은 이 메서드 하나면 됩니다.
@@ -31,6 +32,7 @@ var iap = result.Data;
 | `onGrant` | 서버 검증 완료 후 아이템 지급 콜백. `(productId, alreadyGranted)`를 받고, `true`를 반환하면 SDK가 결제를 소비 처리. [자세히](#duplicate-grant) |
 | `onFailed` | 구매 실패 콜백. `IAPPurchaseFailedInfo.ProductId` / `.FailureReason` (기본값: `null`) |
 | `timeoutMs` | 초기화 대기 최대 시간 ms (기본값: `10_000`) |
+| `onEnded` | 결제 한 건이 끝날 때마다 한 번 오는 콜백. [자세히](#purchase-end) (기본값: `null`) |
 
 **반환**
 
@@ -86,6 +88,41 @@ public void OnClickBuy(string productId)
 **소비 처리는 항상 `onGrant`가 끝난 뒤에만 일어납니다** — 지급이 확실히 됐다고 게임 코드가 `true`로 확인해 준 다음에야 SDK가 스토어에 "이 결제 끝났다"고 알립니다. 순서가 반대라면 소비 처리부터 해버린 뒤 지급이 실패했을 때 그 결제 기록을 되돌릴 방법이 없습니다.
 
 서버 검증이 실패하거나 `onGrant`가 `false`를 반환한 주문은 스토어에 **Pending 상태로 남아** 다음 `CreateIAPAsync` 호출 때 자동으로 다시 처리됩니다 — 보통 다음 앱 실행입니다.
+
+## 결제 중 로딩 {#purchase-end}
+
+결제 한 건은 위 흐름의 어느 길로 끝나든 `onEnded`가 **정확히 한 번** 옵니다. 결제창이 닫히고 서버 확인을 시작할 때는 `iap.OnPurchaseVerifying`이 상품 ID와 함께 옵니다. 서버 확인 동안 로딩을 띄우고 `onEnded`에서 걷으면 됩니다.
+
+```csharp
+iap.OnPurchaseVerifying += productId => ShowLoading();
+
+void OnPurchaseEnded(IAPPurchaseEndInfo info)
+{
+    HideLoading();
+    if (info.Status == IAPPurchaseStatus.Granted) ShowToast("구매가 완료되었습니다");
+    else if (info.Status != IAPPurchaseStatus.StoreFailed) ShowToast("구매를 확인하지 못했습니다. 다시 실행하면 이어서 처리됩니다");
+}
+```
+
+| 프로퍼티 | 타입 | 설명 |
+|---------|------|------|
+| `ProductId` | `string` | 상품 ID. 알 수 없으면 `"unknown"` |
+| `Status` | `IAPPurchaseStatus` | 끝난 방식 |
+| `AlreadyGranted` | `bool` | 서버가 이미 지급 완료로 기록해 둔 주문이면 `true` |
+| `Reason` | `string` | 실패 사유 원문. 로그용이며 성공이면 `null` |
+
+| `Status` | 뜻 | 결제 |
+|---|---|---|
+| `Granted` | 지급하고 결제를 확정함 | 끝 |
+| `NotGranted` | `onGrant`가 `false`를 돌려주거나 예외를 던짐 | 다음 실행 때 다시 옴 |
+| `VerifyFailed` | 서버 확인 실패. 네트워크 등 | 다음 실행 때 다시 옴 |
+| `Rejected` | 서버가 영수증을 거부함 | 끝 |
+| `InvalidReceipt` | 영수증을 읽지 못함 | 끝 |
+| `StoreFailed` | 스토어 결제가 끝나지 않음. 취소 포함, `onFailed`도 함께 옴 | 끝 |
+
+::: info 초기화 때 다시 처리되는 결제
+남아 있던 주문을 초기화 중에 다시 처리할 때도 `OnPurchaseVerifying`과 `onEnded`가 옵니다. 플레이어가 누른 결제가 아니니 로딩을 띄우지 않으려면 `Purchase`를 부른 상품인지 확인하세요. `OnPurchaseVerifying`은 파사드를 받은 뒤에 등록하므로 초기화 중의 첫 처리는 놓칠 수 있습니다. `onEnded`는 초기화 전에 등록되어 놓치지 않습니다.
+:::
 
 ## 중복 지급 방지 {#duplicate-grant}
 

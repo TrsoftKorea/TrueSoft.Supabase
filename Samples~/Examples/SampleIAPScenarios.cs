@@ -69,7 +69,8 @@ public sealed class SampleIAPScenarios : MonoBehaviour
         var result = await SupabaseIAP.CreateIAPAsync(
             productIds: new[] { productId },
             onGrant:    OnGrantItemAsync,
-            onFailed:   OnPurchaseFailed);
+            onFailed:   OnPurchaseFailed,
+            onEnded:    OnPurchaseEnded);
 
         if (!result.IsSuccess)
         {
@@ -79,6 +80,7 @@ public sealed class SampleIAPScenarios : MonoBehaviour
         }
 
         _iapFacade = result.Data;
+        _iapFacade.OnPurchaseVerifying += id => Debug.Log($"[Supabase.IAP] 서버 확인 중: {id}");
         Debug.Log("[Supabase.IAP] 초기화 완료.");
     }
 
@@ -126,6 +128,12 @@ public sealed class SampleIAPScenarios : MonoBehaviour
     {
         Debug.LogWarning($"[Supabase.IAP] 구매 실패: product={info.ProductId}, reason={info.FailureReason}");
         // TODO: UI 피드백 표시
+    }
+
+    /// <summary>결제 한 건이 어떤 길로 끝나든 한 번 호출됩니다. 결제 중 띄운 로딩을 여기서 걷습니다.</summary>
+    private void OnPurchaseEnded(IAPPurchaseEndInfo info)
+    {
+        Debug.Log($"[Supabase.IAP] 결제 끝: product={info.ProductId}, status={info.Status}, reason={info.Reason}");
     }
 }
 #endif // TRUESOFT_IAP_AVAILABLE

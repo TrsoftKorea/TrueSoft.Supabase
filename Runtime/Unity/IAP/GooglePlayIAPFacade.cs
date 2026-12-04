@@ -55,35 +55,36 @@ namespace TrueBase.Unity
             controller.GooglePlayStoreExtendedService?.SetObfuscatedAccountId(accountId);
         }
 
-        protected override async Task ProcessPendingOrderAsync(PendingOrder pendingOrder)
+        protected override async Task<IAPPurchaseEndInfo> ProcessPendingOrderAsync(PendingOrder pendingOrder)
         {
             if (pendingOrder == null)
             {
                 Debug.LogWarning($"{LogTag} PendingOrder가 null입니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_order");
             }
 
             var receipt   = pendingOrder.Info?.Receipt;
             var cartItems = pendingOrder.CartOrdered?.Items();
 
-            if (string.IsNullOrEmpty(receipt))
-            {
-                Debug.LogWarning($"{LogTag} Receipt가 비어 있습니다.");
-                return;
-            }
-
             if (cartItems == null || cartItems.Count == 0)
             {
                 Debug.LogWarning($"{LogTag} CartOrdered.Items()가 비어 있습니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_cart");
             }
 
-            var productId     = cartItems[0].Product.definition.id;
+            var productId = cartItems[0].Product.definition.id;
+
+            if (string.IsNullOrEmpty(receipt))
+            {
+                Debug.LogWarning($"{LogTag} Receipt가 비어 있습니다. product={productId}");
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_receipt");
+            }
+
             var purchaseToken = GooglePlayReceiptParser.ExtractPurchaseToken(receipt);
             if (string.IsNullOrEmpty(purchaseToken))
             {
                 Debug.LogWarning($"{LogTag} purchaseToken 추출 실패. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_token");
             }
 
             // micros(주 단위 ×1,000,000, 정수)로 전송 — 소수점 통화($0.99 등)가 0으로 잘리지 않도록.
@@ -95,16 +96,16 @@ namespace TrueBase.Unity
             if (!success || response == null)
             {
                 Debug.LogWarning($"{LogTag} 서버 검증 실패. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "verify_failed");
             }
 
             if (!response.ok)
             {
                 Debug.LogWarning($"{LogTag} Google이 구매를 거부했습니다. reason={response.reason}, product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
             }
 
-            await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
+            return await GrantAndConfirmAsync(productId, response.order_id, response.already_granted, pendingOrder);
         }
     }
 }

@@ -63,19 +63,19 @@ namespace TrueBase.Unity
             controller.AppleStoreExtendedService?.SetAppAccountToken(token);
         }
 
-        protected override async Task ProcessPendingOrderAsync(PendingOrder pendingOrder)
+        protected override async Task<IAPPurchaseEndInfo> ProcessPendingOrderAsync(PendingOrder pendingOrder)
         {
             if (pendingOrder == null)
             {
                 Debug.LogWarning($"{LogTag} PendingOrder가 null입니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_order");
             }
 
             var cartItems = pendingOrder.CartOrdered?.Items();
             if (cartItems == null || cartItems.Count == 0)
             {
                 Debug.LogWarning($"{LogTag} CartOrdered.Items()가 비어 있습니다.");
-                return;
+                return IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_cart");
             }
 
             var productId = cartItems[0].Product.definition.id;
@@ -89,21 +89,28 @@ namespace TrueBase.Unity
                 if (_verifyJwsAsync == null)
                 {
                     Debug.LogWarning($"{LogTag} JWS 검증 함수가 설정되지 않았습니다. product={productId}");
-                    return;
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "no_verifier");
                 }
 
                 var (success, response) = await _verifyJwsAsync(jws, productId);
-                if (!success || response == null) { Debug.LogWarning($"{LogTag} 서버 검증 실패. product={productId}"); return; }
-                if (!response.ok) { Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다. reason={response.reason}, product={productId}"); return; }
-                await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
-                return;
+                if (!success || response == null)
+                {
+                    Debug.LogWarning($"{LogTag} 서버 검증 실패. product={productId}");
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "verify_failed");
+                }
+                if (!response.ok)
+                {
+                    Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다. reason={response.reason}, product={productId}");
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
+                }
+                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
             }
 
             // StoreKit 1 폴백 (iOS 14 이하, IAP 5.1+ forceStoreKit1 활성화 시)
             if (_verifyReceiptAsync == null)
             {
                 Debug.LogWarning($"{LogTag} JWS를 가져올 수 없고 SK1 검증 함수도 없습니다. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "no_verifier");
             }
 
             var rawReceipt = pendingOrder.Info?.Receipt;
@@ -111,14 +118,22 @@ namespace TrueBase.Unity
             if (string.IsNullOrEmpty(receipt))
             {
                 Debug.LogWarning($"{LogTag} Apple 영수증 Payload를 추출할 수 없습니다. product={productId}");
-                return;
+                return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.InvalidReceipt, "no_receipt");
             }
 
             {
                 var (success, response) = await _verifyReceiptAsync(receipt, productId, rawReceipt);
-                if (!success || response == null) { Debug.LogWarning($"{LogTag} 서버 검증(SK1) 실패. product={productId}"); return; }
-                if (!response.ok) { Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다(SK1). reason={response.reason}, product={productId}"); return; }
-                await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
+                if (!success || response == null)
+                {
+                    Debug.LogWarning($"{LogTag} 서버 검증(SK1) 실패. product={productId}");
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "verify_failed");
+                }
+                if (!response.ok)
+                {
+                    Debug.LogWarning($"{LogTag} Apple이 구매를 거부했습니다(SK1). reason={response.reason}, product={productId}");
+                    return IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.Rejected, response.reason);
+                }
+                return await GrantAndConfirmAsync(productId, response.transaction_id, response.already_granted, pendingOrder);
             }
         }
 
