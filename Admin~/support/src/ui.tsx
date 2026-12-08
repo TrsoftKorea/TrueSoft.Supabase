@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { Loader2, X } from 'lucide-react'
+import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
+import { ChevronDown, Loader2, X } from 'lucide-react'
 
 /**
  * 고객센터 웹 공용 부품. 플레이어가 휴대폰으로 보는 창이라 콘솔 부품(src/components/ui)과 크기·색이 달라 따로 둔다 —
@@ -34,6 +34,21 @@ export function OutlineButton({ className = '', ...rest }: ButtonHTMLAttributes<
 
 /** 한 줄 입력칸 꼴. 폭은 쓰는 쪽이 붙이지 않아도 꽉 찬다. */
 export const inputCls = 'w-full h-11 rounded-lg border border-neutral-300 bg-white px-3 text-body text-neutral-900 focus:outline-none focus:border-[color:var(--accent)]'
+/** 고르기 칸 — 닫힌 모양만 입력칸과 맞추고 펼친 목록은 휴대폰 기본 그대로. 기본 화살표 대신 공용 화살표. */
+export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <span className={`relative flex min-w-0 ${className}`}>
+      <select
+        className="w-full min-w-0 h-11 appearance-none truncate rounded-lg border border-neutral-300 bg-white pl-3 pr-9 text-body text-neutral-900 focus:outline-none focus:border-[color:var(--accent)] disabled:opacity-50"
+        {...rest}
+      >
+        {children}
+      </select>
+      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
+    </span>
+  )
+}
+
 /** 여러 줄 입력칸 꼴. */
 export const areaCls = 'w-full rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-body text-neutral-900 focus:outline-none focus:border-[color:var(--accent)]'
 
