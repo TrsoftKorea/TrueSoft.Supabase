@@ -679,8 +679,15 @@ namespace TrueBase.Unity
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var limitMs = Math.Max(250, timeoutMs);
-            while (sw.ElapsedMilliseconds < limitMs)
+            long waitedMs = 0;
+            long lastMs = 0;
+            while (true)
             {
+                // 앱이 멈춘 동안(광고·백그라운드)은 기다린 시간으로 세지 않는다 — 돌아오자마자 시간 초과가 나지 않게.
+                var nowMs = sw.ElapsedMilliseconds;
+                waitedMs += Math.Min(nowMs - lastMs, 250);
+                lastMs = nowMs;
+
                 // 기다리는 사이 로그아웃·계정 교체로 비워졌다 — 저장됐는지 알 수 없으므로 성공으로 알리지 않는다.
                 if (entry.ResetCount != startResetCount)
                     return SupabaseResult.Fail(entry.LastResetReason ?? SupabaseErrorCode.UserSaveFlushFailed);
@@ -696,6 +703,10 @@ namespace TrueBase.Unity
                     if (!SafeHasFreshDirty(entry))
                         return SupabaseResult.Ok;
                 }
+
+                // 결과를 본 뒤에 시간을 따진다 — 기다리는 사이 끝난 저장을 시간 초과로 알리지 않게.
+                if (waitedMs >= limitMs)
+                    break;
                 await Task.Delay(16).ConfigureAwait(true);
             }
 
