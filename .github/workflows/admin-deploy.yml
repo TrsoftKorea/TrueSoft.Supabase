@@ -24,6 +24,8 @@ jobs:
     env:
       VITE_DEFENCER_URL: https://wxivrmvtpufeczltward.supabase.co
       VITE_DEVILSLAYER_URL: https://owumqjyctqhuyailqutd.supabase.co
+      # 그 밖의 프로젝트(대기 프로젝트 포함). 쉼표로 나눈다 — Tools~/StandbyProject 가 더한다.
+      VITE_MORE_PROJECT_URLS: https://cpxlwmsrcinkmbmgbsrg.supabase.co
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

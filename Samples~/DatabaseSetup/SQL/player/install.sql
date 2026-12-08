@@ -9168,7 +9168,7 @@ create table if not exists public.mail_schedules (
   scheduled_at  timestamptz null,                       -- scheduled(1회) 대상 시각
   repeat_time   time null,                              -- repeat 대상 시각
   repeat_tz     text not null default public.ts_game_time_zone(),
-  repeat_unit   text not null default 'day' check (repeat_unit in ('day','week','month')),
+  repeat_unit   text not null default 'day',           -- 허용 값 검사는 아래 mail_schedules_repeat_unit_chk
   repeat_dow    int null,                               -- week: 0=일 ~ 6=토
   repeat_dom    int null,                               -- month: 1~31 (말일 초과 시 말일)
   next_run_at   timestamptz not null,                   -- 러너 판단 기준(두 타입 통일)
