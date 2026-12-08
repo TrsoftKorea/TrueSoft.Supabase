@@ -15,8 +15,8 @@ Supabase는 Android 웹 OAuth의 client_id로 로그인 설정 **Client IDs 목�
 
 | 설정 위치 | 값 | 흐름 |
 |----------|-----|------|
-| Apple&nbsp;Services&nbsp;ID&nbsp;**Return&nbsp;URLs** | `https://<프로젝트-ref>.supabase.co/auth/v1/callback` | Apple → Supabase |
-| 운영&nbsp;콘솔이&nbsp;넣는&nbsp;돌아올&nbsp;주소 | `{패키지이름}://login-callback` | Supabase → 앱 |
+| Apple&nbsp;Services&nbsp;ID&nbsp;**Return&nbsp;URLs** | `https://<프로젝트-ref>.supabase.co/auth/v1/callback` | Apple에서 Supabase로 |
+| 운영&nbsp;콘솔이&nbsp;넣는&nbsp;돌아올&nbsp;주소 | `{패키지이름}://login-callback` | Supabase에서 앱으로 |
 
 ## aud와 Client IDs {#aud}
 

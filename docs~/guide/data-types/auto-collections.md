@@ -6,12 +6,12 @@
 
 ## 기본 사용법
 
-게임 버전업으로 크기가 늘어나는 컬렉션(예: 3 → 5 스테이지)은 매 접속마다 칸을 미리 늘려두는 선작업이 번거롭습니다. `AutoList<T>` / `AutoDict<TKey,TValue>`를 쓰면 그 작업이 사라집니다.
+스테이지가 3개에서 5개로 느는 것처럼 게임 버전업으로 크기가 늘어나는 컬렉션은 매 접속마다 칸을 미리 늘려두는 선작업이 번거롭습니다. `AutoList<T>`·`AutoDict<TKey,TValue>`를 쓰면 그 작업이 사라집니다.
 
-- **범위 밖 읽기** → 지정한 기본값 반환. 확장하지 않으므로 단순 조회는 저장을 유발하지 않습니다
-- **범위 밖 쓰기** → 그 위치까지 기본값으로 채운 뒤 저장
+- **범위 밖 읽기**는 지정한 기본값을 반환합니다. 확장하지 않으므로 단순 조회는 저장을 유발하지 않습니다.
+- **범위 밖 쓰기**는 그 위치까지 기본값으로 채운 뒤 저장합니다.
 
-`List<T>` / `Dictionary<TKey,TValue>`와 사용법·직렬화(일반 배열/객체)가 동일합니다.
+`List<T>`·`Dictionary<TKey,TValue>`와 사용법·직렬화(일반 배열·객체)가 동일합니다.
 
 ::: tip 생성기 자동 적용
 유저 데이터 클래스 생성기는 **단순 값 요소**(`int`·`float`·`bool`·`string` 등)의 리스트·배열·딕셔너리 컬럼을 자동으로 `AutoList`/`AutoDict`(중첩은 `AutoList2D`/`AutoDict2D`)로 생성합니다. 요소가 struct·클래스라도 CSV `default` 값을 지정하면 같은 방식으로 자동 승격되며, 타입 이름에 네임스페이스를 안 써도 생성기가 완전한 이름을 채워 넣습니다. 기본값을 지정하지 않았거나 타입을 찾지 못하면 `List`/`Dictionary`로 남습니다. 생성된 필드에 `[AutoDefault(...)]`를 직접 추가해도 되며, **재생성 시 컬럼 기준으로 자동 보존**됩니다.
@@ -51,7 +51,7 @@ public class HeroData { public int level; public HeroData() { } public HeroData(
 [DataColumn("hero_data")] [AutoDefault(1)] internal AutoDict<HeroName, HeroData> hero_data = new();   // 빈 칸 = new HeroData(1)
 ```
 
-요소 타입에 인자와 맞는 생성자가 있어야 합니다. 슬롯마다 매번 새 인스턴스를 만들기 때문에 struct·튜플뿐 아니라 클래스 값도 자동 확장에 안전합니다 — 한 슬롯을 수정해도 다른 슬롯이 같이 바뀌지 않습니다.
+요소 타입에 인자와 맞는 생성자가 있어야 합니다. 슬롯마다 매번 새 인스턴스를 만들기 때문에 struct·튜플뿐 아니라 클래스 값도 자동 확장에 안전합니다. 한 슬롯을 수정해도 다른 슬롯이 같이 바뀌지 않습니다.
 
 기본값은 JSON 데이터에 저장되지 않고 SDK가 **로드 직후 인스턴스에 주입**하므로, 재로드·동기화에도 안전합니다.
 
@@ -92,20 +92,20 @@ PlayerSave.Scores[5].Sort();                             // 정렬
 int sum = PlayerSave.Scores[5].Where(n => n > 0).Sum();  // LINQ
 ```
 
-- **읽기는 절대 데이터를 만들지 않습니다** — `grid[i]`·`grid[i][j]`를 조회만 하면 행이 생기지 않고 `Count`도 그대로입니다.
-- **쓰기만 생성** — `grid[i][j] = v`를 하는 그 순간에만 행·열이 만들어집니다.
-- `grid[i]`(`AutoRow<T>`)는 **`IList<T>`를 구현**합니다 — `Add`·`AddRange`·`Insert`·`Remove`·`RemoveAt`·`RemoveAll`·`Clear`·`Contains`·`IndexOf`·`Find`·`FindAll`·`FindIndex`·`Sort`·`Reverse`·`ToArray`·`ForEach`·LINQ 등 List 연산을 그대로 씁니다. 실제 `AutoList` 행은 `Row(i)`, 통째 교체는 `SetRow(i, …)`.
+- **읽기는 절대 데이터를 만들지 않습니다.** `grid[i]`·`grid[i][j]`를 조회만 하면 행이 생기지 않고 `Count`도 그대로입니다.
+- **쓰기만 생성합니다.** `grid[i][j] = v`를 하는 그 순간에만 행·열이 만들어집니다.
+- `grid[i]`(`AutoRow<T>`)는 **`IList<T>`를 구현**합니다. `Add`·`AddRange`·`Insert`·`Remove`·`RemoveAt`·`RemoveAll`·`Clear`·`Contains`·`IndexOf`·`Find`·`FindAll`·`FindIndex`·`Sort`·`Reverse`·`ToArray`·`ForEach`·LINQ 등 List 연산을 그대로 씁니다. 실제 `AutoList` 행은 `Row(i)`, 통째 교체는 `SetRow(i, …)`.
 - 프록시를 변수·파라미터·반환에 담을 땐 `AutoRow<T>` 타입으로 명명합니다: `AutoRow<int> row = grid[i];`.
 - JSON에는 `[[...],[...]]` 중첩 배열로 직렬화됩니다(기존 컬럼과 호환).
 
 ::: info 왜 프록시인가
-`grid[i]`는 값을 즉시 만들지 않고 `(grid, i)`만 담은 가벼운 접근자(`AutoRow<T>`)를 돌려줍니다. 읽기/쓰기 판단을 `[j]`(get/set)로 미뤄서 **조회는 비파괴, 쓰기만 저장**이 됩니다. `AutoRow<T>`는 `IList<T>`를 구현하므로 `IList<T>`·`IEnumerable<T>`를 받는 API엔 그대로 넘길 수 있습니다. 다만 구체 타입 `List<T>`는 아니므로, `List<int> row = grid[i]`(직접 대입)나 `List<T>`를 요구하는 API엔 `Row(i)`(진짜 `AutoList<int>`)를 쓰세요.
+`grid[i]`는 값을 즉시 만들지 않고 `(grid, i)`만 담은 가벼운 접근자(`AutoRow<T>`)를 돌려줍니다. 읽기·쓰기 판단을 `[j]`(get/set)로 미뤄서 **조회는 비파괴, 쓰기만 저장**이 됩니다. `AutoRow<T>`는 `IList<T>`를 구현하므로 `IList<T>`·`IEnumerable<T>`를 받는 API엔 그대로 넘길 수 있습니다. 다만 구체 타입 `List<T>`는 아니므로, `List<int> row = grid[i]`(직접 대입)나 `List<T>`를 요구하는 API엔 `Row(i)`(진짜 `AutoList<int>`)를 쓰세요.
 :::
 
 ::: tip 성능 · hot path
 `grid[i]`/`dict[k1]`는 접근마다 작은 프록시를 **할당**합니다. 세이브 데이터 접근엔 무해하지만, **매 프레임 큰 격자를 훑는** 코드라면 무할당 경로를 쓰세요:
-- **단일 셀** → `grid[i, j]` / `dict[k1, k2]` (프록시를 안 거침, 무할당)
-- **행/안쪽 반복** → `var row = grid[i]`로 한 번만 받아 재사용, 또는 `Row(i)`·`Inner(k1)`(기존 행/키는 저장된 객체를 그대로 반환 → 무할당)
+- **단일 셀**은 `grid[i, j]`·`dict[k1, k2]`를 씁니다. 프록시를 거치지 않아 할당이 없습니다.
+- **행·안쪽 반복**은 `var row = grid[i]`로 한 번만 받아 재사용하거나 `Row(i)`·`Inner(k1)`를 씁니다. 기존 행·키는 저장된 객체를 그대로 반환하므로 할당이 없습니다.
 :::
 
 ## 이중 딕셔너리
@@ -123,7 +123,7 @@ int d = PlayerSave.Counts["fire", 3]; // [k1, k2]도 동일
 bool has = PlayerSave.Counts["fire"].ContainsKey(3);   // 프록시 연산
 ```
 
-- 읽기는 비파괴(키 생성 없음), 쓰기만 생성 — `AutoList2D`와 동일한 지연 프록시 방식.
+- `AutoList2D`와 동일한 지연 프록시 방식입니다. 읽기는 키를 만들지 않고, 쓰기만 생성합니다.
 - `dict[k1]`(`AutoDictRow<…>`)은 **`IReadOnlyDictionary<TKey2, TValue>`를 구현**하고 `Add`·`Remove`·`Clear`·`ContainsKey`·`ContainsValue`·`TryGetValue`·`Keys`·`Values`·열거를 지원합니다. 실제 `AutoDict`는 `Inner(k1)`, 통째 설정은 `SetInner(k1, …)`. 담을 땐 `AutoDictRow<TKey1, TKey2, TValue>` 타입으로 명명합니다.
 - JSON에는 `{"k1":{"k2":v}}` 중첩 객체로 직렬화됩니다(기존 컬럼과 호환).
 

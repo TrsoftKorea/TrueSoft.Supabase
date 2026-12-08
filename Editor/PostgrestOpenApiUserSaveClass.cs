@@ -527,6 +527,9 @@ namespace TrueBase.Editor
 
             if (typeStr == "integer")
             {
+                // PostgREST 는 format 에 칸의 PostgreSQL 형식 이름(bigint·smallint)을 싣는다. 리더보드 생성기와 같은 규칙.
+                if (string.Equals(format, "bigint", StringComparison.OrdinalIgnoreCase)) return "long";
+                if (string.Equals(format, "smallint", StringComparison.OrdinalIgnoreCase)) return "short";
                 if (string.Equals(format, "int8", StringComparison.OrdinalIgnoreCase)) return "long";
                 if (string.Equals(format, "int64", StringComparison.OrdinalIgnoreCase)) return "long";
                 if (string.Equals(format, "uint64", StringComparison.OrdinalIgnoreCase)) return "ulong";
@@ -536,6 +539,7 @@ namespace TrueBase.Editor
 
             if (typeStr == "number")
             {
+                if (string.Equals(format, "real", StringComparison.OrdinalIgnoreCase)) return "float";
                 if (string.Equals(format, "float", StringComparison.OrdinalIgnoreCase)) return "float";
                 return "double";
             }

@@ -1,6 +1,6 @@
 # 더 알아보기 {#more}
 
-중복 지급 방지는 [사용법](/guide/iap/usage#duplicate-grant)을 참고하세요 — `CreateIAPAsync`의 `onGrant`에서 바로 쓰는 내용이라 그쪽으로 옮겼습니다.
+중복 지급 방지는 [사용법](/guide/iap/usage#duplicate-grant)을 참고하세요. `CreateIAPAsync`의 `onGrant`에서 바로 쓰는 내용이라 그쪽으로 옮겼습니다.
 
 ## 결제 금액 자동 기록 {#auto-price-tracking}
 

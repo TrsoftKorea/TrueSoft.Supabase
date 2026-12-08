@@ -6,7 +6,9 @@ Task<SupabaseResult> Supabase.RedeemWithdrawalCancelAsync(string cancelToken = n
 
 탈퇴 예약을 취소합니다. 예약된 계정으로 로그인하면 `WithdrawalGateBlocked`로 막히고, 그 결과에 실려온 취소 토큰으로 비로그인 상태에서 취소합니다. 취소 시점에 따라 토큰을 넘기는 방식이 갈립니다.
 
-**로그인 흐름 안에서 바로 취소** — 로그인 결과(`login`)를 쥐고 있으므로 그 `WithdrawalCancelToken`을 직접 넘깁니다. 저장 상태에 의존하지 않아 더 견고합니다.
+**로그인 흐름 안에서 바로 취소**
+
+로그인 결과(`login`)를 쥐고 있으므로 그 `WithdrawalCancelToken`을 직접 넘깁니다. 저장 상태에 의존하지 않아 더 견고합니다.
 
 ```csharp
 var login = await Supabase.TriggerAutoLoginAsync();
@@ -21,7 +23,9 @@ if (login.Reason == SupabaseReason.WithdrawalGateBlocked)
 }
 ```
 
-**나중에·다른 화면에서 취소** — 로그인 결과 객체가 이미 없을 때는 인자 없이 호출합니다. SDK가 게이트에서 저장해둔 토큰을 자동으로 사용합니다.
+**나중에·다른 화면에서 취소**
+
+로그인 결과 객체가 이미 없을 때는 인자 없이 호출합니다. SDK가 게이트에서 저장해둔 토큰을 자동으로 사용합니다.
 
 ```csharp
 var cancel = await Supabase.RedeemWithdrawalCancelAsync();   // 저장된 토큰 사용

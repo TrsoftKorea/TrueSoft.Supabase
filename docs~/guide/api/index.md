@@ -4,16 +4,20 @@ SDK가 제공하는 주요 API를 분류별로 모았습니다. 각 항목은 �
 
 ## 결과 다루기
 
-게임 코드가 호출하는 API의 결과는 `SupabaseResult`(성공·실패만) / `SupabaseResult<T>`(값 포함) 하나로 통일됩니다. 필요한 만큼만 꺼내 쓰면 됩니다.
+게임 코드가 호출하는 API의 결과는 `SupabaseResult`(성공·실패만)·`SupabaseResult<T>`(값 포함) 하나로 통일됩니다. 필요한 만큼만 꺼내 쓰면 됩니다.
 
-**성공만 확인** — `bool`처럼 씁니다.
+**성공만 확인**
+
+`bool`처럼 씁니다.
 
 ```csharp
 if (await Supabase.SignInAnonymouslyAsync())
     StartGame();
 ```
 
-**에러 코드 분기** — 결과를 변수로 받아 enum 타입인 `Reason`으로 분기합니다.
+**에러 코드 분기**
+
+결과를 변수로 받아 enum 타입인 `Reason`으로 분기합니다.
 
 ```csharp
 var result = await Supabase.SignInAnonymouslyAsync();
@@ -26,7 +30,9 @@ if (!result.IsSuccess)
 
 각 함수 가이드의 **에러 코드** 표에 나오는 값은 `SupabaseReason` enum 멤버입니다. `result.Reason`으로 분기하세요. 카탈로그에 없는 동적 사유는 `Reason == SupabaseReason.Unknown`이며, 원문은 `ErrorCode` 문자열에서 확인합니다.
 
-**부가 정보** — 일부 실패는 추가 데이터를 함께 줍니다.
+**부가 정보**
+
+일부 실패는 추가 데이터를 함께 줍니다.
 
 ```csharp
 if (result.Reason == SupabaseReason.UserBanned)

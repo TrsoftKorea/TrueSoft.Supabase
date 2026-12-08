@@ -6,7 +6,7 @@
 
 1. 호스트가 [로비 생성](/guide/match-lobby/create)과 동시에 초대를 보냅니다. 이때 방 이름·정원·게임이 정하는 값을 함께 넘길 수 있습니다.
 2. 초대받은 멤버는 [응답](/guide/match-lobby/respond)으로 수락·거절합니다. 진행 중에도 호스트가 [추가 초대](/guide/match-lobby/invite)할 수 있습니다.
-3. 필요하면 [참가자 칸](/guide/match-lobby/set-member-meta)을 채웁니다 — 팀이든 진영이든 준비 상태든 의미는 게임이 정합니다.
+3. 필요하면 [참가자 칸](/guide/match-lobby/set-member-meta)을 채웁니다. 팀이든 진영이든 준비 상태든 의미는 게임이 정합니다.
 4. 호스트가 [시작](/guide/match-lobby/start)을 알리면, 폴링 중이던 멤버들이 상태 변화를 감지해 실제 게임에 접속합니다.
 
 ## 한 화면에 엮기 {#quick-start}
@@ -66,11 +66,11 @@ async Task OnStart()
 
 ## 로비 안에서 대화할 수 있습니다 {#chat}
 
-참가자끼리만 보이는 대화가 따로 있습니다 — [보내기](/guide/chat/send-lobby)·[조회](/guide/chat/fetch-lobby). 초대가 친구로 제한되지 않아 친구가 아닌 사람이 한 방에 모이므로, 귓속말로는 안 되는 자리를 이 대화가 채웁니다.
+참가자끼리만 보이는 대화가 따로 있습니다. [보내기](/guide/chat/send-lobby)·[조회](/guide/chat/fetch-lobby)를 참고하세요. 초대가 친구로 제한되지 않아 친구가 아닌 사람이 한 방에 모이므로, 귓속말로는 안 되는 자리를 이 대화가 채웁니다.
 
 ## 방 이름과 자유 칸 {#metadata}
 
-방마다 이름을 붙일 수 있고, 게임마다 다른 값은 `metadata`에 담습니다 — 맵·모드·규칙처럼 방 전체에 붙는 것은 [로비 생성](/guide/match-lobby/create) 때, 팀·진영·준비 상태처럼 사람마다 다른 것은 [참가자 칸](/guide/match-lobby/set-member-meta)에 넣습니다. 서버는 어느 쪽도 해석하지 않고 그대로 보관했다가 [목록](/guide/match-lobby/list)에서 돌려줍니다.
+방마다 이름을 붙일 수 있고, 게임마다 다른 값은 `metadata`에 담습니다. 맵·모드·규칙처럼 방 전체에 붙는 것은 [로비 생성](/guide/match-lobby/create) 때, 팀·진영·준비 상태처럼 사람마다 다른 것은 [참가자 칸](/guide/match-lobby/set-member-meta)에 넣습니다. 서버는 어느 쪽도 해석하지 않고 그대로 보관했다가 [목록](/guide/match-lobby/list)에서 돌려줍니다.
 
 ## 상태 변화는 폴링으로 확인합니다 {#polling}
 

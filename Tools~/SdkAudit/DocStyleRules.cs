@@ -277,7 +277,9 @@ namespace SdkAudit
                 ctx.Report.Error("[R22 반환빠짐] 반환 값 표를 하나도 대조하지 못했습니다 — 반환 문구 꼴이나 클래스 읽기가 바뀌었는지 봅니다.");
         }
 
-        private static readonly Regex UpdateItem =new Regex(@"^- \*\*[^*]+\*\* — \S");
+        // 항목은 굵은 제목만 한 줄, 설명은 빈 줄 뒤 들여 쓴 문단 — 제목과 설명을 부호로 잇지 않는다.
+        private static readonly Regex UpdateItem = new Regex(@"^- \*\*[^*]+\*\*$");
+        private static readonly Regex SymbolJoin = new Regex(@"\s—\s|\s(→|->)\s|(?<=\S)\s/\s(?=\S)");
 
         /// <summary>
         /// 업데이트 내역의 항목은 굵은 제목으로 시작한다 — "그래서 뭐가 바뀌었는데?"를 제목만 훑어 답하게(2026-11-23 사용자 요청).
@@ -297,8 +299,9 @@ namespace SdkAudit
                 if (!lines[i].StartsWith("- ", StringComparison.Ordinal))
                     continue;
                 items++;
-                if (!UpdateItem.IsMatch(lines[i]))
-                    ctx.Report.Error($"[R22 내역제목] {rel}:{i + 1} 항목은 `- **짧은 제목** — 설명` 꼴로 씁니다 — `{lines[i].Trim()}`");
+                var desc = lines.Skip(i + 1).FirstOrDefault(l => l.Trim().Length > 0) ?? "";
+                if (!UpdateItem.IsMatch(lines[i].TrimEnd()) || !desc.StartsWith("  ", StringComparison.Ordinal))
+                    ctx.Report.Error($"[R22 내역제목] {rel}:{i + 1} 항목은 `- **짧은 제목**` 한 줄 다음 빈 줄, 그 아래 두 칸 들여 쓴 설명으로 씁니다. `{lines[i].Trim()}`");
             }
             if (items == 0)
                 ctx.Report.Error($"[R22 내역제목] {rel} 에서 항목(`- `)을 하나도 못 찾았습니다.");
@@ -390,6 +393,15 @@ namespace SdkAudit
                 {
                     table = null;
                 }
+
+                // 역할이 다른 내용(규칙과 이유, 동작과 결과, 이름과 설명)을 부호 하나로 잇지 않는다.
+                // 문장을 나누거나 줄을 바꾸거나 굵은 이름으로 가른다(2026-12-04 사용자 지적).
+                // 표 칸의 줄표는 위 표줄표가 이미 잡는다.
+                var isTableDash = line.TrimStart().StartsWith("|", StringComparison.Ordinal) && line.Contains('—');
+                // 인라인 코드와 따옴표 안의 화면 예시("친구 12 / 100")는 글이 아니라 보이는 값이라 뺀다.
+                var joined = SymbolJoin.Match(Regex.Replace(line, "`[^`]*`|\"[^\"]*\"", ""));
+                if (joined.Success && !isTableDash)
+                    ctx.Report.Error($"[R22 부호이음] {at} '{joined.Value.Trim()}' 로 내용을 잇지 않습니다. 문장을 나누거나, 줄을 바꾸거나, 앞을 굵은 이름으로 가릅니다. `{Trunc(line.Trim())}`");
 
                 if (line.Trim() == "**반환**")
                 {

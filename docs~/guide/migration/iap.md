@@ -2,7 +2,7 @@
 
 ## 결제 처리 순서 {#flow}
 
-`PlayNanooRuntime`이 씬에 있으면 IAP 결제도 **플레이나누 → SDK 순서**로 자동 처리됩니다.  
+`PlayNanooRuntime`이 씬에 있으면 IAP 결제도 **플레이나누에서 먼저, 그다음 SDK에서** 자동 처리됩니다.  
 게임 코드(`SupabaseIAP.CreateIAPAsync(...)`)는 플레이나누 유무와 무관하게 동일하게 동작합니다.
 
 플레이나누 검증이 실패하면 SDK 검증은 실행되지 않고 구매가 중단됩니다. 이때 플레이나누가 준 거절 사유가 `[PlayNanooRuntime] PlayNANOO Android 결제 검증 실패`(iOS는 `iOS 결제 검증 실패`) 로그에 상품 ID·ErrorCode·메시지까지 함께 남습니다.

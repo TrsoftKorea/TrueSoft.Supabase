@@ -18,10 +18,10 @@
 
 | 메서드 | 설명 |
 |--------|------|
-| [`LinkGoogleToGuestAsync`](/guide/social/google/link) | 익명 → Google 연동 · Android·iOS 네이티브 |
-| [`LinkGoogleToGuestWithIdTokenAsync`](/guide/social/google/link-token) | 익명 → Google 연동 · 커스텀 ID 토큰 |
-| [`LinkAppleToGuestAsync`](/guide/social/apple/link) | 익명 → Apple 연동 · iOS 네이티브 |
-| [`LinkAppleToGuestWithIdTokenAsync`](/guide/social/apple/link-token) | 익명 → Apple 연동 · 커스텀 ID 토큰 |
+| [`LinkGoogleToGuestAsync`](/guide/social/google/link) | 익명 계정에 Google 연동 · Android·iOS 네이티브 |
+| [`LinkGoogleToGuestWithIdTokenAsync`](/guide/social/google/link-token) | 익명 계정에 Google 연동 · 커스텀 ID 토큰 |
+| [`LinkAppleToGuestAsync`](/guide/social/apple/link) | 익명 계정에 Apple 연동 · iOS 네이티브 |
+| [`LinkAppleToGuestWithIdTokenAsync`](/guide/social/apple/link-token) | 익명 계정에 Apple 연동 · 커스텀 ID 토큰 |
 | [`LinkGoogleNativeAsync`](/guide/social/google/add) | 로그인된 계정에 Google 추가 연동 · Android·iOS 네이티브 |
 | [`LinkGoogleWithIdTokenAsync`](/guide/social/google/add-token) | 로그인된 계정에 Google 추가 연동 · 커스텀 ID 토큰 |
 | [`LinkAppleNativeAsync`](/guide/social/apple/add) | 로그인된 계정에 Apple 추가 연동 · iOS 네이티브 |

@@ -1,6 +1,6 @@
 # 탈퇴 취소
 
-`RequestWithdrawalAsync`로 하는 탈퇴 예약은 SDK 단독 사용과 동일해 이관에서 따로 할 일이 없습니다. **취소도 표준 SDK API 그대로** `Supabase.RedeemWithdrawalCancelAsync()`를 호출하면 됩니다 — `PlayNanooRuntime`이 인터셉터로 나누 탈퇴 복구까지 함께 처리합니다. 그래서 플레이나누를 제거해도 이 취소 코드는 그대로 동작합니다.
+`RequestWithdrawalAsync`로 하는 탈퇴 예약은 SDK 단독 사용과 동일해 이관에서 따로 할 일이 없습니다. **취소도 표준 SDK API 그대로** `Supabase.RedeemWithdrawalCancelAsync()`를 호출하면 됩니다. `PlayNanooRuntime`이 인터셉터로 나누 탈퇴 복구까지 함께 처리합니다. 그래서 플레이나누를 제거해도 이 취소 코드는 그대로 동작합니다.
 
 ## 취소 흐름
 

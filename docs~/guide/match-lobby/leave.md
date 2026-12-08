@@ -45,5 +45,5 @@ public async void OnClickLeaveRoom()
 ```
 
 ::: warning 호스트가 나가면 전체가 취소됩니다
-다른 멤버가 있어도 호스트가 나가는 순간 로비가 취소됩니다. 나머지 멤버의 다음 [내 로비 목록](/guide/match-lobby/list) 조회에서 그 로비가 빠집니다. **이미 시작한 로비도 이렇게 닫습니다** — [로비 취소](/guide/match-lobby/cancel)는 시작 전에만 듣습니다.
+다른 멤버가 있어도 호스트가 나가는 순간 로비가 취소됩니다. 나머지 멤버의 다음 [내 로비 목록](/guide/match-lobby/list) 조회에서 그 로비가 빠집니다. **이미 시작한 로비도 이렇게 닫습니다.** [로비 취소](/guide/match-lobby/cancel)는 시작 전에만 듣습니다.
 :::

@@ -134,7 +134,7 @@ private async Task<bool> OnGrantItemAsync(string productId, bool alreadyGranted)
 
 **사전 준비**
 1. [프로젝트 생성](/guide/start/project) 완료
-2. 상대가 될 계정을 따로 하나 만들고 [닉네임](/guide/display-name/nickname/set)을 정해 둡니다 — 혼자서는 요청을 주고받을 수 없습니다
+2. 상대가 될 계정을 따로 하나 만들고 [닉네임](/guide/display-name/nickname/set)을 정해 둡니다. 혼자서는 요청을 주고받을 수 없습니다.
 3. Inspector의 `Target Nickname`에 그 닉네임을 넣습니다
 
 | 키 | 동작 |
@@ -157,7 +157,7 @@ private async Task<bool> OnGrantItemAsync(string productId, bool alreadyGranted)
 `SupabaseRuntime`이 있는 씬에 `SampleMatchLobby` 컴포넌트를 붙이면 [매치 로비](/guide/match-lobby/)의 생성·초대·시작과 [로비 대화](/guide/chat/send-lobby)를 테스트할 수 있습니다. 초대는 친구가 아니어도 되므로 계정 ID만 있으면 됩니다.
 
 **사전 준비**
-1. 초대할 상대 계정을 하나 준비합니다 — 친구가 아니어도 됩니다
+1. 초대할 상대 계정을 하나 준비합니다. 친구가 아니어도 됩니다.
 2. Inspector의 `Game Code` 확인(기본값 `arena_1v1`)
 3. 추가 초대를 시험하려면 `Invite Account Id`에 대상 계정 ID를 넣습니다
 4. 방 이름·정원을 바꿔 보려면 `Lobby Name`·`Max Members`를 고칩니다

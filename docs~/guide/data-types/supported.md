@@ -13,6 +13,6 @@
 | `Dictionary<K,V>` | `jsonb` | |
 | 중첩 클래스 | `jsonb` | 요소 클래스는 파라미터 없는 생성자 필요 |
 
-컬렉션은 자유롭게 중첩·조합할 수 있습니다 — `List<List<int>>`, `int[][]`, `Dictionary<string, List<int>>`, `List<MyItem>` 등 모두 `jsonb` 하나에 저장됩니다.
+컬렉션은 자유롭게 중첩·조합할 수 있습니다. `List<List<int>>`, `int[][]`, `Dictionary<string, List<int>>`, `List<MyItem>` 등 모두 `jsonb` 하나에 저장됩니다.
 
 생성기에서 지정한 컬럼 타입은 재생성 시에도 보존됩니다.

@@ -9,7 +9,7 @@ Task<SupabaseResult<MatchLobbyCreateOutcome>> Supabase.CreateMatchLobbyAsync(
     IReadOnlyDictionary<string, object> metadata          = null)
 ```
 
-로비를 만들고 지정한 계정들을 초대합니다. 호스트는 자동으로 참가 확정됩니다. **친구가 아니어도 초대할 수 있습니다** — [닉네임 검색](/guide/friend/search)으로 찾은 계정을 그대로 부르면 됩니다.
+로비를 만들고 지정한 계정들을 초대하며, 호스트는 자동으로 참가 확정됩니다. **친구가 아니어도 초대할 수 있습니다.** [닉네임 검색](/guide/friend/search)으로 찾은 계정을 그대로 부르면 됩니다.
 
 ```csharp
 var r = await Supabase.CreateMatchLobbyAsync(

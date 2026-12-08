@@ -12,7 +12,7 @@
 | 쿨타임 자동 저장 | 프로퍼티 값을 바꾸거나 컬렉션을 수정하면 `SupabaseRuntime`이 쿨타임 주기로 자동 업로드합니다. |
 | 즉시 저장 | `Supabase.SaveNowAsync()`는 쿨타임을 무시하고 변경분을 즉시 전송합니다. |
 
-세이브 클래스는 [클래스 생성](/guide/user-data/class-gen)으로 만들고, 값은 [읽기 / 쓰기](/guide/user-data/read-write)로 다룹니다.
+세이브 클래스는 [클래스 생성](/guide/user-data/class-gen)으로 만들고, 값은 [읽기·쓰기](/guide/user-data/read-write)로 다룹니다.
 
 ## 저장 시점 고르기 {#when-to-save}
 

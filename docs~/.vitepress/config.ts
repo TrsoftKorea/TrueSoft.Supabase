@@ -137,7 +137,7 @@ export default defineConfig({
             items: [
               { text: '클래스 생성', link: '/guide/user-data/class-gen' },
               { text: '로드', link: '/guide/user-data/load' },
-              { text: '읽기 / 쓰기', link: '/guide/user-data/read-write' },
+              { text: '읽기·쓰기', link: '/guide/user-data/read-write' },
               { text: '즉시 저장 후 대기', link: '/guide/user-data/save-now' },
               { text: '즉시 저장 요청', link: '/guide/user-data/request-save' },
               { text: '저장 실패 알림', link: '/guide/user-data/save-status' },

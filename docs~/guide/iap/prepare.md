@@ -6,7 +6,7 @@
 클라이언트에서 직접 아이템을 주는 방식과 달리, 서버가 결제 사실을 확인한 뒤에만 지급합니다.  
 Android (Google Play)와 iOS (App Store) 소모품 아이템을 하나의 코드로 처리합니다.
 
-Package Manager에서 `com.unity.purchasing`을 설치합니다 — **5.1 이상의 최신 버전을 권장합니다.** [버전별 차이](/guide/iap/versions#iap-versions)를 참고하세요.
+Package Manager에서 `com.unity.purchasing`을 설치합니다. **5.1 이상의 최신 버전을 권장합니다.** [버전별 차이](/guide/iap/versions#iap-versions)를 참고하세요.
 
 서버는 결제가 이 게임 앱에서 일어났는지 대조합니다. 운영 콘솔 **설정 › 서비스 연결**에 Android 패키지 이름과 iOS 번들 ID를 넣어 두세요. 비워 두면 그 플랫폼의 결제가 전부 거부되고, 목록에 없는 앱의 결제는 기록되지 않습니다. 키 목록은 [결제·로그인 키](/guide/start/database-setup#secrets)에 있습니다.
 

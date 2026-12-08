@@ -4,7 +4,7 @@
 Task<SupabaseResult<PublicProfile>> Supabase.GetPublicProfileAsync(string userId)
 ```
 
-다른 플레이어의 공개 프로필을 조회합니다 — 닉네임·서버 코드 등이 담깁니다. 내 프로필은 별도 조회 없이 [로그인 결과](/guide/auth/anonymous)의 `.Profile`로 바로 옵니다.
+다른 플레이어의 공개 프로필을 조회합니다. 프로필에는 닉네임·서버 코드 등이 담깁니다. 내 프로필은 별도 조회 없이 [로그인 결과](/guide/auth/anonymous)의 `.Profile`로 바로 옵니다.
 
 ```csharp
 var result = await Supabase.GetPublicProfileAsync(userId);
