@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   FUNCTIONS_DIR, ADMIN_API, INSTALL_SQL, VERIFY_SQL, EMPTY,
-  die, exitOnStop, cliAsync, failText, rowsOf, sqlFileAsync, functionsOfAsync, liveProjects,
+  die, exitOnStop, cliAsync, failText, rowsOf, sqlFileAsync, functionsOfAsync, liveProjects, withConsoleNames,
 } from '../lib/supabase-cli.mjs'
 import {
   CUSTOM_TABLES, fileFunctions, fileCronNames, fileTableColumns,
@@ -36,7 +36,7 @@ const pickArg = argv.includes('--functions') ? argv[argv.indexOf('--functions') 
 if (argv.includes('--functions') && !pickArg) die('--functions 뒤에 서버 함수 이름을 쉼표로 적습니다.')
 const pick = pickArg ? new Set(pickArg.split(',').map((s) => s.trim()).filter(Boolean)) : null
 
-const projects = liveProjects()
+const projects = await withConsoleNames(liveProjects())
 if (projects.length === 0) die('CLAUDE.md 「Supabase 프로젝트 규칙」 표에서 프로젝트를 못 찾았습니다.')
 console.log(`실제 서버 대조 — ${projects.map((p) => p.name).join(' · ')}`)
 

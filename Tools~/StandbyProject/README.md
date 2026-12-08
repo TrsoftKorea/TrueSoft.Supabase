@@ -43,4 +43,4 @@ node "Tools~/StandbyProject/prepare.mjs" --check <ref>
 
 ## 꺼낸 뒤
 
-누군가 "새 프로젝트 만들기"로 꺼내면 `CLAUDE.md` 표의 이름을 그 게임 이름으로 바꾼다.
+누군가 "새 프로젝트 만들기"로 꺼내면 대조 도구(`Tools~/LiveCheck`)가 콘솔에서 지은 이름을 저절로 읽어 쓴다. `CLAUDE.md` 표의 이름은 그대로 둬도 된다.

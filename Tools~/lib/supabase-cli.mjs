@@ -74,3 +74,18 @@ export function liveProjects() {
   const md = readFileSync(CLAUDE_MD, 'utf8')
   return [...md.matchAll(/^\| ([^|\r\n]+?) \| `([a-z]{20})` \|(?=\r?$)/gm)].map((m) => ({ name: m[1], ref: m[2] }))
 }
+
+/** 콘솔에서 꺼내며 지은 이름(admin-api auth.consoleLook)을 표 이름 대신 쓴다. 대기 중이거나 응답이 없으면 표 이름 그대로. */
+export async function withConsoleNames(projects) {
+  return Promise.all(projects.map(async (p) => {
+    try {
+      const res = await fetch(`https://${p.ref}.supabase.co/functions/v1/admin-api`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'auth.consoleLook', params: {} }),
+      })
+      const look = (await res.json())?.data
+      return look?.active && look.display_name ? { ...p, name: look.display_name } : p
+    } catch {
+      return p
+    }
+  }))
+}
