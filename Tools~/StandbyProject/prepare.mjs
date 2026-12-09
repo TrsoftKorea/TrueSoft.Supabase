@@ -153,14 +153,14 @@ check('마스터 이메일', !!sec.ADMIN_EMAILS && sec.ADMIN_EMAILS === refSecre
 const look = await consoleLook(ref)
 check('콘솔 서버 함수 응답', look !== null, look ? (look.active ? `사용 중 · ${look.display_name ?? '이름 없음'}` : '대기 중') : '응답 없음')
 
-// 익명 로그인 같은 로그인 기본 설정은 마스터가 관리 열쇠를 넣어야 들어간다(auth-config-sync). 열쇠가 없으면
+// 익명 로그인 같은 로그인 기본 설정은 마스터가 액세스 토큰을 넣어야 들어간다(auth-config-sync). 토큰이 없으면
 // 기록이 last_ok = null·'no_token' 으로 남는다. 대기 프로젝트는 꺼내기 전에 반드시 반영돼 있어야 하므로
 // --check 에서 대기 중이면 센다. 운영 중인 두 게임은 대시보드에서 손으로 맞춰 열쇠가 없어 세지 않는다.
 const authRows = rowsOf(sqlText(ref, `select last_ok, last_message, to_char(last_finished_at, 'YYYY-MM-DD HH24:MI') as at from public.purchase_refund_sync where store = 'auth_sync';`))
 const auth = authRows[0]
-const authText = auth ? `${auth.last_ok === true ? '반영됨' : auth.last_message === 'no_token' ? '관리 열쇠 없음' : `실패 · ${auth.last_message ?? ''}`}${auth.at ? ` · ${auth.at} UTC` : ''}` : '기록 없음'
+const authText = auth ? `${auth.last_ok === true ? '반영됨' : auth.last_message === 'no_token' ? '액세스 토큰 없음' : `실패 · ${auth.last_message ?? ''}`}${auth.at ? ` · ${auth.at} UTC` : ''}` : '기록 없음'
 if (checkOnly && look && !look.active) check('로그인 기본 설정 반영', auth?.last_ok === true, authText)
-else console.log(`   · 로그인 기본 설정 반영 — ${authText}${look?.active ? ' (운영 중이라 세지 않음)' : ' (관리 열쇠를 넣은 뒤 --check 로 확인)'}`)
+else console.log(`   · 로그인 기본 설정 반영 — ${authText}${look?.active ? ' (운영 중이라 세지 않음)' : ' (액세스 토큰을 넣은 뒤 --check 로 확인)'}`)
 
 const url = `https://${ref}.supabase.co`
 check('콘솔 프로젝트 목록에 주소', readProjects().some((p) => p.url === url))
@@ -170,7 +170,7 @@ const passed = results.filter(Boolean).length
 console.log(`\n${results.length}개 중 ${passed}개 통과`)
 if (passed !== results.length) process.exitCode = 1
 else if (!checkOnly) {
-  console.log('\n남은 일: ① 바뀐 Admin~/projects.json·CLAUDE.md 를 게시 ② 마스터가 콘솔 "트루베이스 설정"에서 이 프로젝트의 관리 열쇠를 넣는다 ③ --check 로 로그인 기본 설정까지 반영됐는지 본다.')
+  console.log('\n남은 일: ① 바뀐 Admin~/projects.json·CLAUDE.md 를 게시 ② 마스터가 콘솔 "트루베이스 설정"에서 이 프로젝트의 액세스 토큰을 넣는다 ③ --check 로 로그인 기본 설정까지 반영됐는지 본다.')
 }
 
 function step(t) { console.log(`\n▶ ${t}`) }
