@@ -2,6 +2,18 @@
 
 SDK 버전마다 게임에 달라지는 점입니다. 버전을 올리는 방법은 [설치](/guide/start/install)를 참고하세요.
 
+## 0.11.4 {#v0-11-4}
+
+2026-12-09
+
+- **Android 애플 연동**
+
+  `LinkAppleToGuestAsync`·`LinkAppleNativeAsync`가 Android에서도 동작합니다. 로그인과 같이 브라우저로 연동하고, 플레이나누를 함께 쓰면 플레이나누 창으로 연동합니다. 그동안 Android에서는 `SupabaseReason.AppleSignInIosOnly`로 실패했습니다.
+
+- **Android 애플 로그인 중 브라우저를 닫으면 취소로 끝남**
+
+  로그인을 마치지 않고 브라우저에서 게임으로 돌아오면 `SignInWithAppleAsync`가 끝나지 않고 계속 기다리던 문제를 고쳤습니다. 이제 돌아오고 2초 안에 결과가 없으면 `SupabaseReason.AppleSignInCancelled`로 끝납니다.
+
 ## 0.11.3 {#v0-11-3}
 
 2026-12-08

@@ -1107,8 +1107,18 @@ namespace TrueBase.Unity
             bool deleteAnonymousRecovery)
         {
             var linked = await Auth.LinkIdentityWithIdTokenAsync(session.AccessToken, "apple", idToken.Trim(), rawNonce, null);
+            return await FinishLinkAppleAsync(session, linked, authorizationCode, deleteAnonymousRecovery);
+        }
+
+        /// <summary>Apple 연동 요청의 결과로 세션을 바꾸고 뒤처리(애플 토큰 보관·익명 복구 정리·탈퇴 게이트·프로필)를 한다.</summary>
+        private static async Task<SupabaseResult<SupabaseSession>> FinishLinkAppleAsync(
+            SupabaseSession session,
+            SupabaseResult<SupabaseSession> linked,
+            string authorizationCode,
+            bool deleteAnonymousRecovery)
+        {
             if (linked == null || !linked.IsSuccess || linked.Data == null)
-                return await LinkFailedAsync(session, linked?.ErrorCode ?? "apple_link_failed");
+                return await LinkFailedAsync(session, linked?.ErrorCode ?? SupabaseErrorCode.AppleLinkFailed);
 
             if (linked.Data.User == null || linked.Data.User.IsAnonymous)
                 return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.AppleLinkNotCleared);
@@ -1270,7 +1280,7 @@ namespace TrueBase.Unity
                 : SupabaseResult<SupabaseSession>.Fail(ok.ErrorCode ?? "apple_signin_failed", ok.BanInfo);
         }
 
-        /// <summary>현재 익명 세션에 Apple identity를 연동합니다(iOS 네이티브 Sign in with Apple 사용).</summary>
+        /// <summary>현재 익명 세션에 Apple identity를 연동합니다(iOS 네이티브 Sign in with Apple, Android 브라우저 또는 플레이나누 창).</summary>
         public static async Task<SupabaseResult<SupabaseSession>> LinkAppleToGuestAsync()
         {
             if (!await EnsureInitializedAsync())
@@ -1278,6 +1288,10 @@ namespace TrueBase.Unity
 
             if (Auth == null)
                 return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.NotInitialized);
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            return await LinkAppleAndroidAsync(toGuest: true);
+#else
 
             var rawNonce = GenerateRawNonce();
             var login = await RequestAppleLoginResultAsync(rawNonce);
@@ -1291,9 +1305,10 @@ namespace TrueBase.Unity
             return ok
                 ? SupabaseResult<SupabaseSession>.Success(_currentSession)
                 : SupabaseResult<SupabaseSession>.Fail(ok.ErrorCode ?? SupabaseErrorCode.AppleLinkFailed, ok.BanInfo);
+#endif
         }
 
-        /// <summary>현재 세션(익명 여부 무관)에 Apple identity를 추가 연동합니다(iOS 네이티브 Sign in with Apple 사용).</summary>
+        /// <summary>현재 세션(익명 여부 무관)에 Apple identity를 추가 연동합니다(iOS 네이티브 Sign in with Apple, Android 브라우저 또는 플레이나누 창).</summary>
         public static async Task<SupabaseResult<SupabaseSession>> LinkAppleNativeAsync()
         {
             if (!await EnsureInitializedAsync())
@@ -1301,6 +1316,10 @@ namespace TrueBase.Unity
 
             if (Auth == null)
                 return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.NotInitialized);
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+            return await LinkAppleAndroidAsync(toGuest: false);
+#else
 
             var rawNonce = GenerateRawNonce();
             var login = await RequestAppleLoginResultAsync(rawNonce);
@@ -1314,7 +1333,66 @@ namespace TrueBase.Unity
             return ok
                 ? SupabaseResult<SupabaseSession>.Success(_currentSession)
                 : SupabaseResult<SupabaseSession>.Fail(ok.ErrorCode ?? SupabaseErrorCode.AppleLinkFailed, ok.BanInfo);
+#endif
         }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        /// <summary>
+        /// Android 애플 연동. 플레이나누 창이 등록돼 있으면 그 창으로 받은 토큰으로(나누도 함께 연동되게),
+        /// 아니면 브라우저로 Supabase 연동 주소를 열어 돌아온 code 를 같은 계정의 세션으로 바꾼다.
+        /// 브라우저 경로는 애플 인증 코드가 앱에 오지 않아 탈퇴 때 애플 연결을 끊지 못한다(로그인과 같다).
+        /// </summary>
+        private static async Task<SupabaseResult<SupabaseSession>> LinkAppleAndroidAsync(bool toGuest)
+        {
+            var s = _currentSession;
+            if (toGuest)
+            {
+                if (!IsAnonymousSession(s))
+                    return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.AnonymousRequired);
+                if (string.IsNullOrWhiteSpace(s.AccessToken) || string.IsNullOrWhiteSpace(s.RefreshToken))
+                    return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.AnonymousSessionTokenMissing);
+            }
+            else if (s == null || string.IsNullOrWhiteSpace(s.AccessToken))
+            {
+                return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.SessionRequired);
+            }
+
+            if (_nanooAppleAndroidIdToken != null)
+            {
+                SupabaseResult<string> token;
+                try
+                {
+                    token = await _nanooAppleAndroidIdToken();
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    return SupabaseResult<SupabaseSession>.Fail("apple_token_provider_exception");
+                }
+                if (token == null || !token.IsSuccess || string.IsNullOrWhiteSpace(token.Data))
+                    return SupabaseResult<SupabaseSession>.Fail(
+                        token != null && !token.IsSuccess && !string.IsNullOrEmpty(token.ErrorCode) ? token.ErrorCode : SupabaseErrorCode.AppleIdTokenEmpty);
+
+                var ok = toGuest
+                    ? await TryLinkAppleToGuestWithIdTokenAsync(token.Data.Trim())
+                    : await TryLinkAppleWithIdTokenAsync(token.Data.Trim());
+                return ok
+                    ? SupabaseResult<SupabaseSession>.Success(_currentSession)
+                    : SupabaseResult<SupabaseSession>.Fail(ok.ErrorCode ?? SupabaseErrorCode.AppleLinkFailed, ok.BanInfo);
+            }
+
+            var redirect = await AppleWebLogin.OpenLinkAsync(Application.identifier, AppleAndroidRedirectHost, s.AccessToken);
+            if (!redirect.IsSuccess)
+                return await LinkFailedAsync(s, redirect.ErrorCode);
+
+            var linked = await ExchangeOAuthRedirectAsync(redirect.Data.Url, redirect.Data.CodeVerifier);
+            // 브라우저에서 다른 계정 창이 섞여도 이 계정이 바뀌면 안 된다 — 돌아온 세션이 같은 사람인지 본다.
+            if (linked.IsSuccess && linked.Data?.User?.Id != s.User?.Id)
+                return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.AppleLinkFailed);
+
+            return await FinishLinkAppleAsync(s, linked, null, deleteAnonymousRecovery: toGuest);
+        }
+#endif
 
         /// <summary>
         /// 플랫폼에 맞는 Apple 로그인을 자동으로 수행합니다.
@@ -1347,12 +1425,12 @@ namespace TrueBase.Unity
         {
             // 창을 띄우기 전에 거른다. 띄운 뒤 거절하면 유저가 마친 애플 로그인이 버려진다.
             if (!await EnsureInitializedAsync())
-                return FailNanooApple(SupabaseErrorCode.NotInitialized);
+                return FailApple(SupabaseErrorCode.NotInitialized);
             if (IsAnonymousSession(_currentSession))
-                return FailNanooApple(SupabaseErrorCode.AnonymousRequiresLink);
+                return FailApple(SupabaseErrorCode.AnonymousRequiresLink);
             // 로그인 중 재호출이 새 창을 열면 로그인이 두 번 겹쳐 세션·나누 동기화가 두 번 돈다.
             if (_nanooAppleSignInRunning)
-                return FailNanooApple(SupabaseErrorCode.OAuthLoginInProgress);
+                return FailApple(SupabaseErrorCode.OAuthLoginInProgress);
 
             SupabaseResult<string> token;
             try
@@ -1362,7 +1440,7 @@ namespace TrueBase.Unity
             catch (Exception e)
             {
                 Debug.LogException(e);
-                return FailNanooApple("apple_token_provider_exception");
+                return FailApple("apple_token_provider_exception");
             }
 
             if (token == null || !token.IsSuccess || string.IsNullOrWhiteSpace(token.Data))
@@ -1370,12 +1448,12 @@ namespace TrueBase.Unity
                 var reason = token != null && !token.IsSuccess && !string.IsNullOrEmpty(token.ErrorCode)
                     ? token.ErrorCode
                     : SupabaseErrorCode.AppleIdTokenEmpty;
-                return FailNanooApple(reason);
+                return FailApple(reason);
             }
 
             // 창이 닫힌 뒤 토큰이 오기까지의 사이에 다른 호출이 먼저 로그인을 시작했을 수 있다.
             if (_nanooAppleSignInRunning)
-                return FailNanooApple(SupabaseErrorCode.OAuthLoginInProgress);
+                return FailApple(SupabaseErrorCode.OAuthLoginInProgress);
 
             _nanooAppleSignInRunning = true;
             try
@@ -1388,7 +1466,8 @@ namespace TrueBase.Unity
             }
         }
 
-        private static SupabaseResult FailNanooApple(string reason)
+        /// <summary>애플 로그인 실패를 남기고 돌려준다. 취소처럼 플레이어 탓인 사유는 일반 로그로.</summary>
+        internal static SupabaseResult FailApple(string reason)
         {
             LogApiResult(ApiLogTags.AuthAppleIdToken, false, reason, errorOnFail: !IsExpectedFailureReason(reason));
             return SupabaseResult.Fail(reason);
@@ -1503,20 +1582,7 @@ namespace TrueBase.Unity
             if (Auth == null)
                 return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.NotInitialized);
 
-            if (string.IsNullOrWhiteSpace(redirectUrl))
-                return SupabaseResult<SupabaseSession>.Fail("oauth_redirect_url_empty");
-
-            var values = ParseUrlParams(redirectUrl);
-            if (values.TryGetValue("error", out var err) && !string.IsNullOrWhiteSpace(err))
-            {
-                values.TryGetValue("error_description", out var desc);
-                return SupabaseResult<SupabaseSession>.Fail(string.IsNullOrWhiteSpace(desc) ? err : desc);
-            }
-
-            if (!values.TryGetValue("code", out var authCode) || string.IsNullOrWhiteSpace(authCode))
-                return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.OAuthRefreshTokenMissing);
-
-            var result = await Auth.ExchangeCodeForSessionAsync(authCode, codeVerifier);
+            var result = await ExchangeOAuthRedirectAsync(redirectUrl, codeVerifier);
             if (result.IsSuccess && result.Data != null)
             {
                 SetSession(result.Data, SupabaseSessionChangeKind.NewSignIn);
@@ -1528,6 +1594,29 @@ namespace TrueBase.Unity
             }
 
             return result;
+        }
+
+        /// <summary>딥링크의 일회용 code 를 세션으로 바꾼다. 세션을 SDK 에 넣지는 않는다.</summary>
+        private static async Task<SupabaseResult<SupabaseSession>> ExchangeOAuthRedirectAsync(string redirectUrl, string codeVerifier)
+        {
+            if (string.IsNullOrWhiteSpace(redirectUrl))
+                return SupabaseResult<SupabaseSession>.Fail("oauth_redirect_url_empty");
+
+            var values = ParseUrlParams(redirectUrl);
+            if (values.TryGetValue("error", out var err) && !string.IsNullOrWhiteSpace(err))
+            {
+                // 이미 다른 계정에 연동된 애플 ID 는 error_code 로 온다 — 사유로 바꿔야 게임이 안내를 가른다.
+                values.TryGetValue("error_code", out var code);
+                if (code == "identity_already_exists")
+                    return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.IdentityAlreadyLinked);
+                values.TryGetValue("error_description", out var desc);
+                return SupabaseResult<SupabaseSession>.Fail(string.IsNullOrWhiteSpace(desc) ? err : desc);
+            }
+
+            if (!values.TryGetValue("code", out var authCode) || string.IsNullOrWhiteSpace(authCode))
+                return SupabaseResult<SupabaseSession>.Fail(SupabaseErrorCode.OAuthRefreshTokenMissing);
+
+            return await Auth.ExchangeCodeForSessionAsync(authCode, codeVerifier);
         }
 
         /// <summary><see cref="CompleteOAuthRedirectAsync"/>를 값 기반으로 호출합니다.</summary>

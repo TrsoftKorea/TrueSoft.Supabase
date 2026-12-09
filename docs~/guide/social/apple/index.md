@@ -14,8 +14,8 @@
 | 게스트(익명)&nbsp;→&nbsp;연동 | [게스트 연동](/guide/social/apple/link) | [ID 토큰 연동](/guide/social/apple/link-token) |
 | 로그인된&nbsp;계정에&nbsp;추가&nbsp;연동 | [추가 연동](/guide/social/apple/add) | [ID 토큰 추가 연동](/guide/social/apple/add-token) |
 
-::: info Android 게스트·추가 연동
-연동은 iOS에서 동작합니다. Android에서 연동하려면 이미 가진 Apple ID 토큰을 커스텀 메서드([게스트 연동 · 커스텀](/guide/social/apple/link-token)·[추가 연동 · 커스텀](/guide/social/apple/add-token))에 전달하세요. 신규 로그인은 [신규 로그인](/guide/social/apple/signin)이 Android도 자동 처리합니다.
+::: info Android
+Android는 로그인과 연동 모두 브라우저로 진행합니다. 플레이나누를 함께 쓰면 플레이나누 창이 대신 열립니다. [Android 추가 설정](/guide/social/apple/setup#android)이 필요합니다.
 :::
 
 플랫폼 구분 없이 [Apple 연동 해제](/guide/social/apple/unlink)로 현재 계정에서 Apple 연동을 제거할 수 있습니다.
@@ -33,8 +33,8 @@ Apple은 계정을 삭제할 때 Sign in with Apple 연결도 끊도록 요구�
 
 서버에는 [결제·로그인 키](/guide/start/database-setup#secrets) `APPLE_TEAM_ID`·`APPLE_KEY_ID`·`APPLE_PRIVATE_KEY`·`APPLE_BUNDLE_ID`와 `apple-token` 함수가 있어야 합니다.
 
-::: warning Android 브라우저 로그인은 연결을 끊지 못합니다
-Android의 [신규 로그인](/guide/social/apple/signin)은 브라우저로 Supabase가 대신 로그인하므로 인증 코드가 앱에 오지 않습니다. 플레이나누 창으로 로그인해도 창이 토큰만 넘겨 주므로 같습니다. App Store 심사 대상은 iOS 앱이라 심사에는 영향이 없습니다.
+::: warning Android 로그인·연동은 연결을 끊지 못합니다
+Android의 로그인과 연동은 브라우저로 Supabase가 대신 로그인하므로 인증 코드가 앱에 오지 않습니다. 플레이나누 창으로 로그인해도 창이 토큰만 넘겨 주므로 같습니다. App Store 심사 대상은 iOS 앱이라 심사에는 영향이 없습니다.
 :::
 
 ## 메서드

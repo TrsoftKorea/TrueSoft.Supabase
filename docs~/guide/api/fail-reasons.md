@@ -106,8 +106,8 @@ bool Handle(SupabaseResult result)
 | Reason | 설명 |
 |--------|------|
 | `AppleIdTokenEmpty` | 전달된 Apple ID 토큰이 비어있습니다 |
-| `AppleSignInCancelled` | 플레이어가 Apple 로그인 화면을 직접 닫았습니다 |
-| `AppleSignInIosOnly` | 네이티브 Apple 로그인은 iOS에서만 지원됩니다 |
+| `AppleSignInCancelled` | 플레이어가 Apple 로그인 화면을 직접 닫았습니다. Android는 로그인을 마치지 않고 브라우저에서 게임으로 돌아온 경우입니다 |
+| `AppleSignInIosOnly` | 에디터처럼 Apple 연동을 지원하지 않는 환경입니다. iOS·Android 실기기 빌드에서 동작합니다 |
 | `AppleSignInUnsupportedPlatform` | 현재 플랫폼에서는 Apple 로그인을 지원하지 않습니다 |
 | `AppleLinkFailed` | Supabase Apple identity 연동에 실패했습니다 |
 | `AppleLinkNotCleared` | Apple 연동 후 익명 플래그가 해제되지 않았습니다 |

@@ -152,6 +152,66 @@ namespace TrueBase.Core.Auth
         }
 
         /// <summary>
+        /// 현재 로그인된 사용자(게스트 포함)에 OAuth identity 를 브라우저로 연동할 주소를 받습니다
+        /// (<c>GET /auth/v1/user/identities/authorize</c>, supabase-js <c>linkIdentity</c> 의 PKCE 흐름).
+        /// 이 주소를 브라우저로 열어 로그인을 마치면 <paramref name="redirectTo"/> 로 일회용 code 가 돌아오고,
+        /// <see cref="ExchangeCodeForSessionAsync"/> 가 그 code 를 연동된 같은 계정의 세션으로 바꾼다.
+        /// </summary>
+        /// <param name="accessToken">연동할 계정의 현재 access token. 필수.</param>
+        /// <param name="provider">OAuth 프로바이더 이름(<c>"apple"</c> 등). 필수.</param>
+        /// <param name="redirectTo">로그인을 마친 브라우저가 돌아올 앱 딥링크. 로그인 설정의 Redirect URL 허용 목록에 있어야 한다.</param>
+        /// <param name="codeChallenge">이 기기가 만든 원래 값의 SHA-256 해시(base64url). 필수.</param>
+        public async Task<SupabaseResult<string>> GetLinkIdentityUrlAsync(
+            string accessToken,
+            string provider,
+            string redirectTo,
+            string codeChallenge)
+        {
+            if (string.IsNullOrWhiteSpace(accessToken))
+                return SupabaseResult<string>.Fail(SupabaseErrorCode.AccessTokenEmpty);
+
+            if (string.IsNullOrWhiteSpace(provider))
+                return SupabaseResult<string>.Fail("provider_empty");
+
+            var url = $"{_supabaseUrl}/auth/v1/user/identities/authorize"
+                    + $"?provider={Uri.EscapeDataString(provider.Trim())}"
+                    + $"&redirect_to={Uri.EscapeDataString(redirectTo ?? string.Empty)}"
+                    + $"&code_challenge={Uri.EscapeDataString(codeChallenge ?? string.Empty)}"
+                    + "&code_challenge_method=s256"
+                    + "&skip_http_redirect=true";
+
+            var headers = new Dictionary<string, string>
+            {
+                { "apikey", _publishableKey },
+                { "Authorization", "Bearer " + accessToken.Trim() }
+            };
+
+            var response = await _httpClient.SendAsync(method: "GET", url: url, jsonBody: null, headers: headers);
+
+            if (response == null || response.StatusCode == 0 || response.StatusCode == 429 || response.StatusCode >= 500)
+                return SupabaseResult<string>.Fail(SupabaseErrorCode.NetworkError);
+
+            if (response.IsSuccess == false)
+            {
+                // 차단·이미 연동됨은 사유 코드로 바뀌어 온다(ExtractErrorMessage).
+                var reason = ExtractErrorMessage(response.Body) ?? "link_identity_authorize_failed";
+                return SupabaseResult<string>.Fail(reason);
+            }
+
+            try
+            {
+                var authorizeUrl = JObject.Parse(response.Body ?? "{}")["url"]?.Value<string>();
+                return string.IsNullOrWhiteSpace(authorizeUrl)
+                    ? SupabaseResult<string>.Fail("link_identity_authorize_failed")
+                    : SupabaseResult<string>.Success(authorizeUrl);
+            }
+            catch (Exception)
+            {
+                return SupabaseResult<string>.Fail("link_identity_authorize_failed");
+            }
+        }
+
+        /// <summary>
         /// 현재 사용자에 연동된 identity 중 지정 <paramref name="provider"/>를 해제합니다.
         /// <c>GET /auth/v1/user</c>로 identity_id를 찾은 뒤 <c>DELETE /auth/v1/user/identities/{identity_id}</c>를 호출합니다.
         /// GoTrue 제약상 마지막 남은 identity는 해제할 수 없습니다(해제 후 로그인 수단이 0개가 되는 경우 <c>cannot_unlink_last_identity</c> 실패).

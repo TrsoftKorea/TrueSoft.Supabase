@@ -4,7 +4,7 @@
 Task<SupabaseResult> Supabase.LinkAppleNativeAsync()
 ```
 
-이미 로그인된 계정에 iOS에서 Apple 계정을 추가로 연동합니다. 익명 계정도 가능합니다. [대시보드 설정](/guide/social/apple/setup)을 먼저 완료하세요.
+이미 로그인된 계정에 Apple 계정을 추가로 연동하며, 익명 계정도 가능합니다. iOS는 Apple 로그인 창, Android는 브라우저로 연동합니다. [대시보드 설정](/guide/social/apple/setup)을 먼저 완료하세요.
 
 ```csharp
 var result = await Supabase.LinkAppleNativeAsync();
@@ -23,8 +23,8 @@ else
 
 | Reason | 설명 |
 |--------|------|
-| `SupabaseReason.AppleSignInCancelled` | 플레이어가 로그인 창을 직접 닫았습니다 |
-| `SupabaseReason.AppleSignInIosOnly` | iOS가 아닌 환경입니다. 에디터·Android도 여기에 해당합니다 |
+| `SupabaseReason.AppleSignInCancelled` | 플레이어가 로그인 창을 직접 닫았습니다. Android는 연동을 마치지 않고 브라우저에서 게임으로 돌아온 경우입니다 |
+| `SupabaseReason.AppleSignInIosOnly` | 에디터처럼 지원하지 않는 환경입니다. iOS·Android 실기기 빌드에서 동작합니다 |
 | `SupabaseReason.AppleLinkFailed` | Apple 연동에 실패했습니다 |
 | `SupabaseReason.IdentityAlreadyLinked` | 이 Apple 계정은 이미 다른 게임 계정에 연결되어 있습니다 |
 
