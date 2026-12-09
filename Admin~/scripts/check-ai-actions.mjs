@@ -107,6 +107,45 @@ for (const [file, token] of [
   else if (server !== screen) problems.push(`바뀐 필드 최대 수가 서버 ${server} · 화면 ${screen} 로 다르다`)
 }
 
+// 손으로 쓴 인자 설명(ai-action-notes.ts) — 승인 대상의 "any" 인자는 설명이 있어야 AI 가 짐작하지 않는다.
+// 설명이 실제 인자가 아닌 이름을 가리켜도 문제로 본다(인자 이름이 바뀌면 설명만 남는다).
+if (actionParams) {
+  const notesSrc = fs.readFileSync(path.join(dir, 'ai-action-notes.ts'), 'utf8')
+  const keysIn = (body) => [...body.matchAll(/^\s*(\w+):/gm)].map((m) => m[1])
+  const consts = Object.fromEntries([...notesSrc.matchAll(/^const (\w+) = \{([\s\S]*?)\n\}/gm)].map((m) => [m[1], keysIn(m[2])]))
+  const table = notesSrc.match(/export const AI_ACTION_NOTES[^=]*= \{([\s\S]*)\n\}/)?.[1] ?? ''
+  const notes = Object.fromEntries([...table.matchAll(/^ {2}'([^']+)': \{([\s\S]*?)^ {2}\},/gm)].map((m) => [
+    m[1], [...keysIn(m[2]), ...[...m[2].matchAll(/\.\.\.(\w+)/g)].flatMap((x) => consts[x[1]] ?? [])],
+  ]))
+  // 대조군: 표를 하나도 못 읽고 통과하지 않게.
+  if (!notes['mails.send']?.includes('items')) problems.push('ai-action-notes.ts 를 읽지 못했다(mails.send 의 items 가 안 보인다) — 꼴이 바뀌었으면 이 검사도 고친다')
+  for (const [a, keys] of Object.entries(notes)) {
+    const real = actionParams[a]
+    if (!real) { problems.push(`ai-action-notes.ts 의 ${a} 는 action 이 아니다`); continue }
+    for (const k of keys) if (!Object.hasOwn(real.params, k)) problems.push(`ai-action-notes.ts ${a} 의 ${k} 는 실제 인자가 아니다`)
+  }
+  for (const a of [...aiApproval, player]) {
+    for (const [k, t] of Object.entries(actionParams[a]?.params ?? {})) {
+      if (t === 'any' && !notes[a]?.includes(k)) problems.push(`${a} — 인자 ${k} 의 꼴이 "any" 인데 ai-action-notes.ts 에 설명이 없다(허용 값·형식·예시)`)
+    }
+  }
+}
+
+// AI 가 읽는 설명 글의 옛 용어 — 화면·문서와 같은 말을 쓴다. 대상 낱말만 막는다(「판정」·「게시판」은 통과).
+{
+  const OLD = [
+    [/(?<![가-힣])판(?=[\s'"·)]|$|[을이은의과])/u, '판 → 버전'],
+    [/(?<![가-힣「])운영\s*계정(?!」)/u, '운영 계정 → 테스트 플레이어'],
+  ]
+  for (const file of ['supabase/functions/admin-api/ai-actions.ts', 'supabase/functions/admin-api/ai-action-notes.ts', 'hub/lib/tools.ts', 'hub/functions/mcp.ts']) {
+    const lines = fs.readFileSync(path.join(root, file), 'utf8').split(/\r?\n/)
+    lines.forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return
+      for (const [re, fix] of OLD) if (re.test(line)) problems.push(`${file}:${i + 1} — 옛 용어(${fix})`)
+    })
+  }
+}
+
 const gen = spawnSync(process.execPath, [path.join(root, 'scripts', 'gen-ai-params.mjs'), '--check'], { encoding: 'utf8' })
 if (gen.status !== 0) problems.push((gen.stderr || gen.stdout || 'gen-ai-params --check 실패').trim())
 

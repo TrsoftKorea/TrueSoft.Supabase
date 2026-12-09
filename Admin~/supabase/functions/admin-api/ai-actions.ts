@@ -86,7 +86,7 @@ export const AI_READ: Record<string, string> = {
   'supportCategories.list': '문의 분류 목록',
   'push.get': '푸시 알림 문구·광고 설정',
   'push.stats': '푸시 발송 통계',
-  'legal.list': '약관·개인정보처리방침 판 목록',
+  'legal.list': '약관·개인정보처리방침 버전 목록',
   'legalConsents.list': '약관 동의 기록',
 }
 
