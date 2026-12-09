@@ -129,6 +129,52 @@ if (actionParams) {
       if (t === 'any' && !notes[a]?.includes(k)) problems.push(`${a} — 인자 ${k} 의 꼴이 "any" 인데 ai-action-notes.ts 에 설명이 없다(허용 값·형식·예시)`)
     }
   }
+
+  // 서버가 「p_x not in (…)」 로 값을 거르는 인자는 설명에 그 값이 전부 있어야 한다 — 없으면 AI 가 짐작하다 거절당한다.
+  // action → 부르는 DB 함수(index.ts 의 case 본문) → 그 함수 본문의 not in 목록.
+  const sql = fs.readFileSync(path.join(root, '..', 'Samples~', 'DatabaseSetup', 'SQL', 'player', 'install.sql'), 'utf8')
+  const fnBody = (name) => {
+    const at = sql.lastIndexOf(`create or replace function public.${name}(`)
+    if (at < 0) return ''
+    const end = sql.indexOf('$$;', at)
+    return sql.slice(at, end < 0 ? undefined : end)
+  }
+  const blockText = (a) => {
+    const m = table.match(new RegExp(`^ {2}'${a.replace(/\./g, '\\.')}': \\{([\\s\\S]*?)^ {2}\\},`, 'm'))
+    if (!m) return ''
+    return m[1] + [...m[1].matchAll(/\.\.\.(\w+)/g)].map((x) => notesSrc.match(new RegExp(`^const ${x[1]} = \\{([\\s\\S]*?)\\n\\}`, 'm'))?.[1] ?? '').join('\n')
+  }
+  // 같은 인자가 스프레드와 직접 둘 다 있으면 뒤(직접)가 이긴다 — 객체 리터럴과 같은 순서로 마지막 것을 고른다.
+  const noteOf = (a, k) => {
+    const text = blockText(a)
+    const own = table.match(new RegExp(`^ {2}'${a.replace(/\./g, '\\.')}': \\{([\\s\\S]*?)^ {2}\\},`, 'm'))?.[1] ?? ''
+    for (const src of [own, text]) {
+      const lit = [...src.matchAll(new RegExp(`^\\s*${k}:\\s*(['\`])([\\s\\S]*?)\\1,?\\s*$`, 'gm'))].pop()?.[2]
+      if (lit !== undefined) return lit
+      const id = [...src.matchAll(new RegExp(`^\\s*${k}:\\s*(\\w+),?\\s*$`, 'gm'))].pop()?.[1]
+      if (id) return notesSrc.match(new RegExp(`^const ${id} = '(.*)'\\s*$`, 'm'))?.[1] ?? ''
+    }
+    return undefined
+  }
+  const cases = [...index.matchAll(/case "([a-zA-Z]+\.[a-zA-Z.]+)":([\s\S]*?)(?=\n\s*case "|\n\s*default:)/g)]
+  let enumSeen = 0
+  for (const [, a, body] of cases) {
+    if (!(aiRead.includes(a) || aiChange.includes(a) || aiApproval.includes(a) || a === player)) continue
+    const argOf = Object.fromEntries([...body.matchAll(/(p_\w+):\s*\w+\(params,\s*"(\w+)"\)/g)].map((m) => [m[1], m[2]]))
+    for (const [, fn] of body.matchAll(/db\.rpc\("(\w+)"/g)) {
+      for (const [, p, list] of fnBody(fn).matchAll(/\b(p_\w+) not in \(([^)]*)\)/g)) {
+        const k = argOf[p]
+        if (!k) continue
+        enumSeen++
+        const values = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1])
+        const note = noteOf(a, k) ?? ''
+        const missing = values.filter((v) => !note.includes(v))
+        if (missing.length) problems.push(`${a} — 인자 ${k} 는 서버(${fn})가 ${values.join('·')} 만 받는데 ai-action-notes.ts 설명에 ${missing.join('·')} 가 없다`)
+      }
+    }
+  }
+  // 대조군: schema.stage 의 feature·action 은 반드시 걸린다.
+  if (enumSeen < 2) problems.push('서버 허용 값 검사가 schema.stage 의 feature·action 을 못 찾았다 — install.sql·index.ts 꼴이 바뀌었으면 이 검사도 고친다')
 }
 
 // AI 가 읽는 설명 글의 옛 용어 — 화면·문서와 같은 말을 쓴다. 대상 낱말만 막는다(「판정」·「게시판」은 통과).
