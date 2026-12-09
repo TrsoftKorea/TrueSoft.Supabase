@@ -1,0 +1,8 @@
+[
+  {
+    "tool": "__append_values$",
+    "when": "18puBwKNt1MX64BCTqpeopRNdGNUIvL7-HSHDjgjH6Jk",
+    "decision": "deny",
+    "why": "테스트 시트에 append_values 를 쓰면 중간 빈 줄에 끼어든다 — 시트를 먼저 열어 마지막 줄을 보고 appendCells(update_spreadsheet)로 넣는다(memory feedback_test_sheet_auto_add)"
+  }
+]

@@ -12,6 +12,32 @@ const sql = input.tool_input?.query
 if (typeof sql !== 'string' || !/\b(create|alter|drop|grant|revoke)\b/i.test(sql)) process.exit(0)
 
 const project = process.env.CLAUDE_PROJECT_DIR || process.cwd()
+
+// install.sql 의 한 구간만 떼어 올리면 「revoke all … from public, anon, authenticated」만 실리고
+// 그 함수를 플레이어에게 다시 여는 grant(24절 등 다른 곳)는 빠진다 — 2026-11-25 두 게임에서 몇 분간 권한이 빠졌다.
+// 회수하는 함수 중 install.sql 이 anon·authenticated 에 grant 하는 것이 있는데 같은 SQL 에 그 grant 가 없으면 막는다.
+const fnName = (s) => (s.match(/on\s+function\s+([\w."]+)\s*\(/i)?.[1] || '').replace(/"/g, '').replace(/^public\./i, '').toLowerCase()
+const stmts = (text) => text.replace(/--[^\n]*/g, '').split(';').map((s) => s.replace(/\s+/g, ' ').trim())
+const clientGrants = (text) => new Set(stmts(text)
+  .filter((s) => /^grant\s+(execute|all)\b.*\bon\s+function\b.*\bto\b.*\b(anon|authenticated)\b/i.test(s))
+  .map(fnName).filter(Boolean))
+const revoked = [...new Set(stmts(sql)
+  .filter((s) => /^revoke\b.*\bon\s+function\b.*\bfrom\b.*\b(public|anon|authenticated)\b/i.test(s))
+  .map(fnName).filter(Boolean))]
+if (revoked.length) {
+  let canonical = null
+  try { canonical = clientGrants(readFileSync(join(project, 'Samples~', 'DatabaseSetup', 'SQL', 'player', 'install.sql'), 'utf8')) } catch {}
+  if (canonical) {
+    const here = clientGrants(sql)
+    const lost = revoked.filter((f) => canonical.has(f) && !here.has(f))
+    if (lost.length) {
+      process.stderr.write(`라이브 적용을 막았습니다 — 이 SQL 은 플레이어가 부르는 함수의 권한을 회수만 하고 다시 열지 않습니다: ${lost.join(', ')}\n`
+        + 'install.sql 에서 그 함수의 grant execute … to anon/authenticated 줄(24절 포함)을 같은 SQL 에 함께 넣으세요.\n')
+      process.exit(2)
+    }
+  }
+}
+
 const dir = mkdtempSync(join(tmpdir(), 'live-sql-'))
 const file = join(dir, 'migration.sql')
 try {
