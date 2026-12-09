@@ -7,13 +7,16 @@ import { Tags } from '../components/ui/StatusText'
 import { emailOf, getHubToken } from '../lib/googleAuth'
 import { postOAuth } from '../lib/aiConnect'
 import Login from './Login'
+import { AI_APPROVAL_LABEL } from '../../supabase/functions/admin-api/ai-actions'
 
-// 동의 화면에 보이는 범위. 실제로 막는 것은 서버(admin-api/ai-actions.ts)다 — 그 목록을 바꾸면 이 글도 맞춘다.
+// 동의 화면에 보이는 범위. 실제로 막는 것은 서버(admin-api/ai-actions.ts)다 — 바로 바꾸는 것(AI_CHANGE)·할 수 없는 것을
+// 바꾸면 이 글도 맞춘다. 승인 대기 목록은 그 파일의 이름표를 그대로 쓴다.
 const CAN_CHANGE = [
-  '게임 설정', '우편 설정', '친구 설정', '매치 로비 설정', '원격 설정', '데이터 구조', '아이템 카탈로그',
-  '자주 묻는 질문', '문의 분류', '푸시 문구', '신고 상태', '플레이어 데이터',
+  '우편 설정', '친구 설정', '매치 로비 설정', '원격 설정', '데이터 구조', '아이템 카탈로그',
+  '자주 묻는 질문 순서', '문의 분류', '신고 상태',
 ]
-const CANNOT = ['게시', '우편 발송', '쿠폰', '차단', '초기화', '권한', '서비스 연결 키']
+const CAN_APPROVE = Object.values(AI_APPROVAL_LABEL)
+const CANNOT = ['게시', '쿠폰 수정', '차단', '초기화', '되돌리기', '점검', '권한', '서비스 연결 키']
 
 /**
  * AI 연결 동의 화면(/oauth/authorize). Claude 같은 AI 앱이 운영자를 이리로 보낸다.
@@ -88,10 +91,14 @@ export default function OAuthAuthorize() {
           <div className="mt-1.5"><Tags items={CAN_CHANGE} wrap /></div>
         </div>
         <div>
+          <div className="text-xs text-neutral-500">운영자 승인 뒤 실행되는 것</div>
+          <div className="mt-1.5"><Tags items={CAN_APPROVE} wrap /></div>
+        </div>
+        <div>
           <div className="text-xs text-neutral-500">할 수 없는 것</div>
           <div className="mt-1.5"><Tags items={CANNOT} wrap /></div>
         </div>
-        <p className="text-xs text-neutral-500">원격 설정과 데이터 구조는 게시 대기로만 올라갑니다. 바꾼 일은 운영 기록에 AI 로 남습니다.</p>
+        <p className="text-xs text-neutral-500">원격 설정과 데이터 구조는 게시 대기로만 올라갑니다. 승인할 요청은 「AI 승인 대기」에 쌓입니다. 바꾼 일은 운영 기록에 AI 로 남습니다.</p>
       </div>
       {error && <div className="mt-4"><ErrorBanner message={error} onDismiss={() => setError('')} /></div>}
       <div className="mt-6 flex justify-end gap-2">

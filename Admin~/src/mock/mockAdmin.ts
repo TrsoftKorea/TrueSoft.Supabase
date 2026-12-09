@@ -778,7 +778,16 @@ const pendingRow = (o: Partial<MockPending> & Pick<MockPending, 'id' | 'action' 
 const mockAiPending: MockPending[] = [
   pendingRow({
     id: 5, action: 'mails.send', requested_at: addDays(kstToday(), 0) + 'T11:20:00+09:00',
-    params: { mode: 'server', serverId: 'GLOBAL', title: '점검 보상', items: [{ key: 'gem', count: 100 }], push: true, expiresAt: addDays(kstToday(), 7) + 'T23:59:00+09:00' },
+    params: {
+      mode: 'server', serverId: 'GLOBAL', title: '점검 보상', content: '점검으로 불편을 드려 죄송합니다.\n보상을 받아 주세요.',
+      localized: { en: { title: 'Maintenance reward', content: 'Sorry for the inconvenience.' } },
+      items: [{ key: 'gem', count: 100 }], category: 'default', expiresAt: addDays(kstToday(), 7) + 'T23:59:00+09:00',
+      openForNew: true, push: true, pushIsAd: false,
+    },
+  }),
+  pendingRow({
+    id: 7, action: 'game.settingsUpdate', requested_at: addDays(kstToday(), 0) + 'T11:05:00+09:00',
+    params: { withdrawalDelayDays: 14, guestInactiveDays: 0 },
   }),
   pendingRow({
     id: 4, action: 'userData.update', requested_at: addDays(kstToday(), 0) + 'T10:42:00+09:00',

@@ -231,8 +231,7 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "fields": "any"
     },
     "via": [
-      "sanitizeSearchTerm",
-      "Set"
+      "sanitizeSearchTerm"
     ]
   },
   "dataManagement.searchPlayers": {

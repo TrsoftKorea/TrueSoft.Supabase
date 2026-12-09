@@ -60,8 +60,11 @@ function usePopoverPlace(open: boolean, anchor: RefObject<HTMLElement | null>, w
     update()
     window.addEventListener('resize', update)
     window.addEventListener('scroll', update, true)
-    return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true) }
-  }, [open, update])
+    // 칸 자체의 크기가 바뀌어도(여러 개 고르기에서 태그가 늘어 줄이 바뀜) 상자가 따라간다.
+    const ro = typeof ResizeObserver === 'undefined' || !anchor.current ? null : new ResizeObserver(update)
+    if (ro && anchor.current) ro.observe(anchor.current)
+    return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); ro?.disconnect() }
+  }, [open, update, anchor])
   return place
 }
 
@@ -241,9 +244,10 @@ export function Select({
 /**
  * 여러 개 고르기 — 칸 안에 고른 것을 태그(× 로 빼기)로 보이고, 칸에 글자를 치면 후보를 거른다.
  * 후보를 누르거나 Enter 로 고르고 빼며, 상자는 열린 채로 남는다. 빈 칸에서 Backspace 는 마지막 태그를 뺀다.
+ * max 개를 고르면 나머지 후보는 흐리게 막힌다 — 더 고른 것을 말없이 버리지 않게.
  */
 export function MultiSelect({
-  values, onChange, options, className = '', disabled = false, empty, 'aria-label': ariaLabel,
+  values, onChange, options: optionsProp, className = '', disabled = false, empty, max, 'aria-label': ariaLabel,
 }: {
   values: string[]
   onChange: (values: string[]) => void
@@ -252,8 +256,14 @@ export function MultiSelect({
   disabled?: boolean
   // 검색에 맞는 후보가 없을 때 상자 글.
   empty?: ReactNode
+  max?: number
   'aria-label'?: string
 }) {
+  const full = max !== undefined && values.length >= max
+  const options = useMemo(
+    () => (full ? optionsProp.map((o) => (values.includes(o.value) ? o : { ...o, disabled: true })) : optionsProp),
+    [optionsProp, full, values],
+  )
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -273,7 +283,10 @@ export function MultiSelect({
   useEffect(() => { setActive((a) => Math.min(a, Math.max(0, shown.length - 1))) }, [shown.length])
 
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v
-  const toggle = (v: string) => onChange(values.includes(v) ? values.filter((x) => x !== v) : [...values, v])
+  const toggle = (v: string) => {
+    if (values.includes(v)) onChange(values.filter((x) => x !== v))
+    else if (!full) onChange([...values, v])
+  }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return

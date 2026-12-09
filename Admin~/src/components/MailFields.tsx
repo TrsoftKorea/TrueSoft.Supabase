@@ -5,7 +5,7 @@ import { Button } from './ui/Button'
 import { IconButton } from './ui/IconButton'
 import { areaCls, inputCls } from './ui/Input'
 import { BrokenItemNote } from './ItemGrantNote'
-import type { CatalogItem } from '../lib/gameItems'
+import { itemOptionLabel, type CatalogItem } from '../lib/gameItems'
 import { langLabel, pickableLangs } from '../lib/languages'
 
 /**
@@ -82,7 +82,7 @@ export function ItemRowsField({ items, onChange, catalog, emptyText }: {
         <div key={i} className="space-y-1">
           <div className="flex items-center gap-2">
             <Select value={it.key} onChange={(v) => set(i, { key: v })} className="flex-1 min-w-0">
-              {catalog.map((c) => (<option key={c.key} value={c.key}>{c.display_name || c.key}</option>))}
+              {catalog.map((c) => (<option key={c.key} value={c.key}>{itemOptionLabel(c)}</option>))}
             </Select>
             <input type="number" min={1} value={it.count} onChange={(e) => set(i, { count: Number(e.target.value) })} className={inputCls + ' w-24'} />
             <IconButton icon={X} label="이 보상 삭제" tone="danger" onClick={() => onChange(items.filter((_, j) => j !== i))} />

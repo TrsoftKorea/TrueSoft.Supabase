@@ -59,6 +59,54 @@ for (const a of [...aiChange, ...aiApproval, ...aiChangeExcluded, player]) if (a
 const dup = [...aiRead, ...aiExcluded, ...aiChange, ...aiApproval, ...aiChangeExcluded].filter((a, i, all) => all.indexOf(a) !== i)
 for (const a of dup) problems.push(`${a} — 두 목록에 함께 있다`)
 
+// 승인 화면(AiPending.tsx 의 REQUEST_FIELDS)이 승인 대상 action 의 실제 인자를 전부 이름 붙여 보이는지 — 빠지면 승인하는 사람이
+// 실행될 값을 못 보고, 없는 인자면 이름을 잘못 적은 것이다(실제 인자는 이름 없이 뒤에 붙는다).
+const pageSrc = fs.readFileSync(path.join(root, 'src', 'pages', 'AiPending.tsx'), 'utf8')
+const fieldsBlock = pageSrc.match(/export const REQUEST_FIELDS[^=]*= \{([\s\S]*?)\n\}/)
+const paramsSrc = fs.readFileSync(path.join(dir, 'ai-action-params.ts'), 'utf8')
+let actionParams = null
+try { actionParams = JSON.parse(paramsSrc.replace(/^[\s\S]*?= /, '').replace(/;\s*$/, '')) } catch { /* 아래에서 알린다 */ }
+if (!fieldsBlock || !actionParams) {
+  problems.push('AiPending.tsx 의 REQUEST_FIELDS 나 ai-action-params.ts 를 읽지 못했다 — 이름·꼴이 바뀌었으면 이 검사도 고친다')
+} else {
+  const shown = Object.fromEntries([...fieldsBlock[1].matchAll(/^\s*'([^']+)': \{(.*)\},?\s*$/gm)].map((m) => [m[1], [...m[2].matchAll(/(\w+): '/g)].map((x) => x[1])]))
+  const named = keysOf('AI_APPROVAL_LABEL')
+  // 대조군: 읽은 action 수가 승인 대상 수와 같아야 한다 — 꼴이 바뀌어 0개를 읽고 통과하지 않게.
+  if (Object.keys(shown).length < aiApproval.length) problems.push(`REQUEST_FIELDS 를 ${Object.keys(shown).length}개만 읽었다(승인 대상 ${aiApproval.length + 1}개) — 한 action 을 한 줄로 쓴다`)
+  for (const a of [...aiApproval, player]) {
+    if (!named.includes(a)) problems.push(`${a} — 승인 대상인데 ai-actions.ts AI_APPROVAL_LABEL 에 이름이 없다(승인 화면·안내 글에 빠진다)`)
+    const fields = shown[a]
+    const real = actionParams[a]
+    if (!fields) { problems.push(`${a} — 승인 대상인데 AiPending.tsx REQUEST_FIELDS 에 없다(승인 화면에 인자 이름이 안 붙는다)`); continue }
+    if (!real) { problems.push(`${a} — ai-action-params.ts 에 인자 목록이 없다(gen-ai-params 를 다시 돌린다)`); continue }
+    if (real.via?.length) problems.push(`${a} — 인자를 넘겨받는 함수(${real.via.join(', ')})가 있어 실제 인자를 다 셀 수 없다. 승인 대상은 case 안에서 인자를 직접 읽는다`)
+    for (const k of Object.keys(real.params)) if (!fields.includes(k)) problems.push(`${a} — 인자 ${k} 가 승인 화면(REQUEST_FIELDS)에 없다`)
+    for (const k of fields) if (!Object.hasOwn(real.params, k)) problems.push(`${a} — REQUEST_FIELDS 의 ${k} 는 실제 인자가 아니다`)
+  }
+  for (const a of Object.keys(shown)) if (a !== player && !aiApproval.includes(a)) problems.push(`${a} — REQUEST_FIELDS 에 있지만 승인 대상이 아니다`)
+  for (const a of named) if (a !== player && !aiApproval.includes(a)) problems.push(`${a} — AI_APPROVAL_LABEL 에 있지만 승인 대상이 아니다`)
+}
+
+// AI·운영자에게 보이는 안내 글은 승인 대상 목록을 손으로 적지 않고 AI_APPROVAL_LABEL 에서 만든다 — 손으로 적으면 목록을 바꿀 때 글만 낡는다.
+for (const [file, token] of [
+  ['src/pages/OAuthAuthorize.tsx', 'AI_APPROVAL_LABEL'],
+  ['src/pages/AiPending.tsx', 'AI_APPROVAL_LABEL'],
+  ['hub/functions/mcp.ts', 'approvalSummary()'],
+  ['hub/lib/tools.ts', 'approvalSummary()'],
+]) {
+  let src = ''
+  try { src = fs.readFileSync(path.join(root, file), 'utf8') } catch { problems.push(`${file} 를 읽지 못했다 — 옮겼으면 이 검사도 고친다`); continue }
+  if (!src.includes(token)) problems.push(`${file} — 승인 대상 안내를 ${token} 로 만들지 않는다(손으로 적은 목록은 낡는다)`)
+}
+
+// 데이터 로그 「바뀐 필드」 최대 수 — 서버가 거절하는 수와 화면이 막는 수가 같아야 한다.
+{
+  const server = index.match(/const DATA_LOG_FIELDS_MAX = (\d+);/)?.[1]
+  const screen = fs.readFileSync(path.join(root, 'src', 'pages', 'DataLogs.tsx'), 'utf8').match(/const FIELDS_MAX = (\d+)/)?.[1]
+  if (!server || !screen) problems.push('바뀐 필드 최대 수(index.ts DATA_LOG_FIELDS_MAX · DataLogs.tsx FIELDS_MAX)를 찾지 못했다')
+  else if (server !== screen) problems.push(`바뀐 필드 최대 수가 서버 ${server} · 화면 ${screen} 로 다르다`)
+}
+
 const gen = spawnSync(process.execPath, [path.join(root, 'scripts', 'gen-ai-params.mjs'), '--check'], { encoding: 'utf8' })
 if (gen.status !== 0) problems.push((gen.stderr || gen.stdout || 'gen-ai-params --check 실패').trim())
 

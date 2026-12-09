@@ -204,8 +204,8 @@ export default function DesignSample() {
                 <input className={inputCls + ' w-40'} defaultValue="입력칸과 나란히" />
               </div>
             </Sample>
-            <Sample name="MultiSelect">
-              <MultiSelect className="w-80" values={picks} onChange={setPicks} options={FIELD_OPTIONS} empty="맞는 필드 없음" />
+            <Sample name="MultiSelect · max 3">
+              <MultiSelect className="w-80" values={picks} onChange={setPicks} options={FIELD_OPTIONS} max={3} empty="맞는 필드 없음" />
             </Sample>
             <Sample name="Tag onRemove">
               <div className="flex gap-1.5"><Tag onRemove={() => {}} removeLabel="용사김 빼기">용사김</Tag><Tag onRemove={() => {}}>마법사이</Tag></div>

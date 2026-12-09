@@ -1,5 +1,6 @@
 // 문자열/숫자/불리언/JSON 값 하나를 입력받는 위젯 + 파싱.
 // 유저 데이터 값 수정과 원격 설정 필드 값 수정이 똑같은 로직을 각자 구현하고 있었다 — 여기 하나로 모은다.
+import { Select } from './Select'
 
 export type ValueType = 'string' | 'number' | 'boolean' | 'json'
 
@@ -80,5 +81,4 @@ export function TypedValueInput({
       className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
     />
   )
-}import { Select } from './Select'
-
+}

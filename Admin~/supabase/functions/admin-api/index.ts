@@ -146,6 +146,8 @@ const nextDayExclusiveIn = (tz: string, dateStr: string): string | null => {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 데이터 로그 「바뀐 필드」로 한 번에 고르는 최대 수 — 화면(DataLogs.tsx)도 같은 수에서 더 못 고르게 한다. */
+const DATA_LOG_FIELDS_MAX = 20;
 
 // 귓속말은 scope_key 가 "계정A:계정B"(정렬된 쌍)이고 받는 사람이 행에 따로 없다. 보낸 사람을
 // 빼면 남는 쪽이 받는 사람이다 — 이게 없으면 운영자가 신고받은 귓속말의 상대를 알 수 없다.
@@ -933,18 +935,27 @@ async function handleAction(
           const { error: e } = await db.rpc("ts_admin_ai_pending_finish", { p_id: id, p_status: status, p_result: result ?? null, p_error: err });
           if (e) console.error(`[admin-api] 승인 대기 마무리 실패 (${id}): ${e.message}`);
         };
-        // 요청 뒤 값이 바뀌었으면 AI 가 본 값과 달라 실행하지 않는다.
-        if (row.action === "userData.update" && row.snapshot?.before) {
-          const now = await userDataBefore(db, row.params);
-          const changed = Object.keys(row.snapshot.before).filter((k) => JSON.stringify(now?.before[k] ?? null) !== JSON.stringify(row.snapshot!.before![k] ?? null));
-          if (changed.length) {
-            const msg = `요청한 뒤 값이 바뀌어 실행하지 않았습니다: ${changed.join(", ")}`;
-            await finish("failed", { now: now?.before ?? null }, msg);
-            return fail(msg, 409);
-          }
-        }
+        // 실행 중으로 바꾼 뒤에는 어디서 실패하든 failed 로 마무리한다 — running 으로 남으면 실행됐는지 알 수 없다.
         let res: Response;
         try {
+          // 요청 뒤 승인 대상 목록에서 빠진 action 은 실행하지 않는다.
+          if (!needsApproval(row.action)) {
+            const msg = `지금은 승인으로 실행할 수 없는 요청입니다: ${row.action}`;
+            await finish("failed", null, msg);
+            return fail(msg, 409);
+          }
+          // 요청 뒤 값이 바뀌었으면 AI 가 본 값과 달라 실행하지 않는다.
+          if (row.action === "userData.update") {
+            const now = row.snapshot?.before ? await userDataBefore(db, row.params) : null;
+            const changed = row.snapshot?.before
+              ? Object.keys(row.snapshot.before).filter((k) => JSON.stringify(now?.before[k] ?? null) !== JSON.stringify(row.snapshot!.before![k] ?? null))
+              : ["(요청 때 값 없음)"];
+            if (changed.length) {
+              const msg = `요청한 뒤 값이 바뀌어 실행하지 않았습니다: ${changed.join(", ")}`;
+              await finish("failed", { now: now?.before ?? null }, msg);
+              return fail(msg, 409);
+            }
+          }
           res = await handleAction(db, row.action, row.params, email, isMaster);
         } catch (e) {
           const msg = e instanceof Error ? e.message : "실행하지 못했습니다.";
@@ -1616,9 +1627,14 @@ async function handleAction(
         // 바뀐 필드: diff 는 바뀐 칸의 옛 값만 키로 담는다 — 고른 칸 중 하나라도 키가 있으면 그 칸이 바뀐 기록이다.
         // PostgREST 거르기(diff->칸)로 쓰면 계획기가 일치 수를 크게 짐작해 드문 칸에서 표 전체를 역순으로 훑었다
         // (데빌 슬레이어 34만 행에서 19초) — 키 있음 연산자(?|)로 한 번 훑는 DB 함수로 묻는다(1초 남짓).
-        const fields = Array.isArray(params["fields"])
-          ? [...new Set((params["fields"] as unknown[]).filter((f): f is string => typeof f === "string" && /^[A-Za-z0-9_]{1,63}$/.test(f)))].slice(0, 20)
-          : [];
+        // 말없이 버리거나 자르지 않는다 — 안 맞는 이름을 빼고 거르지 않은 결과를 돌려주면 「그 필드가 바뀐 기록」으로 읽힌다.
+        const rawFields = params["fields"];
+        if (rawFields != null && !Array.isArray(rawFields)) throw new Error("fields 는 필드 이름 배열로 넣습니다.");
+        const fields = [...new Set((rawFields ?? []) as unknown[])] as unknown[];
+        const badField = fields.find((f) => typeof f !== "string" || !/^[A-Za-z0-9_]{1,63}$/.test(f));
+        if (badField !== undefined) throw new Error(`필드 이름 형식이 맞지 않습니다: ${String(badField)}`);
+        if (fields.length > DATA_LOG_FIELDS_MAX) throw new Error(`바뀐 필드는 ${DATA_LOG_FIELDS_MAX}개까지 고릅니다.`);
+        if (fields.length && optStr(params, "source").trim()) throw new Error("바뀐 필드(fields)와 출처(source)는 함께 쓸 수 없습니다.");
         if (fields.length) {
           // 계정 조건은 범위 또는 목록 — 정확한 계정 하나면 목록 [id]. 계정과 검색어를 함께 주면 둘 다 맞아야 한다.
           let lo: string | null = null, hi: string | null = null, ids: string[] | null = null, truncated = false;

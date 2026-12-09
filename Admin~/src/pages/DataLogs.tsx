@@ -19,6 +19,8 @@ import { RestoreSaveModal } from './players/RestoreSaveModal'
 
 type LogRow = { id: number; account_id: string; display_name: string | null; diff: Record<string, unknown>; source: string | null; created_at: string }
 type LogData = { rows: LogRow[]; total: number; pageSize: number; nameSearchTruncated?: boolean }
+// 바뀐 필드는 한 번에 이만큼까지 — 서버(admin-api dataLogs.list 의 DATA_LOG_FIELDS_MAX)도 같은 수에서 거절한다.
+const FIELDS_MAX = 20
 
 export default function DataLogs({
   target,
@@ -75,14 +77,22 @@ export default function DataLogs({
 
   useEffect(() => { void load() }, [load])
 
-  // 필드 목록은 고르기 칸의 후보다 — 못 받으면 후보가 비고 나머지 거르기는 그대로 쓴다.
+  // 필드 목록은 고르기 칸의 후보다 — 못 받으면 칸 아래에 알리고 다시 시도하게 한다(빈 후보를 「맞는 필드 없음」으로 읽지 않게).
+  const [columnsFailed, setColumnsFailed] = useState(false)
+  const [columnsTry, setColumnsTry] = useState(0)
   useEffect(() => {
     let alive = true
+    setColumnsFailed(false)
     callAdmin<{ column_name: string }[]>(target, 'userData.columns')
       .then((cols) => { if (alive) setColumns(cols.map((c) => c.column_name)) })
-      .catch(() => { if (alive) setColumns([]) })
+      .catch((e: unknown) => {
+        if (!alive) return
+        if (e instanceof NotAuthenticatedError) { onUnauthenticated(); return }
+        setColumns([])
+        setColumnsFailed(true)
+      })
     return () => { alive = false }
-  }, [target])
+  }, [target, columnsTry, onUnauthenticated])
 
   const fieldOptions = useMemo(() => columns.map((c) => ({ value: c, label: c })), [columns])
 
@@ -152,9 +162,18 @@ export default function DataLogs({
               values={fields}
               onChange={(v) => { setFields(v); setPage(1) }}
               options={fieldOptions}
-              empty="맞는 필드 없음"
+              max={FIELDS_MAX}
+              empty={columnsFailed ? '필드 목록을 불러오지 못했습니다' : '맞는 필드 없음'}
               aria-label="바뀐 필드"
             />
+            {columnsFailed ? (
+              <p className="mt-1 text-xs text-red-600">
+                필드 목록을 불러오지 못했습니다.{' '}
+                <Button variant="link" size="sm" onClick={() => setColumnsTry((n) => n + 1)}>다시 시도</Button>
+              </p>
+            ) : fields.length >= FIELDS_MAX && (
+              <p className="mt-1 text-xs text-neutral-500">{`${FIELDS_MAX}개까지 고릅니다.`}</p>
+            )}
           </FilterField>
           <SearchActions onSearch={submitSearch} onReset={resetSearch} loading={loading} />
           <RefreshButton className="ml-auto" onClick={() => void load()} loading={loading} />

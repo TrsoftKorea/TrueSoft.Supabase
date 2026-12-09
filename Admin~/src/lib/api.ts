@@ -35,7 +35,7 @@ async function postAdmin<T>(
   }
 
   const project = getProject(target)
-  if (!project.url) throw new Error(`프로젝트(${project.key}) 주소가 비어 있습니다. .env 를 확인하세요.`)
+  if (!project.url) throw new Error(`프로젝트(${project.key}) 주소가 비어 있습니다. projects.json 을 확인하세요.`)
 
   let res: Response
   try {

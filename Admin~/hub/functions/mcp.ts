@@ -5,6 +5,7 @@ import { HubError, type Ctx } from '../lib/core'
 import { OPEN_CORS, originOf, preflight } from '../lib/http'
 import { authenticate, protectedResourceMetadataUrl } from '../lib/oauth'
 import { errorText, findTool, TOOLS, toolText } from '../lib/tools'
+import { approvalSummary } from '../../supabase/functions/admin-api/ai-actions'
 
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 
@@ -12,7 +13,9 @@ const INSTRUCTIONS = `트루베이스 운영 콘솔에 연결합니다. 이 운�
 1. list_projects 로 프로젝트 키를 받는다.
 2. describe_actions 로 부를 수 있는 기능과 인자를 본다.
 3. 조회는 console_read, 설정 변경은 console_change, 플레이어 데이터 수정은 update_player_data.
-변경과 플레이어 데이터 수정은 실제 게임에 바로 반영될 수 있으니 운영자에게 확인받고 부른다. 게시·우편 발송·쿠폰·차단·초기화는 할 수 없다.`
+console_change 의 설정 변경은 실제 게임에 바로 반영되니 운영자에게 확인받고 부른다.
+플레이어에게 닿는 일(${approvalSummary()})은 바로 실행되지 않고 승인 대기로 올라간다 — 응답의 pendingId 를 운영자에게 알리고, 결과는 aiPending.get 으로 본다.
+게시·쿠폰 수정·차단·초기화·되돌리기·점검·권한·서비스 연결 키는 할 수 없다.`
 
 type RpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> }
 

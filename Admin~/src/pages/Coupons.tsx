@@ -94,6 +94,15 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
     setExportError('')
     try {
       const all = await callAdmin<CodeRow[]>(target, 'coupons.codes', { id: coupon.id, all: true })
+      // 공용은 코드가 하나라 줄마다 사용 기록만 — 화면 표와 같은 칸.
+      if (keyword) {
+        downloadCsv(
+          `쿠폰사용_${coupon.title}_${todayStamp()}.csv`,
+          ['사용 시각', '유저 ID', '계정 ID'],
+          all.flatMap((r) => (r.redeemed_at ? [[formatDateTime(r.redeemed_at), r.user_id, r.account_id]] : [])),
+        )
+        return
+      }
       downloadCsv(
         `쿠폰코드_${coupon.title}_${todayStamp()}.csv`,
         ['코드', '상태', '사용 시각', '유저 ID', '계정 ID'],
@@ -118,12 +127,13 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
       flush
       error={exportError ? `CSV를 다운로드하지 못했습니다. ${exportError}` : undefined}
       onClose={onClose}
-      actions={keyword ? (
-        <CopyValue value={coupon.code ?? ''} />
-      ) : (
-        <Button size="sm" onClick={() => void exportCsv()} disabled={exporting || loading || rows.length === 0}>
-          {exporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}CSV 다운로드
-        </Button>
+      actions={(
+        <span className="inline-flex items-center gap-2">
+          {keyword && <CopyValue value={coupon.code ?? ''} />}
+          <Button size="sm" onClick={() => void exportCsv()} disabled={exporting || loading || shown.length === 0}>
+            {exporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}CSV 다운로드
+          </Button>
+        </span>
       )}
       footer={listTotal > 500 ? (
         <p className="mr-auto text-xs text-neutral-500">

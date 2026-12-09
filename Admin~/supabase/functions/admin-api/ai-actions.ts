@@ -27,7 +27,7 @@ export const AI_READ: Record<string, string> = {
   'game.settingsGet': '게임 설정(시간대·기본 언어·탈퇴 유예 일수 등)',
   'settings.getConsole': '프로젝트 정보(콘솔 이름·색·아이콘)',
   'operators.list': '운영자 목록',
-  'operatorAccounts.list': '운영 계정(점검 통과·통계 제외 등 권한을 받은 플레이어) 목록',
+  'operatorAccounts.list': '테스트 플레이어(점검 통과·통계 제외 등 권한을 받은 플레이어) 목록',
   'maintenanceAllow.list': '점검 중 접속 허용 목록',
   'appGate.get': '점검·최소 버전 설정',
   'requestLimit.list': '요청 제한에 걸린 계정 목록',
@@ -42,11 +42,11 @@ export const AI_READ: Record<string, string> = {
   'userData.get': '플레이어 한 명의 저장 데이터 전부',
   'userData.logs': '플레이어 데이터 변경 기록(최근 7일)',
   'userData.getRestorePreview': '데이터 되돌리기 미리보기(되돌리지는 않는다)',
-  'dataLogs.list': '플레이어 데이터 변경 기록 검색. fields 에 칸 이름 배열(예: ["gold","level"])을 주면 그중 하나라도 바뀐 기록만',
+  'dataLogs.list': '플레이어 데이터 변경 기록 검색. fields 에 칸 이름 배열(예: ["gold","level"], 20개까지)을 주면 그중 하나라도 바뀐 기록만. fields 와 source 는 함께 못 씀',
   'schema.getDraft': '게시 전 대기 중인 데이터 구조 변경',
   'schema.getVersions': '데이터 구조 게시 이력',
   'remoteConfig.list': '원격 설정 키와 값(게시된 것과 대기 중인 것)',
-  'remoteConfig.getOperatorValues': '원격 설정의 운영 계정 전용 값',
+  'remoteConfig.getOperatorValues': '원격 설정의 테스트 플레이어 전용 값',
   'gameItems.list': '아이템 카탈로그',
   'gameItems.columns': '아이템으로 쓸 수 있는 데이터 칸',
   'gameItems.usage': '아이템이 쓰인 곳(우편·쿠폰 등)',
@@ -100,7 +100,6 @@ export const AI_READ_EXCLUDED: Record<string, string> = {
 
 /** 변경 — 사용자가 허용한 것만. 값은 AI 가 읽을 한 줄 설명. 게시는 운영자가 콘솔에서 한다. */
 export const AI_CHANGE: Record<string, string> = {
-  'game.settingsUpdate': '게임 설정 바꾸기(시간대·기본 언어·탈퇴 유예 일수 등)',
   'mails.settingsUpdate': '우편 설정 바꾸기',
   'friends.settingsUpdate': '친구 제한값 바꾸기',
   'matchLobby.settingsUpdate': '매치 로비 초대 제한값 바꾸기',
@@ -115,13 +114,9 @@ export const AI_CHANGE: Record<string, string> = {
   'schema.stage': '플레이어 데이터 구조 변경을 게시 대기로 더하기(게시는 운영자가 콘솔에서)',
   'userData.setDescription': '플레이어 데이터 칸 설명 바꾸기',
   'gameItems.upsert': '아이템 카탈로그에 아이템 더하기·바꾸기',
-  'supportFaqs.upsert': '자주 묻는 질문 더하기·바꾸기',
-  'supportFaqs.setActive': '자주 묻는 질문 켜기·끄기',
   'supportFaqs.reorder': '자주 묻는 질문 순서 바꾸기',
   'supportCategories.upsert': '문의 분류 더하기·바꾸기',
   'supportCategories.setActive': '문의 분류 켜기·끄기',
-  'push.updateTrigger': '푸시 알림 상황별 문구 바꾸기',
-  'push.updateAd': '광고성 푸시 설정 바꾸기',
   'reports.setStatus': '신고 처리 상태 바꾸기',
   'reports.setReasonLabel': '신고 사유 이름 바꾸기',
 }
@@ -135,7 +130,13 @@ export const AI_APPROVAL: Record<string, string> = {
   'mails.createSchedule': '우편 예약·반복 발송 등록 — 승인 대기',
   'coupons.create': '쿠폰 발행 — 승인 대기',
   'chat.notice': '채팅 공지 보내기 — 승인 대기',
-  'remoteConfig.setOperatorValue': '원격 설정의 운영 계정 전용 값 바꾸기 — 승인 대기',
+  'remoteConfig.setOperatorValue': '원격 설정의 테스트 플레이어 전용 값 바꾸기 — 승인 대기',
+  'game.settingsUpdate': '게임 설정 바꾸기(시간대·기본 언어·탈퇴 유예 일수 등) — 승인 대기',
+  'push.updateTrigger': '푸시 알림 상황별 문구 바꾸기 — 승인 대기',
+  'push.updateAd': '광고성 푸시 설정 바꾸기 — 승인 대기',
+  'supportFaqs.upsert': '자주 묻는 질문 더하기·바꾸기 — 승인 대기',
+  'supportFaqs.delete': '자주 묻는 질문 지우기 — 승인 대기',
+  'supportFaqs.setActive': '자주 묻는 질문 켜기·끄기 — 승인 대기',
 }
 
 /**
@@ -169,8 +170,8 @@ export const AI_CHANGE_EXCLUDED: Record<string, string> = {
   'maintenanceAllow.remove': '점검 통과 계정',
   'matchRewards.delete': '매치 설정',
   'matchRewards.upsert': '매치 설정',
-  'operatorAccounts.remove': '운영 계정 권한',
-  'operatorAccounts.set': '운영 계정 권한',
+  'operatorAccounts.remove': '테스트 플레이어 권한',
+  'operatorAccounts.set': '테스트 플레이어 권한',
   'operators.delete': '운영자',
   'operators.setDisabled': '운영자',
   'operators.upsert': '운영자',
@@ -195,7 +196,6 @@ export const AI_CHANGE_EXCLUDED: Record<string, string> = {
   'settings.syncAuth': '서비스 연결',
   'support.reply': '고객 문의 답변',
   'support.setStatus': '고객 문의',
-  'supportFaqs.delete': '자주 묻는 질문 삭제',
   'userData.reset': '데이터 초기화',
   'userData.restore': '데이터 되돌리기',
   'withdrawals.cancel': '탈퇴',
@@ -206,6 +206,28 @@ export const AI_CHANGE_EXCLUDED: Record<string, string> = {
 
 /** 플레이어 데이터 수정 — 따로 둔 도구(update_player_data)만 부른다. 한 번에 한 명이고 승인 대기로 쌓인다. */
 export const AI_PLAYER_ACTION = 'userData.update'
+
+/**
+ * 승인 대기 action 의 짧은 이름 — 콘솔 「AI 승인 대기」 화면, 동의 화면, 연결 서버 안내 글이 모두 이것으로 목록을 만든다.
+ * 승인 대상(AI_APPROVAL + AI_PLAYER_ACTION)과 키가 같아야 한다(check-ai 가 본다).
+ */
+export const AI_APPROVAL_LABEL: Record<string, string> = {
+  'mails.send': '우편 발송',
+  'mails.createSchedule': '우편 예약',
+  'coupons.create': '쿠폰 발행',
+  'chat.notice': '채팅 공지',
+  'remoteConfig.setOperatorValue': '원격 설정 테스트 플레이어 값',
+  'game.settingsUpdate': '게임 설정 변경',
+  'push.updateTrigger': '푸시 문구 변경',
+  'push.updateAd': '광고성 푸시 설정 변경',
+  'supportFaqs.upsert': '자주 묻는 질문 저장',
+  'supportFaqs.delete': '자주 묻는 질문 삭제',
+  'supportFaqs.setActive': '자주 묻는 질문 켜기·끄기',
+  'userData.update': '플레이어 데이터 수정',
+}
+
+/** 안내 글에 넣을 승인 대상 목록("우편 발송·우편 예약·…"). */
+export const approvalSummary = () => Object.values(AI_APPROVAL_LABEL).join('·')
 
 /** 승인 대기로 쌓는 action 인지. */
 export const needsApproval = (action: string) => action === AI_PLAYER_ACTION || Object.hasOwn(AI_APPROVAL, action)

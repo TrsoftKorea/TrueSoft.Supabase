@@ -1,7 +1,7 @@
 // AI 연결의 도구 목록 — 표 하나다. 새 도구(예: 서버 함수 초안 쓰기·시험 실행)는 TOOLS 에 줄을 더하면 된다.
 // 읽기와 쓰기를 한 도구에 섞지 않는다(Claude 커넥터 심사 기준). 무엇을 부를 수 있는지는 ai-actions.ts 하나가 정한다.
 import { AI_ACTION_PARAMS } from '../../supabase/functions/admin-api/ai-action-params'
-import { AI_APPROVAL, AI_CHANGE, AI_PLAYER_ACTION, AI_READ, aiKindOf, type AiKind } from '../../supabase/functions/admin-api/ai-actions'
+import { AI_APPROVAL, AI_CHANGE, AI_PLAYER_ACTION, AI_READ, aiKindOf, approvalSummary, type AiKind } from '../../supabase/functions/admin-api/ai-actions'
 import type { Env } from './core'
 import { AdminError, callProject, findProject, listProjects } from './projects'
 
@@ -61,13 +61,13 @@ function describe(kind: string) {
   const changes = Object.entries(AI_CHANGE).map(([a, d]) => one(a, 'change', d))
   const approvals = Object.entries(AI_APPROVAL).map(([a, d]) => one(a, 'approval', d))
   return {
-    approval_note: '플레이어에게 바로 닿는 일(우편·예약·쿠폰 발행·공지·운영 계정 값·플레이어 데이터 수정)은 부르면 바로 실행되지 않고 「승인 대기」로 올라갑니다. 응답의 pendingId 를 운영자에게 알리고, 운영자가 콘솔 「AI 승인 대기」에서 승인해야 실행됩니다. 처리 결과는 console_read 의 aiPending.get(id)로 확인합니다.',
+    approval_note: `플레이어에게 바로 닿는 일(${approvalSummary()})은 부르면 바로 실행되지 않고 「승인 대기」로 올라갑니다. 응답의 pendingId 를 운영자에게 알리고, 운영자가 콘솔 「AI 승인 대기」에서 승인해야 실행됩니다. 처리 결과는 console_read 의 aiPending.get(id)로 확인합니다.`,
     params_legend: '"string" 필수 글자 · "string?" 선택 글자 · "boolean?" true 면 켜짐 · "integer a~b" 정수 범위 · "any" 꼴은 action 이 따로 본다(모르면 먼저 조회해 같은 꼴로). via 가 있으면 그 함수가 더 받는 인자가 있다.',
     read: kind === 'change' ? undefined : reads,
     change: kind === 'read' ? undefined : changes,
     approval: kind === 'read' ? undefined : approvals,
     player_data: kind === 'read' ? undefined : { tool: 'update_player_data', action: AI_PLAYER_ACTION, ...(AI_ACTION_PARAMS[AI_PLAYER_ACTION] ?? {}) },
-    not_allowed: '게시(schema.publish 등)·쿠폰 수정·삭제·차단·초기화·되돌리기·점검·권한·서비스 연결 키·결제 상품 등은 AI 연결로 할 수 없습니다. 운영자가 콘솔에서 합니다.',
+    not_allowed: '게시(schema.publish 등)·쿠폰 수정·삭제·차단·초기화·되돌리기·점검·권한·서비스 연결 키·결제 상품 등은 AI 연결로 할 수 없습니다. 운영자가 콘솔에서 합니다. approval 목록의 일은 할 수 있지만 운영자 승인 뒤에 실행됩니다.',
   }
 }
 
@@ -108,7 +108,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'console_change',
     title: '콘솔 설정 바꾸기',
-    description: '프로젝트의 콘솔 변경 기능 하나를 부른다(게임·우편·친구 설정, 원격 설정 게시 대기, 데이터 구조 변경 대기, 아이템 카탈로그, 자주 묻는 질문, 푸시 문구, 신고 상태 등). 바로 반영되는 것이 있으니 바꾸기 전에 운영자에게 무엇을 어떻게 바꿀지 확인받는다. 우편 발송·예약·쿠폰 발행·공지·운영 계정 값은 바로 실행되지 않고 승인 대기로 올라간다 — 응답의 pendingId 를 운영자에게 알린다. 게시는 하지 않는다 — 운영자가 콘솔에서 한다. 운영 기록에 AI 로 남는다.',
+    description: `프로젝트의 콘솔 변경 기능 하나를 부른다(우편·친구 설정, 원격 설정 게시 대기, 데이터 구조 변경 대기, 아이템 카탈로그, 신고 상태 등). 바로 반영되는 것이 있으니 바꾸기 전에 운영자에게 무엇을 어떻게 바꿀지 확인받는다. ${approvalSummary()}은 바로 실행되지 않고 승인 대기로 올라간다 — 응답의 pendingId 를 운영자에게 알린다. 게시는 하지 않는다 — 운영자가 콘솔에서 한다. 운영 기록에 AI 로 남는다.`,
     inputSchema: {
       type: 'object',
       properties: { project: projectArg, action: actionArg('change'), params: paramsArg },

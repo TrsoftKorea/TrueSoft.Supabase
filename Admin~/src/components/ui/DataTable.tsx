@@ -209,7 +209,9 @@ export function DataTable<T>({
         return
       }
       const scroller = box.firstElementChild as HTMLElement | null
-      if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) setNeedWidth(scroller.scrollWidth)
+      // 돌아갈 기준은 바깥 상자 폭으로 적는다 — 높이 제한 표는 스크롤 막대 자리(scrollbar-gutter)만큼 안쪽이 좁아,
+      // 표 폭만 적으면 카드↔표를 끝없이 오간다.
+      if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) setNeedWidth(scroller.scrollWidth + (box.clientWidth - scroller.clientWidth))
     }
     // 목록이 바뀐 직후엔 바로 잰다 — 크기 감시는 화면이 그려질 때만 알려 줘 늦을 수 있다.
     check()

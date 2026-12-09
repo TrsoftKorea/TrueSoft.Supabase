@@ -9,12 +9,14 @@ import { TableFooter } from '../components/ui/TableFooter'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { FilterBar, FilterField, RefreshButton } from '../components/ui/FilterBar'
 import { Segmented } from '../components/ui/Segmented'
-import { Pairs, type Pair } from '../components/ui/Pairs'
+import { InfoList, type InfoItem } from '../components/ui/InfoList'
+import { Pairs } from '../components/ui/Pairs'
 import { StatusText, Tag, type Tone } from '../components/ui/StatusText'
 import { Button } from '../components/ui/Button'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { PlayerLink } from '../components/ui/PlayerLink'
 import { formatDateTime, formatTotal } from '../components/ui/format'
+import { AI_APPROVAL_LABEL } from '../../supabase/functions/admin-api/ai-actions'
 
 export type PendingRow = {
   id: number
@@ -30,13 +32,26 @@ export type PendingRow = {
 }
 type ListData = { rows: PendingRow[]; total: number; pageSize: number }
 
-const ACTION_NAME: Record<string, string> = {
-  'mails.send': '우편 발송',
-  'mails.createSchedule': '우편 예약',
-  'userData.update': '플레이어 데이터 수정',
-  'coupons.create': '쿠폰 발행',
-  'chat.notice': '채팅 공지',
-  'remoteConfig.setOperatorValue': '원격 설정 운영 계정 값',
+const ACTION_NAME = AI_APPROVAL_LABEL
+
+/**
+ * 승인 대기 action 마다 실행될 인자 전부와 그 이름 — 승인하는 사람이 실행될 내용을 빠짐없이 보게.
+ * scripts/check-ai-actions.mjs 가 ai-action-params.ts 의 실제 인자와 대조한다(빠지거나 없는 인자면 멈춤).
+ * 한 action 은 한 줄로 쓴다 — 검사가 줄 단위로 읽는다. 여기 없는 인자가 와도 화면은 이름 그대로 보인다.
+ */
+export const REQUEST_FIELDS: Record<string, Record<string, string>> = {
+  'mails.send': { mode: '대상', serverId: '서버', accountIds: '플레이어', title: '제목', content: '본문', localized: '언어별 문구', items: '아이템', category: '분류', expiresAt: '수령 기한', openForNew: '나중에 들어온 플레이어', push: '푸시', pushIsAd: '광고성 푸시', platform: '플랫폼' },
+  'mails.createSchedule': { scheduleType: '발송 방식', scheduledAt: '예약 시각', repeatUnit: '반복', repeatDow: '요일', repeatDom: '날짜', repeatTime: '반복 시각', mode: '대상', serverId: '서버', accountIds: '플레이어', title: '제목', content: '본문', localized: '언어별 문구', items: '아이템', category: '분류', expiresDays: '수령 기한', openForNew: '나중에 들어온 플레이어', push: '푸시', pushIsAd: '광고성 푸시', platform: '플랫폼' },
+  'coupons.create': { kind: '종류', title: '제목', content: '본문', code: '코드', prefix: '코드 앞부분', randomLen: '코드 길이', quantity: '수량', maxUses: '최대 사용 횟수', items: '아이템', category: '분류', expiresAt: '사용 기한', mailExpiresDays: '우편 수령 기한', isActive: '사용' },
+  'chat.notice': { channelId: '채널', serverId: '서버', content: '내용' },
+  'remoteConfig.setOperatorValue': { key: '키', valueJson: '값' },
+  'game.settingsUpdate': { timeZone: '시간대', defaultLanguage: '기본 언어', withdrawalDelayDays: '탈퇴 유예', guestInactiveDays: '게스트 자동 삭제', webWithdrawal: '웹 계정 삭제', playnanoo: '플레이나누 병행' },
+  'push.updateTrigger': { code: '상황', title: '제목', body: '본문', localized: '언어별 문구' },
+  'push.updateAd': { titlePrefix: '제목 앞 표시', footer: '수신 거부 안내', localized: '언어별 문구' },
+  'supportFaqs.upsert': { id: '질문 번호', categoryId: '분류', question: '질문', answer: '답', localized: '언어별 문구', sortOrder: '순서', isActive: '사용' },
+  'supportFaqs.delete': { id: '질문 번호' },
+  'supportFaqs.setActive': { id: '질문 번호', isActive: '사용' },
+  'userData.update': { accountId: '계정 ID', patch: '바꿀 값' },
 }
 const STATUS: Record<PendingRow['status'], { tone: Tone; label: string }> = {
   pending: { tone: 'warn', label: '대기' },
@@ -51,49 +66,82 @@ const statusOf = (r: PendingRow) =>
   r.status === 'running' && Date.now() - Date.parse(r.decided_at ?? r.requested_at) > STALE_RUNNING_MS
     ? { tone: 'bad' as Tone, label: '실행 결과 모름' }
     : STATUS[r.status]
-const MAIL_TARGET: Record<string, string> = { all: '전체 플레이어', server: '서버', players: '플레이어', operators: '운영 계정' }
+const MAIL_TARGET: Record<string, string> = { all: '전체 플레이어', server: '서버', players: '플레이어', operators: '테스트 플레이어' }
+const SCHEDULE_TYPE: Record<string, string> = { scheduled: '예약 한 번', repeat: '반복' }
+const REPEAT_UNIT: Record<string, string> = { day: '매일', week: '매주', month: '매월' }
+const DOW_LABEL = ['일', '월', '화', '수', '목', '금', '토']
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
-const text = (v: unknown) => (v === null || v === undefined ? '없음' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const text = (v: unknown) => (typeof v === 'object' ? JSON.stringify(v) : String(v))
 const items = (v: unknown): ReactNode => {
   const list = Array.isArray(v) ? (v as { key?: string; count?: number }[]) : []
   return list.length ? <span className="inline-flex flex-wrap gap-1.5">{list.map((it, i) => <Tag key={i}>{`${it.key ?? '?'} ×${it.count ?? 1}`}</Tag>)}</span> : '없음'
 }
+/** 언어별 문구 {"en": {"title": …, "content": …}} — 언어마다 한 줄, 값은 줄을 나눠 보인다. */
+const localizedView = (v: unknown): ReactNode => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return text(v)
+  const langs = Object.entries(v as Record<string, unknown>)
+  if (!langs.length) return '없음'
+  return (
+    <span className="block space-y-1">
+      {langs.map(([lang, body]) => (
+        <span key={lang} className="flex items-start gap-1.5">
+          <Tag>{lang}</Tag>
+          <span className="whitespace-pre-wrap">
+            {body && typeof body === 'object' ? Object.values(body as Record<string, unknown>).map(text).join('\n') : text(body)}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
 
-/** 요청을 사람이 읽을 꼴로 — 우편이면 대상·제목·아이템, 데이터 수정이면 칸마다 지금 값과 바꿀 값. */
-export function requestPairs(r: Pick<PendingRow, 'action' | 'params' | 'snapshot'>): Pair[] {
-  const p = r.params
-  switch (r.action) {
-    case 'mails.send':
-    case 'mails.createSchedule': {
-      const ids = Array.isArray(p['accountIds']) ? p['accountIds'].length : 0
-      const mode = String(p['mode'] ?? '')
-      return [
-        { label: '대상', value: mode === 'players' ? `플레이어 ${ids}명` : mode === 'server' ? `서버 ${text(p['serverId'])}` : MAIL_TARGET[mode] ?? mode },
-        { label: '제목', value: text(p['title']) },
-        { label: '아이템', value: items(p['items']) },
-        ...(p['push'] ? [{ label: '푸시', value: '보냄' }] : []),
-        ...(r.action === 'mails.createSchedule' ? [{ label: '시각', value: text(p['scheduledAt'] ?? p['repeatTime']) }] : []),
-      ]
+// 한 줄을 다 쓰는 긴 값 — 좁은 칸에 넣으면 몇 글자마다 꺾인다.
+const WIDE_KEYS = new Set(['content', 'answer', 'question', 'body', 'footer', 'localized', 'accountIds', 'items', 'valueJson'])
+
+function fieldValue(key: string, v: unknown): ReactNode {
+  if (v === null || v === undefined || v === '') return '없음'
+  if (typeof v === 'boolean') return key === 'push' ? (v ? '보냄' : '안 보냄') : v ? '켬' : '끔'
+  switch (key) {
+    case 'mode': return MAIL_TARGET[String(v)] ?? text(v)
+    case 'kind': return v === 'keyword' ? '공용' : v === 'normal' ? '개별' : text(v)
+    case 'scheduleType': return SCHEDULE_TYPE[String(v)] ?? text(v)
+    case 'repeatUnit': return REPEAT_UNIT[String(v)] ?? text(v)
+    case 'repeatDow': return Array.isArray(v) ? v.map((d) => `${DOW_LABEL[Number(d)] ?? d}요일`).join(' ') : `${DOW_LABEL[Number(v)] ?? text(v)}요일`
+    case 'repeatDom': return `${text(v)}일`
+    case 'items': return items(v)
+    case 'localized': return localizedView(v)
+    case 'accountIds': {
+      const ids = Array.isArray(v) ? v.map(String) : []
+      return <span className="inline-flex flex-wrap gap-1.5"><span>{`${ids.length}명`}</span>{ids.map((id) => <Tag key={id}>{id}</Tag>)}</span>
     }
-    case 'userData.update': {
+    case 'expiresDays': case 'mailExpiresDays': case 'withdrawalDelayDays': return `${text(v)}일`
+    case 'guestInactiveDays': return Number(v) === 0 ? '끔' : `${text(v)}일`
+    case 'content': case 'answer': case 'body': case 'footer': return <span className="whitespace-pre-wrap">{text(v)}</span>
+  }
+  if (typeof v === 'string' && ISO_TIME.test(v)) return formatDateTime(v)
+  return text(v)
+}
+
+/**
+ * 요청을 사람이 읽을 꼴로 — 실행될 인자 전부(REQUEST_FIELDS 순서, 그 밖의 인자는 이름 그대로 뒤에).
+ * 플레이어 데이터 수정은 바꿀 칸마다 지금 값과 새 값.
+ */
+export function requestItems(r: Pick<PendingRow, 'action' | 'params' | 'snapshot'>): InfoItem[] {
+  const p = r.params ?? {}
+  const fields = REQUEST_FIELDS[r.action] ?? {}
+  const keys = [...Object.keys(fields).filter((k) => k in p), ...Object.keys(p).filter((k) => !(k in fields))]
+  return keys.flatMap((k): InfoItem[] => {
+    if (r.action === 'userData.update' && k === 'patch') {
       const patch = (p['patch'] ?? {}) as Record<string, unknown>
       const before = r.snapshot?.before ?? {}
-      return Object.keys(patch).map((k) => ({ label: k, value: `${text(before[k])} → ${text(patch[k])}` }))
+      return Object.keys(patch).map((f) => ({ label: f, value: `${text(before[f] ?? null)} → ${text(patch[f] ?? null)}` }))
     }
-    case 'coupons.create':
-      return [
-        { label: '종류', value: p['kind'] === 'keyword' ? '공용' : '개별' },
-        { label: '제목', value: text(p['title']) },
-        { label: p['kind'] === 'keyword' ? '코드' : '수량', value: text(p['kind'] === 'keyword' ? p['code'] : p['quantity']) },
-        { label: '아이템', value: items(p['items']) },
-      ]
-    case 'chat.notice':
-      return [{ label: '채널', value: text(p['channelId']) }, { label: '내용', value: text(p['content']) }]
-    case 'remoteConfig.setOperatorValue':
-      return [{ label: '키', value: text(p['key']) }, { label: '값', value: text(p['valueJson']) }]
-    default:
-      return Object.entries(p).map(([k, v]) => ({ label: k, value: text(v) }))
-  }
+    if (r.action === 'userData.update' && k === 'accountId' && typeof p[k] === 'string') {
+      return [{ label: fields[k], value: <PlayerLink accountId={p[k] as string} name={null} /> }]
+    }
+    return [{ label: fields[k] ?? k, value: fieldValue(k, p[k]), wide: WIDE_KEYS.has(k) }]
+  })
 }
 
 export default function AiPending({ target, onUnauthenticated }: { target: ProjectTarget; onUnauthenticated: () => void }) {
@@ -173,10 +221,8 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
           {
             key: 'detail', header: '내용', kind: 'text',
             cell: (r) => (
-              <div className="space-y-1 whitespace-normal">
-                {r.action === 'userData.update' && r.snapshot?.accountId && <PlayerLink accountId={r.snapshot.accountId} name={null} />}
-                <Pairs items={requestPairs(r)} wrap />
-              </div>
+              // 표에는 짧은 값만 — 긴 글(본문·언어별 문구·아이템 등)까지 전부는 줄을 펼치거나 승인 창에서 본다.
+              <Pairs wrap items={requestItems(r).flatMap((i) => (i.wide ? [] : [{ label: i.label, value: i.value }]))} />
             ),
           },
           { key: 'by', header: '운영자', kind: 'name', cell: (r) => <span className="inline-flex items-center gap-1.5"><Tag tone="brand">AI</Tag>{r.requested_by}</span> },
@@ -202,6 +248,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
         ]}
         rows={rows}
         rowKey={(r) => String(r.id)}
+        expand={(r) => <InfoList items={requestItems(r)} />}
         loading={loading}
         failed={failed}
         emptyText={status === 'pending' ? '승인을 기다리는 요청이 없습니다.' : 'AI 가 올린 요청이 없습니다.'}
@@ -220,7 +267,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
           onConfirm={() => void decide()}
           onCancel={() => setAsking(null)}
         >
-          <Pairs items={requestPairs(asking.row)} wrap />
+          <InfoList items={requestItems(asking.row)} />
         </ConfirmDialog>
       )}
     </div>
