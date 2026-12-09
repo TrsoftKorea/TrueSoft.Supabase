@@ -1,4 +1,5 @@
 using System;
+using TrueBase.Core.Common;
 using UnityEngine;
 #if UNITY_IOS && !UNITY_EDITOR
 using System.Runtime.InteropServices;
@@ -38,7 +39,7 @@ namespace TrueBase.Unity.Auth.Apple
                 _onError?.Invoke("apple_login_bridge_exception:" + e.Message);
             }
 #else
-            onError?.Invoke("apple_login_ios_only");
+            onError?.Invoke(SupabaseErrorCode.AppleSignInUnsupportedPlatform);
 #endif
         }
 

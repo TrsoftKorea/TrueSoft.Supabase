@@ -125,9 +125,6 @@ namespace TrueBase.Core.Common
         /// <summary>사용자가 Apple 로그인 화면을 직접 취소했습니다.</summary>
         public const string AppleSignInCancelled = "apple_signin_cancelled";
 
-        /// <summary>네이티브 Apple 로그인은 iOS에서만 지원됩니다.</summary>
-        public const string AppleSignInIosOnly = "apple_login_ios_only";
-
         /// <summary>현재 플랫폼(에디터 등)에서는 Apple 로그인을 지원하지 않습니다. iOS·Android 실기기 빌드에서 동작합니다.</summary>
         public const string AppleSignInUnsupportedPlatform = "apple_signin_unsupported_platform";
 

@@ -40,7 +40,7 @@ namespace TrueBase.Editor
 
         private void OnEnable()
         {
-            _rcClassName    = EditorPrefs.GetString(PrefsKeyRcClassName, "");
+            _rcClassName    = ProjectPrefs.GetString(PrefsKeyRcClassName, "");
             _rcKeyList.Clear();
             _rcKeysFetched  = false;
             _rcFetchError   = "";
@@ -109,7 +109,7 @@ namespace TrueBase.Editor
                 EditorGUILayout.Space(2);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    var rcCsvPath = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+                    var rcCsvPath = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
                     EditorGUILayout.LabelField("CSV 위치",
                         string.IsNullOrEmpty(rcCsvPath) ? "미지정 (저장 시 폴더 선택)" : rcCsvPath, EditorStyles.miniLabel);
                     if (GUILayout.Button(new GUIContent("위치 변경", "CSV 파일 위치를 지정/변경합니다."), GUILayout.Height(18), GUILayout.Width(70)))
@@ -129,7 +129,7 @@ namespace TrueBase.Editor
                 EditorGUI.BeginChangeCheck();
                 _rcClassName = EditorGUILayout.TextField("클래스명", _rcClassName);
                 if (EditorGUI.EndChangeCheck())
-                    EditorPrefs.SetString(PrefsKeyRcClassName, _rcClassName);
+                    ProjectPrefs.SetString(PrefsKeyRcClassName, _rcClassName);
 
                 EditorGUILayout.Space(4);
                 using (new EditorGUILayout.HorizontalScope())
@@ -263,7 +263,7 @@ namespace TrueBase.Editor
             if (string.IsNullOrWhiteSpace(_rcClassName))
             {
                 _rcClassName = GeneratorTypeCatalog.ToPascalCase(row.Key) + "Config";
-                EditorPrefs.SetString(PrefsKeyRcClassName, _rcClassName);
+                ProjectPrefs.SetString(PrefsKeyRcClassName, _rcClassName);
             }
 
             _rcFields = RemoteConfigClassGenerator.ParseJsonToFields(row.ValueJson, row.FieldMeta);
@@ -351,7 +351,7 @@ namespace TrueBase.Editor
                 return;
             }
 
-            var path = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
             if (string.IsNullOrEmpty(path))
             {
                 path = EditorUtility.SaveFilePanel("RC 필드 설정 CSV 내보내기", "", "remote_config_fields.csv", "csv");
@@ -371,7 +371,7 @@ namespace TrueBase.Editor
             {
                 // 한글 헤더가 엑셀에서 깨지지 않도록 BOM 포함 UTF-8로 저장
                 File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(true));
-                EditorPrefs.SetString(PrefsKeyRcCsvPath, path);
+                ProjectPrefs.SetString(PrefsKeyRcCsvPath, path);
                 Debug.Log($"[Supabase] RC CSV 내보내기 완료: {_rcFields.Count}개 필드 → {path}");
             }
             catch (Exception e) { EditorUtility.DisplayDialog(RcDialogTitle, "내보내기 실패:\n" + e.Message, "확인"); }
@@ -385,13 +385,13 @@ namespace TrueBase.Editor
                 return;
             }
 
-            var path = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 path = EditorUtility.OpenFilePanel("RC 필드 설정 CSV 불러오기", "", "csv");
                 if (string.IsNullOrEmpty(path)) return;
             }
-            EditorPrefs.SetString(PrefsKeyRcCsvPath, path);
+            ProjectPrefs.SetString(PrefsKeyRcCsvPath, path);
 
             string[] lines;
             try { lines = File.ReadAllLines(path); }
@@ -435,22 +435,22 @@ namespace TrueBase.Editor
 
         private static void PickRcCsvPath()
         {
-            var remembered = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+            var remembered = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
             var dir  = string.IsNullOrEmpty(remembered) ? "" : (Path.GetDirectoryName(remembered) ?? "");
             var name = string.IsNullOrEmpty(remembered) ? "remote_config_fields.csv" : Path.GetFileName(remembered);
             var path = EditorUtility.SaveFilePanel("RC CSV 파일 위치 지정", dir, name, "csv");
             if (string.IsNullOrEmpty(path)) return;
-            EditorPrefs.SetString(PrefsKeyRcCsvPath, path);
+            ProjectPrefs.SetString(PrefsKeyRcCsvPath, path);
             Debug.Log($"[Supabase] RC CSV 위치 설정: {path}");
         }
 
         private static void OpenRcCsv()
         {
-            var path = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 ExportRcFieldsCsv();
-                path = EditorPrefs.GetString(PrefsKeyRcCsvPath, "");
+                path = ProjectPrefs.GetString(PrefsKeyRcCsvPath, "");
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             }
             EditorUtility.OpenWithDefaultApp(path);

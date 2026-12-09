@@ -16,9 +16,11 @@ if (args.Length > 0 && args[0] == "--if-changed" && !HasRelevantChange(FindRepoR
 var errors = new List<string>();
 var warnings = new List<string>();
 
-// enum 멤버 (None·Unknown 제외)
+// enum 멤버 (None·Unknown 제외). [Obsolete] 멤버는 더 이상 나오지 않는 사유라 상수 없이 남긴다 —
+// 게임 코드가 그 이름을 써도 컴파일이 깨지지 않게 지우지 않은 것이다.
 var enumNames = Enum.GetNames(typeof(SupabaseReason))
     .Where(n => n != nameof(SupabaseReason.None) && n != nameof(SupabaseReason.Unknown))
+    .Where(n => typeof(SupabaseReason).GetField(n)!.GetCustomAttribute<ObsoleteAttribute>() == null)
     .ToList();
 
 // SupabaseErrorCode 문자열 상수: 이름 -> 값

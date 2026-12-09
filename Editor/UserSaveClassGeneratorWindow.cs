@@ -86,7 +86,7 @@ namespace TrueBase.Editor
                 EditorGUILayout.Space(2);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    var csvPath = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+                    var csvPath = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
                     EditorGUILayout.LabelField("CSV 위치",
                         string.IsNullOrEmpty(csvPath) ? "미지정 (저장 시 폴더 선택)" : csvPath, EditorStyles.miniLabel);
                     if (GUILayout.Button(new GUIContent("위치 변경", "CSV 파일 위치를 지정/변경합니다."), GUILayout.Height(18), GUILayout.Width(70)))
@@ -398,7 +398,7 @@ namespace TrueBase.Editor
                 return;
             }
 
-            var path = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
             if (string.IsNullOrEmpty(path))
             {
                 path = EditorUtility.SaveFilePanel("컬럼 설정 CSV 내보내기", "", "user_data_columns.csv", "csv");
@@ -421,7 +421,7 @@ namespace TrueBase.Editor
             {
                 // 한글 헤더가 엑셀에서 깨지지 않도록 BOM 포함 UTF-8로 저장
                 File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(true));
-                EditorPrefs.SetString(PrefsKeyCsvPath, path);
+                ProjectPrefs.SetString(PrefsKeyCsvPath, path);
                 Debug.Log($"[Supabase] CSV 내보내기 완료: {_editableColumns.Count}개 컬럼 → {path}");
             }
             catch (Exception e) { EditorUtility.DisplayDialog(DialogTitle, "내보내기 실패:\n" + e.Message, "확인"); }
@@ -435,13 +435,13 @@ namespace TrueBase.Editor
                 return;
             }
 
-            var path = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 path = EditorUtility.OpenFilePanel("컬럼 설정 CSV 불러오기", "", "csv");
                 if (string.IsNullOrEmpty(path)) return;
             }
-            EditorPrefs.SetString(PrefsKeyCsvPath, path);
+            ProjectPrefs.SetString(PrefsKeyCsvPath, path);
 
             string[] lines;
             try { lines = File.ReadAllLines(path); }
@@ -524,22 +524,22 @@ namespace TrueBase.Editor
 
         private static void PickCsvPath()
         {
-            var remembered = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+            var remembered = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
             var dir  = string.IsNullOrEmpty(remembered) ? "" : (Path.GetDirectoryName(remembered) ?? "");
             var name = string.IsNullOrEmpty(remembered) ? "user_data_columns.csv" : Path.GetFileName(remembered);
             var path = EditorUtility.SaveFilePanel("CSV 파일 위치 지정", dir, name, "csv");
             if (string.IsNullOrEmpty(path)) return;
-            EditorPrefs.SetString(PrefsKeyCsvPath, path);
+            ProjectPrefs.SetString(PrefsKeyCsvPath, path);
             Debug.Log($"[Supabase] CSV 위치 설정: {path}");
         }
 
         private static void OpenColumnsCsv()
         {
-            var path = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 ExportColumnsCsv();
-                path = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+                path = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
                 if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             }
             EditorUtility.OpenWithDefaultApp(path);
@@ -648,7 +648,7 @@ namespace TrueBase.Editor
 
         private static Dictionary<string, string> LoadColumnTypesFromPrefs()
         {
-            var json = EditorPrefs.GetString(PrefsKeyColumnTypes, "");
+            var json = ProjectPrefs.GetString(PrefsKeyColumnTypes, "");
             if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, string>();
             try { return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>(); }
             catch { return new Dictionary<string, string>(); }
@@ -658,12 +658,12 @@ namespace TrueBase.Editor
         {
             var dict = new Dictionary<string, int>();
             foreach (var col in _editableColumns) dict[col.Name] = col.Priority;
-            EditorPrefs.SetString(PrefsKeyColumnPriorities, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
+            ProjectPrefs.SetString(PrefsKeyColumnPriorities, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
         }
 
         private static Dictionary<string, int> LoadColumnPrioritiesFromPrefs()
         {
-            var json = EditorPrefs.GetString(PrefsKeyColumnPriorities, "");
+            var json = ProjectPrefs.GetString(PrefsKeyColumnPriorities, "");
             if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, int>();
             try { return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, int>>(json) ?? new Dictionary<string, int>(); }
             catch { return new Dictionary<string, int>(); }
@@ -679,7 +679,7 @@ namespace TrueBase.Editor
                     : GeneratorTypeCatalog.TypeOptions[col.TypeIndex];
                 dict[col.Name] = type;
             }
-            EditorPrefs.SetString(PrefsKeyColumnTypes, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
+            ProjectPrefs.SetString(PrefsKeyColumnTypes, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
         }
 
         private static void SaveColumnFieldNamesToPrefs()
@@ -690,12 +690,12 @@ namespace TrueBase.Editor
                 var fn = col.FieldName?.Trim();
                 if (!string.IsNullOrEmpty(fn) && fn != col.Name) dict[col.Name] = fn;
             }
-            EditorPrefs.SetString(PrefsKeyColumnFieldNames, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
+            ProjectPrefs.SetString(PrefsKeyColumnFieldNames, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
         }
 
         private static Dictionary<string, string> LoadColumnFieldNamesFromPrefs()
         {
-            var json = EditorPrefs.GetString(PrefsKeyColumnFieldNames, "");
+            var json = ProjectPrefs.GetString(PrefsKeyColumnFieldNames, "");
             if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, string>();
             try { return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>(); }
             catch { return new Dictionary<string, string>(); }
@@ -709,12 +709,12 @@ namespace TrueBase.Editor
                 var dv = col.DefaultValue?.Trim();
                 if (!string.IsNullOrEmpty(dv)) dict[col.Name] = dv;
             }
-            EditorPrefs.SetString(PrefsKeyColumnDefaults, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
+            ProjectPrefs.SetString(PrefsKeyColumnDefaults, Newtonsoft.Json.JsonConvert.SerializeObject(dict));
         }
 
         private static Dictionary<string, string> LoadColumnDefaultsFromPrefs()
         {
-            var json = EditorPrefs.GetString(PrefsKeyColumnDefaults, "");
+            var json = ProjectPrefs.GetString(PrefsKeyColumnDefaults, "");
             if (string.IsNullOrWhiteSpace(json)) return new Dictionary<string, string>();
             try { return Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, string>>(json) ?? new Dictionary<string, string>(); }
             catch { return new Dictionary<string, string>(); }
@@ -723,7 +723,7 @@ namespace TrueBase.Editor
         private static Dictionary<string, string> LoadColumnDefaultsFromCsv()
         {
             var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var path = EditorPrefs.GetString(PrefsKeyCsvPath, "");
+            var path = ProjectPrefs.GetString(PrefsKeyCsvPath, "");
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return result;
 
             string[] lines;
@@ -784,7 +784,7 @@ namespace TrueBase.Editor
             var existing = FindExistingClassAssetPath();
             if (!string.IsNullOrEmpty(existing)) return existing;
 
-            var lastDir = EditorPrefs.GetString(PrefsKeyLastSaveDir, "");
+            var lastDir = ProjectPrefs.GetString(PrefsKeyLastSaveDir, "");
             if (!string.IsNullOrEmpty(lastDir) && AssetDatabase.IsValidFolder(lastDir))
                 return lastDir.TrimEnd('/') + "/" + ClassName + ".cs";
 
@@ -814,7 +814,7 @@ namespace TrueBase.Editor
                 if (asset != null) EditorGUIUtility.PingObject(asset);
 
                 var dir = Path.GetDirectoryName(path)?.Replace('\\', '/');
-                if (!string.IsNullOrEmpty(dir)) EditorPrefs.SetString(PrefsKeyLastSaveDir, dir);
+                if (!string.IsNullOrEmpty(dir)) ProjectPrefs.SetString(PrefsKeyLastSaveDir, dir);
 
                 SaveColumnTypesToPrefs();
                 SaveColumnPrioritiesToPrefs();

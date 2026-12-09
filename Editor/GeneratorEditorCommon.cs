@@ -17,12 +17,12 @@ namespace TrueBase.Editor
         public const string PrefsKeyGeneratorToken = "TrueBase.ClassGenerator.GeneratorToken";
 
         /// <summary>EditorPrefs에 저장된 생성기 토큰을 읽습니다. 없으면 빈 문자열.</summary>
-        public static string GetGeneratorToken() => EditorPrefs.GetString(PrefsKeyGeneratorToken, "");
+        public static string GetGeneratorToken() => ProjectPrefs.GetString(PrefsKeyGeneratorToken, "");
 
         /// <summary>생성기 토큰을 저장합니다. 예전에 저장해 둔 프로젝트 Secret key 가 남아 있으면 함께 지웁니다.</summary>
         public static void SetGeneratorToken(string value)
         {
-            EditorPrefs.SetString(PrefsKeyGeneratorToken, value ?? "");
+            ProjectPrefs.SetString(PrefsKeyGeneratorToken, value ?? "");
             EditorPrefs.DeleteKey(LegacyPrefsKeySecret);
         }
 
@@ -384,6 +384,64 @@ namespace TrueBase.Editor
         {
             Selection.activeObject = settings;
             EditorGUIUtility.PingObject(settings);
+        }
+    }
+
+    /// <summary>
+    /// 프로젝트마다 따로 두는 EditorPrefs. EditorPrefs 는 PC 의 모든 유니티 프로젝트가 함께 써서,
+    /// 한 PC 에서 두 게임을 열면 CSV 위치·필드 설정·생성기 토큰이 서로 덮인다. 키 뒤에 프로젝트 폴더로 만든 값을 붙인다.
+    /// </summary>
+    internal static class ProjectPrefs
+    {
+        private static string _suffix;
+
+        private static string Suffix
+        {
+            get
+            {
+                if (_suffix != null)
+                    return _suffix;
+                var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."))
+                    .TrimEnd('\\', '/').Replace('\\', '/').ToLowerInvariant();
+                using var sha = System.Security.Cryptography.SHA1.Create();
+                var hash = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(root));
+                _suffix = "@" + BitConverter.ToString(hash, 0, 6).Replace("-", "").ToLowerInvariant();
+                return _suffix;
+            }
+        }
+
+        public static string GetString(string key, string defaultValue = "")
+        {
+            var scoped = key + Suffix;
+            if (EditorPrefs.HasKey(scoped))
+                return EditorPrefs.GetString(scoped, defaultValue);
+
+            // 예전 공용 값은 처음 한 번만 이 프로젝트로 가져온다. 다른 프로젝트 폴더를 가리키는 경로는 가져오지 않는다.
+            if (!EditorPrefs.HasKey(key))
+                return defaultValue;
+            var legacy = EditorPrefs.GetString(key, defaultValue);
+            if (IsPathOutsideProject(legacy))
+                return defaultValue;
+            EditorPrefs.SetString(scoped, legacy);
+            return legacy;
+        }
+
+        public static void SetString(string key, string value) => EditorPrefs.SetString(key + Suffix, value ?? "");
+
+        private static bool IsPathOutsideProject(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || !System.IO.Path.IsPathRooted(value))
+                return false;
+            try
+            {
+                var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."))
+                    .TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
+                return !System.IO.Path.GetFullPath(value).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
         }
     }
 }

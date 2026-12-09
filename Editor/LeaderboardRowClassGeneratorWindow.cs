@@ -285,13 +285,13 @@ namespace TrueBase.Editor
         private void Save()
         {
             var suggested = _className.Trim() + ".cs";
-            var lastDir = EditorPrefs.GetString(PrefsKeyLastPath, "Assets");
+            var lastDir = ProjectPrefs.GetString(PrefsKeyLastPath, "Assets");
             var path = EditorUtility.SaveFilePanel("리더보드 클래스 저장", lastDir, suggested, "cs");
             if (string.IsNullOrWhiteSpace(path))
                 return;
 
             File.WriteAllText(path, _preview, new UTF8Encoding(true));
-            EditorPrefs.SetString(PrefsKeyLastPath, Path.GetDirectoryName(path) ?? "Assets");
+            ProjectPrefs.SetString(PrefsKeyLastPath, Path.GetDirectoryName(path) ?? "Assets");
             AssetDatabase.Refresh();
             EditorUtility.DisplayDialog(DialogTitle, "저장했습니다.\n" + path, "확인");
         }

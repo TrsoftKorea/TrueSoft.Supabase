@@ -57,6 +57,8 @@
         GoogleResultNull,
         AppleIdTokenEmpty,
         AppleSignInCancelled,
+        /// <summary>더 이상 나오지 않습니다. Apple 연동도 지원하지 않는 환경이면 <see cref="AppleSignInUnsupportedPlatform"/>입니다.</summary>
+        [System.Obsolete("AppleSignInUnsupportedPlatform 을 쓰세요. Apple 연동이 Android 에서도 동작해 이 사유는 나오지 않습니다.")]
         AppleSignInIosOnly,
         AppleSignInUnsupportedPlatform,
         OAuthRefreshTokenMissing,
@@ -244,7 +246,6 @@
             SupabaseErrorCode.GoogleResultNull => SupabaseReason.GoogleResultNull,
             SupabaseErrorCode.AppleIdTokenEmpty => SupabaseReason.AppleIdTokenEmpty,
             SupabaseErrorCode.AppleSignInCancelled => SupabaseReason.AppleSignInCancelled,
-            SupabaseErrorCode.AppleSignInIosOnly => SupabaseReason.AppleSignInIosOnly,
             SupabaseErrorCode.AppleSignInUnsupportedPlatform => SupabaseReason.AppleSignInUnsupportedPlatform,
             SupabaseErrorCode.OAuthRefreshTokenMissing => SupabaseReason.OAuthRefreshTokenMissing,
             SupabaseErrorCode.OAuthRedirectSchemeEmpty => SupabaseReason.OAuthRedirectSchemeEmpty,
