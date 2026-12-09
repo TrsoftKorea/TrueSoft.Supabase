@@ -51,14 +51,14 @@ export function TypedValueInput({
 }) {
   if (type === 'boolean') {
     return (
-      <select
+      <Select
         value={boolValue ? 'true' : 'false'}
-        onChange={(e) => onBoolChange(e.target.value === 'true')}
-        className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+        onChange={(v) => onBoolChange(v === 'true')}
+        className="w-full"
       >
         <option value="true">참</option>
         <option value="false">거짓</option>
-      </select>
+      </Select>
     )
   }
   if (type === 'json') {
@@ -80,4 +80,5 @@ export function TypedValueInput({
       className="w-full h-9 px-3 rounded-md border border-neutral-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
     />
   )
-}
+}import { Select } from './Select'
+

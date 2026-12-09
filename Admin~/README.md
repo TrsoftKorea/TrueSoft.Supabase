@@ -83,10 +83,7 @@ supabase secrets set --project-ref <ref> \
    - 프레임워크 프리셋: **Vite**
    - 빌드 명령: `npm run build`
    - 빌드 출력 디렉터리: `dist`
-3. **환경 변수**에 `.env`와 같은 값 3개를 등록(`Settings → Environment variables`):
-   - `VITE_GOOGLE_CLIENT_ID`
-   - `VITE_DEFENCER_URL`
-   - `VITE_DEVILSLAYER_URL`
+3. **환경 변수**에 `VITE_GOOGLE_CLIENT_ID` 를 등록(`Settings → Environment variables`). 프로젝트 주소는 `projects.json` 에 있다.
 4. 배포되면 `https://<프로젝트명>.pages.dev` 주소가 생긴다. **Google Cloud Console → OAuth 클라이언트 ID → 승인된 자바스크립트 원본**에 이 주소를 추가해야 로그인이 된다(1번 "설정" 섹션 참고).
 5. 이후 `master`에 push할 때마다 자동으로 새 버전이 배포된다.
 

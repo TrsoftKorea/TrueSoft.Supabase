@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -309,9 +310,9 @@ export default function MailRecords({
           <WhiteCard className="p-4">
             <FilterBar>
               <FilterField label="분류">
-                <select value={batchCategory} onChange={(e) => { setBatchCategory(e.target.value); setBatchPage(1) }} className={inputCls + ' w-40'}>
+                <Select value={batchCategory} onChange={(v) => { setBatchCategory(v); setBatchPage(1) }} className="w-40">
                   {renderCategoryOptions()}
-                </select>
+                </Select>
               </FilterField>
               <FilterField label="제목" className="flex-1 min-w-[200px]">
                 <input value={batchSearchInput} onChange={(e) => setBatchSearchInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submitBatchSearch()} className={inputCls + ' w-full'} />
@@ -443,14 +444,14 @@ export default function MailRecords({
                 <DateRangePicker start={dateFrom || null} end={dateTo || null} onApply={(s, e) => { setDateFrom(s ?? ''); setDateTo(e ?? ''); setPage(1) }} />
               </FilterField>
               <FilterField label="상태">
-                <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} className={inputCls}>
+                <Select value={status} onChange={(v) => { setStatus(v); setPage(1) }} className="w-32">
                   {STATUS_OPTIONS.map(([v, label]) => (<option key={v} value={v}>{label}</option>))}
-                </select>
+                </Select>
               </FilterField>
               <FilterField label="분류">
-                <select value={category} onChange={(e) => { setCategory(e.target.value); setPage(1) }} className={inputCls + ' w-40'}>
+                <Select value={category} onChange={(v) => { setCategory(v); setPage(1) }} className="w-40">
                   {renderCategoryOptions()}
-                </select>
+                </Select>
               </FilterField>
               <FilterField label="플레이어" className="flex-1 min-w-[200px]">
                 <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submitSearch()} placeholder="닉네임 / 계정 ID" className={inputCls + ' w-full'} />

@@ -25,6 +25,7 @@
 // 통과시키지 못하고, CORS 프리플라이트(Authorization 없음)까지 막는다. 검증은 아래가 직접 한다.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "npm:jose@5";
+import { aiKindOf, needsApproval } from "./ai-actions.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!);
@@ -241,15 +242,21 @@ function accountIdRange(term: string): { lo: string; hi: string } | null {
  *  같은 기준으로 찾게 한다. 화면이 닉네임 없는 플레이어를 ID 앞 8자로 보이므로 앞부분도 찾아야 한다.
  *  닉네임은 계정 ID 를 주소에 실어 거르므로 앞 100명까지만 쓰고, 넘으면 truncated 로 화면에 알린다. term 은 sanitizeSearchTerm 을 거친 값. */
 async function accountFilterForSearch(db: SupabaseClient, term: string): Promise<{ anyOf: string[]; truncated: boolean }> {
+  const m = await accountMatchForSearch(db, term);
   const anyOf: string[] = [];
+  if (m.range) anyOf.push(`and(account_id.gte.${m.range.lo},account_id.lte.${m.range.hi})`);
+  if (m.ids.length > 0) anyOf.push(`account_id.in.(${m.ids.join(",")})`);
+  return { anyOf, truncated: m.truncated };
+}
+
+/** accountFilterForSearch 의 재료 — DB 함수에 그대로 넘길 때(계정 ID 앞부분 범위 · 닉네임이 맞는 계정 목록). */
+async function accountMatchForSearch(db: SupabaseClient, term: string): Promise<{ range: { lo: string; hi: string } | null; ids: string[]; truncated: boolean }> {
   const range = accountIdRange(term);
-  if (range) anyOf.push(`and(account_id.gte.${range.lo},account_id.lte.${range.hi})`);
-  if (UUID_RE.test(term)) return { anyOf, truncated: false };
+  if (UUID_RE.test(term)) return { range, ids: [], truncated: false };
   const { data, error } = await db.from("display_names").select("account_id").ilike("display_name", `%${term}%`).order("account_id").limit(NAME_SEARCH_LIMIT + 1);
   if (error) throw new Error(error.message);
   const ids = (data ?? []).map((n) => n.account_id as string);
-  if (ids.length > 0) anyOf.push(`account_id.in.(${ids.slice(0, NAME_SEARCH_LIMIT).join(",")})`);
-  return { anyOf, truncated: ids.length > NAME_SEARCH_LIMIT };
+  return { range, ids: ids.slice(0, NAME_SEARCH_LIMIT), truncated: ids.length > NAME_SEARCH_LIMIT };
 }
 
 /** 마스터이거나, 표에 등록되고 비활성화되지 않은 운영자인지. 로그인 때 쓴다. */
@@ -262,10 +269,10 @@ async function isAllowedIdentity(db: SupabaseClient, email: string): Promise<boo
  * 트루베이스 저장소의 표(비밀번호 로그인)로 받은 로그인은 그 표를 함께 싣는다 — 저장소에서 비밀번호를 바꾸면
  * 그 전에 받은 표가 무효가 되고, 요청마다 그것을 확인해 이 로그인도 함께 끊는다(stillValidHubToken).
  */
-async function issueSessionToken(db: SupabaseClient, email: string, hubToken?: string): Promise<string> {
+async function issueSessionToken(db: SupabaseClient, email: string, hubToken?: string, via?: "ai"): Promise<string> {
   const key = await sessionKey(db);
   if (!key) throw new Error("로그인 서명 비밀값이 없습니다. 설치 SQL 을 다시 실행해 주세요.");
-  return await new SignJWT(hubToken ? { email, hub: hubToken } : { email })
+  return await new SignJWT({ email, ...(hubToken ? { hub: hubToken } : {}), ...(via ? { via } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(SESSION_TTL)
@@ -291,7 +298,8 @@ async function issueGeneratorToken(db: SupabaseClient, email: string): Promise<{
   return { token, expiresAt: new Date((payload.exp ?? 0) * 1000).toISOString() };
 }
 
-type Identity = { email: string; hubToken: string | null; generator: boolean };
+/** ai = 운영자 AI 연결(hub 의 MCP 서버)이 받은 로그인 — ai-actions.ts 의 허용 목록만 통하고 운영 기록에 AI 로 남는다. */
+type Identity = { email: string; hubToken: string | null; generator: boolean; ai: boolean };
 
 /** 우리가 발급한 세션 토큰(또는 생성기 열쇠)을 검증한다. 실패하면 null. */
 async function verifySessionToken(db: SupabaseClient, token: string): Promise<Identity | null> {
@@ -302,7 +310,12 @@ async function verifySessionToken(db: SupabaseClient, token: string): Promise<Id
     const email = payload["email"];
     if (typeof email !== "string") return null;
     const hub = payload["hub"];
-    return { email: email.toLowerCase(), hubToken: typeof hub === "string" ? hub : null, generator: payload["use"] === "generator" };
+    return {
+      email: email.toLowerCase(),
+      hubToken: typeof hub === "string" ? hub : null,
+      generator: payload["use"] === "generator",
+      ai: payload["via"] === "ai",
+    };
   } catch {
     return null;
   }
@@ -311,7 +324,7 @@ async function verifySessionToken(db: SupabaseClient, token: string): Promise<Id
 /** 구글 ID 토큰이거나 우리가 발급한 세션 토큰이거나 — 신원을 확인한다. */
 async function verifyIdentity(db: SupabaseClient, token: string): Promise<Identity | null> {
   const google = await verifyGoogleIdToken(token);
-  if (google) return { email: google, hubToken: null, generator: false };
+  if (google) return { email: google, hubToken: null, generator: false, ai: false };
   const session = await verifySessionToken(db, token);
   if (session) return session;
   // 둘 다 아니면 그때만 로그를 남긴다 — 어느 한쪽만 실패하는 건 정상(로그인 방식이 둘이라
@@ -561,7 +574,8 @@ Deno.serve(async (req) => {
           if (!(await isAllowedIdentity(db, who.email))) {
             return fail("운영자 권한이 없습니다.", 403);
           }
-          const token = await issueSessionToken(db, who.email, hubToken);
+          // client 'ai' 는 운영자 AI 연결(hub 의 MCP 서버)이 보낸다 — 그 로그인은 AI 허용 목록만 통한다.
+          const token = await issueSessionToken(db, who.email, hubToken, params["client"] === "ai" ? "ai" : undefined);
           return json({ ok: true, data: { token } });
         }
 
@@ -639,6 +653,8 @@ Deno.serve(async (req) => {
   const email = identity.email;
   // 생성기 열쇠는 생성기 읽기만. 반대로 생성기 읽기는 콘솔 로그인으로도 된다.
   if (identity.generator && !GENERATOR_ACTIONS.has(action)) return fail("생성기 토큰으로는 할 수 없는 요청입니다.", 403);
+  // AI 연결은 허용 목록(ai-actions.ts)만. 연결 서버도 막지만 그쪽이 뚫려도 여기서 한 번 더 막는다.
+  if (identity.ai && !aiKindOf(action)) return fail("AI 연결로는 할 수 없는 요청입니다. 운영 콘솔에서 직접 해 주세요.", 403);
 
   // 트루베이스 저장소의 표로 받은 로그인은 그 표가 아직 유효해야 한다(비밀번호를 바꾸면 무효).
   // 마스터도 거친다 — 마스터는 비활성화가 안 되므로 이것이 그 로그인을 끊는 수단이다.
@@ -672,20 +688,56 @@ Deno.serve(async (req) => {
     return fail("Supabase 액세스 토큰은 마스터만 넣을 수 있습니다.", 403);
   }
 
+  // AI 가 플레이어에게 바로 닿는 변경을 부르면 실행하지 않고 승인 대기로 쌓는다 — 운영자가 「AI 승인 대기」에서 승인하면 그때 실행.
+  if (identity.ai && needsApproval(action)) return await queueAiRequest(db, action, params, email);
+
   const res = await handleAction(db, action, params, email, isMaster);
 
   // ── 6. 운영 기록 ─────────────────────────────────────────────────────────────
   // 성공한 변경만 남긴다. 기록이 실패해도 이미 끝난 변경을 되돌릴 수는 없으므로 응답은 그대로 둔다.
   if (res.ok && !READ_ACTION.test(action)) {
+    // p_via 는 AI 일 때만 싣는다 — 콘솔 요청은 옛 꼴 그대로(칸은 null = 콘솔).
     const { error } = await db.rpc("ts_admin_audit_write", {
       p_email: email,
       p_action: action,
       p_params: redactParams(params, action),
+      ...(identity.ai ? { p_via: "ai" } : {}),
     });
     if (error) console.error(`[admin-api] 운영 기록 실패 (${action}, ${email}): ${error.message}`);
   }
   return res;
 });
+
+/** 플레이어 데이터 수정 요청이 볼 칸의 지금 값 — 승인 때 다시 읽어 달라졌으면 실행하지 않는다. */
+async function userDataBefore(db: SupabaseClient, params: Record<string, unknown>): Promise<{ accountId: string; before: Record<string, unknown> } | null> {
+  const accountId = optStr(params, "accountId").trim();
+  const patch = params["patch"];
+  if (!UUID_RE.test(accountId) || !patch || typeof patch !== "object") return null;
+  const { data, error } = await db.rpc("ts_admin_user_data_get", { p_account_id: accountId });
+  if (error) throw new Error(error.message);
+  const row = (data ?? {}) as Record<string, unknown>;
+  return { accountId, before: Object.fromEntries(Object.keys(patch as object).map((k) => [k, row[k] ?? null])) };
+}
+
+async function queueAiRequest(db: SupabaseClient, action: string, params: Record<string, unknown>, email: string): Promise<Response> {
+  let snapshot: unknown = null;
+  try {
+    if (action === "userData.update") {
+      snapshot = await userDataBefore(db, params);
+      if (!snapshot) return fail("accountId(계정 ID)와 patch(바꿀 칸과 값)가 필요합니다.", 400);
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "지금 값을 읽지 못했습니다.", 400);
+  }
+  const { data, error } = await db.rpc("ts_admin_ai_pending_create", { p_action: action, p_params: params, p_snapshot: snapshot, p_by: email });
+  if (error) return fail(error.message, 400);
+  const pendingId = Number(data);
+  const { error: auditError } = await db.rpc("ts_admin_audit_write", {
+    p_email: email, p_action: "ai.request", p_params: { pendingId, action, params: redactParams(params, action) }, p_via: "ai",
+  });
+  if (auditError) console.error(`[admin-api] 운영 기록 실패 (ai.request, ${email}): ${auditError.message}`);
+  return json({ ok: true, data: { pendingId, status: "pending", message: `승인 대기로 올렸습니다(번호 ${pendingId}). 운영자가 콘솔 「AI 승인 대기」에서 승인하면 실행됩니다.` } });
+}
 
 const MASTER_ONLY_ACTIONS = new Set(["operators.setDisabled", "operators.delete", "players.resetAll", "withdrawals.deleteNow"]);
 
@@ -836,6 +888,83 @@ async function handleAction(
       case "session.me":
         return json({ ok: true, data: { email, isMaster } });
 
+      // ── AI 승인 대기 ──────────────────────────────────────────────────────────
+      case "aiPending.list": {
+        const page = typeof params["page"] === "number" ? params["page"] : 1;
+        const pageSize = 30;
+        const status = optStr(params, "status").trim();
+        const { data, error } = await db.rpc("ts_admin_ai_pending_list", {
+          p_status: ["pending", "approved", "rejected", "failed", "running"].includes(status) ? status : null,
+          p_offset: (page - 1) * pageSize, p_limit: pageSize,
+        });
+        if (error) throw new Error(error.message);
+        const rows = (data ?? []) as Record<string, unknown>[];
+        return json({ ok: true, data: { rows: rows.map(({ total: _t, ...r }) => r), total: Number(rows[0]?.["total"] ?? 0), pageSize } });
+      }
+
+      case "aiPending.get": {
+        const { data, error } = await db.rpc("ts_admin_ai_pending_get", { p_id: Number(params["id"]) });
+        if (error) throw new Error(error.message);
+        if (!data) return fail("그 번호의 승인 대기가 없습니다.", 404);
+        return json({ ok: true, data });
+      }
+
+      case "aiPending.getCount": {
+        const { data, error } = await db.rpc("ts_admin_ai_pending_count");
+        if (error) throw new Error(error.message);
+        return json({ ok: true, data: Number(data ?? 0) });
+      }
+
+      case "aiPending.reject": {
+        const { data, error } = await db.rpc("ts_admin_ai_pending_reject", { p_id: Number(params["id"]), p_by: email });
+        if (error) throw new Error(error.message);
+        if (!data) return fail("이미 처리된 요청입니다. 목록을 새로 고쳐 주세요.", 409);
+        return json({ ok: true, data: null });
+      }
+
+      case "aiPending.approve": {
+        const id = Number(params["id"]);
+        // 승인은 한 사람만 — 대기 → 실행 중으로 바꾼 사람만 이어서 실행한다.
+        const { data: claimed, error } = await db.rpc("ts_admin_ai_pending_claim", { p_id: id, p_by: email });
+        if (error) throw new Error(error.message);
+        if (!claimed) return fail("이미 처리된 요청입니다. 목록을 새로 고쳐 주세요.", 409);
+        const row = claimed as { action: string; params: Record<string, unknown>; snapshot: { before?: Record<string, unknown> } | null };
+        const finish = async (status: "approved" | "failed", result: unknown, err: string | null) => {
+          const { error: e } = await db.rpc("ts_admin_ai_pending_finish", { p_id: id, p_status: status, p_result: result ?? null, p_error: err });
+          if (e) console.error(`[admin-api] 승인 대기 마무리 실패 (${id}): ${e.message}`);
+        };
+        // 요청 뒤 값이 바뀌었으면 AI 가 본 값과 달라 실행하지 않는다.
+        if (row.action === "userData.update" && row.snapshot?.before) {
+          const now = await userDataBefore(db, row.params);
+          const changed = Object.keys(row.snapshot.before).filter((k) => JSON.stringify(now?.before[k] ?? null) !== JSON.stringify(row.snapshot!.before![k] ?? null));
+          if (changed.length) {
+            const msg = `요청한 뒤 값이 바뀌어 실행하지 않았습니다: ${changed.join(", ")}`;
+            await finish("failed", { now: now?.before ?? null }, msg);
+            return fail(msg, 409);
+          }
+        }
+        let res: Response;
+        try {
+          res = await handleAction(db, row.action, row.params, email, isMaster);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "실행하지 못했습니다.";
+          await finish("failed", null, msg);
+          return fail(msg, 400);
+        }
+        const body = (await res.clone().json().catch(() => null)) as { ok?: boolean; data?: unknown; error?: string } | null;
+        if (!res.ok || !body?.ok) {
+          await finish("failed", null, body?.error ?? `HTTP ${res.status}`);
+          return res;
+        }
+        await finish("approved", body.data ?? null, null);
+        // 실행한 일 자체도 운영 기록에 남긴다(승인한 운영자 이름으로) — 우편·쿠폰 거르기에서도 보이게.
+        const { error: auditError } = await db.rpc("ts_admin_audit_write", {
+          p_email: email, p_action: row.action, p_params: { ...redactParams(row.params, row.action), aiPendingId: id },
+        });
+        if (auditError) console.error(`[admin-api] 운영 기록 실패 (${row.action}, ${email}): ${auditError.message}`);
+        return res;
+      }
+
       case "audit.list": {
         const { data, error } = await db.rpc("ts_admin_audit_list", {
           p_search: optStr(params, "search") || null,
@@ -844,6 +973,8 @@ async function handleAction(
           p_end_date: optStr(params, "endDate") || null,
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
           p_page_size: typeof params["pageSize"] === "number" ? params["pageSize"] : 50,
+          // 'ai' = AI 연결이 한 것만, 'console' = 콘솔에서 한 것만. 없으면 전부.
+          ...(params["via"] === "ai" || params["via"] === "console" ? { p_via: params["via"] } : {}),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
@@ -1468,40 +1599,81 @@ async function handleAction(
         const pageSize = 30;
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
+        const empty = () => json({ ok: true, data: { rows: [], total: 0, pageSize } });
+
+        const accountId = optStr(params, "accountId").trim();
+        // account_id 는 uuid 컬럼이다 — 형식이 안 맞으면 Postgres 가 원본 에러를 던지므로,
+        // 다른 검색 필드처럼 "결과 없음"으로 조용히 처리되게 여기서 먼저 걸러낸다.
+        if (accountId && !UUID_RE.test(accountId)) return empty();
+        const player = sanitizeSearchTerm(optStr(params, "search").trim());
+
+        const startDate = params["startDate"];
+        const endDate = params["endDate"];
+        const tz = startDate || endDate ? await gameTimeZoneOf(db) : "";
+        const start = typeof startDate === "string" ? dayStartIn(tz, startDate) : null;
+        const end = typeof endDate === "string" && endDate ? nextDayExclusiveIn(tz, endDate) : null;
+
+        // 바뀐 필드: diff 는 바뀐 칸의 옛 값만 키로 담는다 — 고른 칸 중 하나라도 키가 있으면 그 칸이 바뀐 기록이다.
+        // PostgREST 거르기(diff->칸)로 쓰면 계획기가 일치 수를 크게 짐작해 드문 칸에서 표 전체를 역순으로 훑었다
+        // (데빌 슬레이어 34만 행에서 19초) — 키 있음 연산자(?|)로 한 번 훑는 DB 함수로 묻는다(1초 남짓).
+        const fields = Array.isArray(params["fields"])
+          ? [...new Set((params["fields"] as unknown[]).filter((f): f is string => typeof f === "string" && /^[A-Za-z0-9_]{1,63}$/.test(f)))].slice(0, 20)
+          : [];
+        if (fields.length) {
+          // 계정 조건은 범위 또는 목록 — 정확한 계정 하나면 목록 [id]. 계정과 검색어를 함께 주면 둘 다 맞아야 한다.
+          let lo: string | null = null, hi: string | null = null, ids: string[] | null = null, truncated = false;
+          if (player) {
+            const m = await accountMatchForSearch(db, player);
+            truncated = m.truncated;
+            if (accountId) {
+              const a = accountId.toLowerCase();
+              const hit = m.ids.includes(a) || (m.range !== null && a >= m.range.lo && a <= m.range.hi);
+              if (!hit) return empty();
+              ids = [accountId];
+            } else {
+              if (!m.range && m.ids.length === 0) return empty();
+              lo = m.range?.lo ?? null;
+              hi = m.range?.hi ?? null;
+              ids = m.ids.length ? m.ids : null;
+            }
+          } else if (accountId) ids = [accountId];
+          const call = (offset: number, limit: number) => db.rpc("ts_admin_data_logs_list", {
+            p_fields: fields, p_account_lo: lo, p_account_hi: hi, p_account_ids: ids,
+            p_start: start, p_end: end, p_offset: offset, p_limit: limit,
+          });
+          const { data, error } = await call(from, pageSize);
+          if (error) throw new Error(error.message);
+          const rows = (data ?? []) as { id: number; account_id: string; diff: unknown; source: string | null; created_at: string; total: number }[];
+          let total = Number(rows[0]?.total ?? 0);
+          // 쪽이 끝을 넘으면 줄이 없어 건수도 0 으로 온다 — 그때만 첫 줄로 다시 센다.
+          if (rows.length === 0 && from > 0) {
+            const again = await call(0, 1);
+            if (again.error) throw new Error(again.error.message);
+            total = Number((again.data as { total: number }[] | null)?.[0]?.total ?? 0);
+          }
+          const plain = rows.map(({ total: _t, ...r }) => r);
+          return json({ ok: true, data: { rows: await withDisplayNames(db, plain), total, pageSize, nameSearchTruncated: truncated } });
+        }
 
         let query = db
           .from("user_data_logs")
           .select("id, account_id, diff, source, created_at", { count: "exact" })
           .order("id", { ascending: false })
           .range(from, to);
+        if (accountId) query = query.eq("account_id", accountId);
 
-        const accountId = optStr(params, "accountId").trim();
-        if (accountId) {
-          // account_id 는 uuid 컬럼이다 — 형식이 안 맞으면 Postgres 가 원본 에러를 던지므로,
-          // 다른 검색 필드처럼 "결과 없음"으로 조용히 처리되게 여기서 먼저 걸러낸다.
-          if (!UUID_RE.test(accountId)) return json({ ok: true, data: { rows: [], total: 0, pageSize } });
-          query = query.eq("account_id", accountId);
-        }
-
-        const player = sanitizeSearchTerm(optStr(params, "search").trim());
         const byAccount = player ? await accountFilterForSearch(db, player) : { anyOf: [], truncated: false };
         if (player) {
-          if (byAccount.anyOf.length === 0) return json({ ok: true, data: { rows: [], total: 0, pageSize } });
+          if (byAccount.anyOf.length === 0) return empty();
           query = query.or(byAccount.anyOf.join(","));
         }
 
+        // 옛 화면 호환 — 지금 화면은 출처로 거르지 않는다(필드 거르기 경로에는 없다).
         const source = sanitizeSearchTerm(optStr(params, "source").trim());
         if (source) query = query.ilike("source", `%${source}%`);
 
-        const startDate = params["startDate"];
-        const endDate = params["endDate"];
-        const tz = startDate || endDate ? await gameTimeZoneOf(db) : "";
-        const start = typeof startDate === "string" ? dayStartIn(tz, startDate) : null;
         if (start) query = query.gte("created_at", start);
-        if (typeof endDate === "string" && endDate) {
-          const next = nextDayExclusiveIn(tz, endDate);
-          if (next) query = query.lt("created_at", next);
-        }
+        if (end) query = query.lt("created_at", end);
 
         const { data, error, count } = await query;
         if (error) throw new Error(error.message);

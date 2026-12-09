@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { Fragment, useEffect, useRef, useState, useCallback } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
@@ -7,13 +8,18 @@ import { TableFooter } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableCard } from '../components/ui/DataTable'
 import { Pairs } from '../components/ui/Pairs'
+import { Segmented } from '../components/ui/Segmented'
+import { Tag } from '../components/ui/StatusText'
 import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { PlayerLink } from '../components/ui/PlayerLink'
 import { formatDateTime, formatTotal, pairsText } from '../components/ui/format'
 
-type AuditRow = { id: number; email: string; action: string; params: Record<string, unknown>; created_at: string }
+// via 'ai' = 운영자가 연결한 AI 가 한 일. 없으면(null) 콘솔에서 한 일.
+type AuditRow = { id: number; email: string; action: string; params: Record<string, unknown>; created_at: string; via?: string | null }
+type Via = '' | 'console' | 'ai'
+const VIA_OPTIONS: { v: Via; label: string }[] = [{ v: '', label: '전체' }, { v: 'console', label: '콘솔' }, { v: 'ai', label: 'AI' }]
 type AuditData = { rows: AuditRow[]; total: number; pageSize: number }
 
 const CATEGORIES: { key: string; label: string }[] = [
@@ -41,6 +47,9 @@ const CATEGORIES: { key: string; label: string }[] = [
 // 기록에는 서버 요청 이름이 남는다. 화면에서는 운영자가 읽을 수 있는 말로 바꿔 보여주고,
 // 여기 없는 이름은 원문 그대로 둔다(새 기능이 생겨도 기록이 숨지 않게).
 const ACTION_LABELS: Record<string, string> = {
+  'ai.request': 'AI 요청(승인 대기)',
+  'aiPending.approve': 'AI 요청 승인',
+  'aiPending.reject': 'AI 요청 거절',
   'servers.upsert': '게임 서버 추가·수정',
   'bannedWords.add': '금칙어 추가',
   'bannedWords.delete': '금칙어 삭제',
@@ -181,6 +190,7 @@ export default function AuditLogs({
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [via, setVia] = useState<Via>('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
@@ -205,7 +215,7 @@ export default function AuditLogs({
     setFailed(false)
     try {
       const res = await callAdmin<AuditData>(target, 'audit.list', {
-        search, category, startDate: dateFrom || null, endDate: dateTo || null, page,
+        search, category, startDate: dateFrom || null, endDate: dateTo || null, page, ...(via ? { via } : {}),
       })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
@@ -216,7 +226,7 @@ export default function AuditLogs({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, search, category, dateFrom, dateTo, page, report])
+  }, [target, search, category, via, dateFrom, dateTo, page, report])
 
   useEffect(() => { void load() }, [load])
 
@@ -226,7 +236,7 @@ export default function AuditLogs({
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const submitSearch = () => { setSearch(searchInput.trim()); setPage(1) }
-  const resetSearch = () => { setSearchInput(''); setSearch(''); setCategory(''); setDateFrom(''); setDateTo(''); setPage(1) }
+  const resetSearch = () => { setSearchInput(''); setSearch(''); setCategory(''); setVia(''); setDateFrom(''); setDateTo(''); setPage(1) }
 
   return (
     <div className="space-y-4">
@@ -239,13 +249,16 @@ export default function AuditLogs({
             <DateRangePicker start={dateFrom || null} end={dateTo || null} onApply={(s, e) => { setDateFrom(s ?? ''); setDateTo(e ?? ''); setPage(1) }} />
           </FilterField>
           <FilterField label="종류">
-            <select
+            <Select
               value={category}
-              onChange={(e) => { setCategory(e.target.value); setPage(1) }}
-              className={inputCls}
+              onChange={(v) => { setCategory(v); setPage(1) }}
+              className="w-44"
             >
               {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-            </select>
+            </Select>
+          </FilterField>
+          <FilterField label="출처">
+            <Segmented value={via} onChange={(v) => { setVia(v); setPage(1) }} options={VIA_OPTIONS} />
           </FilterField>
           <FilterField label="운영자·내용" className="flex-1 min-w-[200px]">
             <input
@@ -264,7 +277,12 @@ export default function AuditLogs({
         wide
         columns={[
           { key: 'at', header: '시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
-          { key: 'email', header: '운영자', kind: 'name', cell: (r) => r.email },
+          {
+            key: 'email', header: '운영자', kind: 'name',
+            cell: (r) => r.via === 'ai'
+              ? <span className="inline-flex items-center gap-1.5"><Tag tone="brand" title="운영자가 연결한 AI 가 한 일">AI</Tag>{r.email}</span>
+              : r.email,
+          },
           { key: 'action', header: '한 일', kind: 'name', cell: (r) => <span title={r.action}>{ACTION_LABELS[r.action] ?? r.action}</span> },
           {
             key: 'params', header: '내용', kind: 'text',

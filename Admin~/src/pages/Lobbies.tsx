@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
@@ -7,7 +8,6 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { TableCard, type Column } from '../components/ui/DataTable'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { formatDateTime, formatCount, formatTotal } from '../components/ui/format'
-import { inputCls } from '../components/ui/Input'
 import { FilterBar, FilterField, RefreshButton } from '../components/ui/FilterBar'
 import { PlayerLink } from '../components/ui/PlayerLink'
 import { Pairs } from '../components/ui/Pairs'
@@ -156,17 +156,17 @@ function LobbyList({
       <WhiteCard className="p-4">
         <FilterBar>
           <FilterField label="상태">
-            <select
-              className={inputCls}
+            <Select
+              className="w-36"
               value={status}
-              onChange={(e) => { setStatus(e.target.value); setPage(1) }}
+              onChange={(v) => { setStatus(v); setPage(1) }}
             >
               <option value="">모든 상태</option>
               <option value="open">모집 중</option>
               <option value="started">시작됨</option>
               <option value="cancelled">취소됨</option>
               <option value="expired">만료됨</option>
-            </select>
+            </Select>
           </FilterField>
           <RefreshButton className="ml-auto" onClick={() => void load()} loading={loading} />
         </FilterBar>

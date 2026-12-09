@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import { Trash2, ShieldOff, X, Megaphone } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -110,17 +111,17 @@ function NoticeModal({
             <>
               <div>
                 <label className="block text-xs text-neutral-500 mb-1">채널</label>
-                <select value={channelId} onChange={(e) => { setChannelId(e.target.value); setServerId('') }} className={inputCls + ' w-full'}>
+                <Select value={channelId} onChange={(v) => { setChannelId(v); setServerId('') }} className="w-full">
                   {targets.map((c) => (<option key={c.id} value={c.id}>{c.display_name || c.code}</option>))}
-                </select>
+                </Select>
               </div>
               {isServer && (
                 <div>
                   <label className="block text-xs text-neutral-500 mb-1">서버</label>
-                  <select value={serverId} onChange={(e) => setServerId(e.target.value)} className={inputCls + ' w-full'}>
+                  <Select value={serverId} onChange={(v) => setServerId(v)} className="w-full">
                     <option value="">모든 서버</option>
                     {servers.map((s) => (<option key={s.id} value={s.id}>{s.display_name || s.server_code}</option>))}
-                  </select>
+                  </Select>
                 </div>
               )}
               <div>
@@ -261,10 +262,10 @@ function MuteModal({
           )}
           <div>
             <label className="block text-xs text-neutral-500 mb-1">채널</label>
-            <select value={channelId} onChange={(e) => setChannelId(e.target.value)} className={inputCls + ' w-full'}>
+            <Select value={channelId} onChange={(v) => setChannelId(v)} className="w-full">
               <option value="">전체 채널</option>
               {channels.map((c) => (<option key={c.id} value={c.id}>{c.display_name || c.code}</option>))}
-            </select>
+            </Select>
           </div>
           <div>
             <label className="block text-xs text-neutral-500 mb-1">차단 시간</label>
@@ -459,10 +460,10 @@ export default function ChatModeration({
           <WhiteCard className="p-4">
             <FilterBar>
               <FilterField label="채널">
-                <select value={channelId} onChange={(e) => { setChannelId(e.target.value); setPage(1) }} className={inputCls + ' w-48'}>
+                <Select value={channelId} onChange={(v) => { setChannelId(v); setPage(1) }} className="w-48">
                   <option value="">전체 채널</option>
                   {channels.map((c) => (<option key={c.id} value={c.id}>{c.display_name || c.code}</option>))}
-                </select>
+                </Select>
               </FilterField>
               {filter.accountId && (
                 <FilterField label="플레이어">

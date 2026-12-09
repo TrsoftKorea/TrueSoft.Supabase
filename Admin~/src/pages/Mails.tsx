@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2, Send, X, Check, ChevronDown, Search } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -320,16 +321,16 @@ export default function Mails({
             <div className="flex flex-wrap items-end gap-3">
               {repeatUnit === 'week' && (
                 <FormField label="요일">
-                  <select value={repeatDow} onChange={(e) => setRepeatDow(Number(e.target.value))} className={inputCls + ' w-28'}>
+                  <Select value={String(repeatDow)} onChange={(v) => setRepeatDow(Number(v))} className="w-28">
                     {DOW_LABEL.map((d, i) => (<option key={i} value={i}>{d}요일</option>))}
-                  </select>
+                  </Select>
                 </FormField>
               )}
               {repeatUnit === 'month' && (
                 <FormField label="일자">
-                  <select value={repeatDom} onChange={(e) => setRepeatDom(Number(e.target.value))} className={inputCls + ' w-28'}>
+                  <Select value={String(repeatDom)} onChange={(v) => setRepeatDom(Number(v))} className="w-28">
                     {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (<option key={d} value={d}>{d}일</option>))}
-                  </select>
+                  </Select>
                 </FormField>
               )}
               <FormField label="발송 시각"><input type="time" value={repeatTime} onChange={(e) => setRepeatTime(e.target.value)} className={inputCls + ' w-32'} /></FormField>
@@ -366,10 +367,10 @@ export default function Mails({
 
           {mode === 'server' && (
             <FormField label="서버">
-              <select value={serverId} onChange={(e) => setServerId(e.target.value)} className={inputCls + ' w-full max-w-sm'}>
+              <Select value={serverId} onChange={(v) => setServerId(v)} className="w-full max-w-sm">
                 <option value="">서버 선택…</option>
                 {servers.map((s) => (<option key={s.id} value={s.id}>{s.display_name || s.server_code}</option>))}
-              </select>
+              </Select>
             </FormField>
           )}
 
@@ -427,10 +428,10 @@ export default function Mails({
       {reached >= 2 && (
         <Step n={3} title="메시지" state={stepState(2)} summary={title || '제목 없음'} onEdit={() => setActive(2)}>
           <FormField label="분류">
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls + ' w-full'}>
+            <Select value={category} onChange={(v) => setCategory(v)} className="w-full">
               {!categories.some((c) => c.key === 'default') && <option value="default">기본</option>}
               {categories.map((c) => (<option key={c.key} value={c.key}>{c.display_name || c.key}</option>))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={defaultLangField(defaultLang, '제목')}><input value={title} onChange={(e) => setTitle(e.target.value)} className={inputCls + ' w-full'} /></FormField>
           <FormField label={defaultLangField(defaultLang, '본문')}><textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} className={areaCls + ' w-full'} /></FormField>

@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useEffect, useState, useCallback } from 'react'
 import { Plus, Pencil, Trash2, Loader2, Download } from 'lucide-react'
 import { CopyValue } from '../components/ui/CopyValue'
@@ -270,10 +271,10 @@ function CouponModal({ target, onUnauthenticated, coupon, categories, catalog, o
 
           <div>
             <label className="block text-xs text-neutral-500 mb-1">분류</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls + ' w-full'}>
+            <Select value={category} onChange={(v) => setCategory(v)} className="w-full">
               {!categories.some((c) => c.key === 'default') && <option value="default">기본</option>}
               {categories.map((c) => (<option key={c.key} value={c.key}>{c.display_name || c.key}</option>))}
-            </select>
+            </Select>
           </div>
           <div>
             <label className="block text-xs text-neutral-500 mb-1">제목</label>

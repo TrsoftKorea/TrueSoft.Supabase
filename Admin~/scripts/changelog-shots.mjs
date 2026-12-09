@@ -47,6 +47,25 @@ const COVER_CHECK = `
  * 요소는 화면 안 글자로 찾는다 — 클래스가 바뀌어도 덜 깨지게.
  */
 const SHOTS = [
+  { name: '2026-12-09-font', go: '/mails/records', pick: `__card('점검 보상')` },
+  {
+    name: '2026-12-09-select', go: '/audit',
+    setup: `document.querySelector('button[aria-haspopup=listbox]').click(); await __w(500);`,
+    pick: `[document.querySelector('button[aria-haspopup=listbox]'), document.querySelector('[role=listbox]')]`,
+  },
+  {
+    name: '2026-12-09-data-log-fields', go: '/data-logs',
+    setup: `const i = document.querySelector('input[role=combobox]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      for (const f of ['gold', 'level']) { i.focus(); set.call(i, f); i.dispatchEvent(new Event('input', { bubbles: true })); await __w(200);
+        i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await __w(300); }
+      i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })); i.blur(); await __w(800);`,
+    pick: `[__card('바뀐 필드'), __card('바뀌기 전 값')]`,
+  },
+  { name: '2026-12-09-ai-pending', go: '/ai-pending', pick: `__card('점검 보상')` },
+  {
+    name: '2026-12-09-audit-ai', go: '/audit', setup: `__btn('AI').click(); await __w(800);`,
+    pick: `[__card('출처'), __card('withdrawalDelayDays')]`,
+  },
   { name: '2026-12-04-purchase-products', go: '/purchase-products', pick: `__card('starter_bundle')` },
   { name: '2026-12-02-report-reasons', go: '/reports?tab=reasons', pick: `__card('받은 신고')` },
   {

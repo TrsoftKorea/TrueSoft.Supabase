@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { GripVertical, Plus, Pencil, Trash2 } from 'lucide-react'
 import { FIELD_DESCRIPTION_MAX, FIELD_META_MAX, descriptionAt, fieldPaths, fieldRows, metaFrom, moveField, type FieldMeta, type FieldRow } from './remoteConfig/FieldMeta'
@@ -228,10 +229,10 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
           )}
           <div>
             <label className="block text-xs text-neutral-500 mb-1">타입</label>
-            <select
+            <Select
               value={type}
-              onChange={(e) => {
-                const next = e.target.value as ValueType
+              onChange={(v) => {
+                const next = v as ValueType
                 setType(next)
                 // 새 타입으로도 읽히는 값이면 남긴다 — 타입만 고치려다 값을 다시 치게 하지 않는다.
                 if (next === 'boolean') {
@@ -240,13 +241,13 @@ function ItemModal({ target, onUnauthenticated, configKey, itemKey, currentValue
                   setText('')
                 }
               }}
-              className={inputCls + ' w-full'}
+              className="w-full"
             >
               <option value="string">문자열</option>
               <option value="number">숫자</option>
               <option value="boolean">참/거짓</option>
               <option value="json">JSON</option>
-            </select>
+            </Select>
           </div>
           <TypedValueInput type={type} text={text} onTextChange={setText} boolValue={boolValue} onBoolChange={setBoolValue} />
           {descriptions && (

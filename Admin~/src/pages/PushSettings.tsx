@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Pencil, Plus, X } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -84,11 +85,11 @@ export function LocalizedFields<K extends string>({
       {rows.map((r, i) => (
         <div key={i} className="border border-neutral-200 rounded-md p-2.5 space-y-2 bg-neutral-50">
           <div className="flex items-center gap-2">
-            <select value={r.lang} onChange={(e) => onRows(rows.map((x, j) => (j === i ? { ...x, lang: e.target.value } : x)))}
-              className={`${inputCls} w-36`}>
+            <Select value={r.lang} onChange={(v) => onRows(rows.map((x, j) => (j === i ? { ...x, lang: v } : x)))}
+              className="w-36">
               {pickableLangs(defaultLang, rows.filter((_, j) => j !== i).map((x) => x.lang), r.lang)
                 .map((l) => <option key={l} value={l}>{langLabel(l)}</option>)}
-            </select>
+            </Select>
             <span className="flex-1" />
             <button type="button" onClick={() => onRows(rows.filter((_, j) => j !== i))} title="이 언어 삭제" aria-label="이 언어 삭제"
               className="text-neutral-400 hover:text-red-500"><X className="w-4 h-4" /></button>

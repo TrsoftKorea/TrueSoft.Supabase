@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react'
-import { ChevronDown, Loader2, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronUp, Loader2, X } from 'lucide-react'
 
 /**
  * 고객센터 웹 공용 부품. 플레이어가 휴대폰으로 보는 창이라 콘솔 부품(src/components/ui)과 크기·색이 달라 따로 둔다 —
@@ -34,17 +34,88 @@ export function OutlineButton({ className = '', ...rest }: ButtonHTMLAttributes<
 
 /** 한 줄 입력칸 꼴. 폭은 쓰는 쪽이 붙이지 않아도 꽉 찬다. */
 export const inputCls = 'w-full h-11 rounded-lg border border-neutral-300 bg-white px-3 text-body text-neutral-900 focus:outline-none focus:border-[color:var(--accent)]'
-/** 고르기 칸 — 닫힌 모양만 입력칸과 맞추고 펼친 목록은 휴대폰 기본 그대로. 기본 화살표 대신 공용 화살표. */
-export function Select({ className = '', children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+/**
+ * 고르기 칸 — 콘솔 고르기 칸과 같은 꼴로 펼친 목록까지 직접 그린다(기기 기본 고르기 창을 쓰지 않는다).
+ * 칸은 입력칸과 같은 44px, 고른 줄은 프로젝트 색 옅은 바탕·프로젝트 색 글자·체크, 줄 44px. 아래 자리가 모자라면 위로 펼친다.
+ * 바깥을 누르거나 Esc 로 닫고, ↑↓·Enter 로도 고른다.
+ */
+export type SelectOption = { value: string; label: ReactNode }
+export function Select({ value, onChange, options, className = '', disabled = false, 'aria-label': ariaLabel }: {
+  value: string
+  onChange: (value: string) => void
+  options: SelectOption[]
+  className?: string
+  disabled?: boolean
+  'aria-label'?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [up, setUp] = useState(false)
+  const boxRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [open])
+  const openList = () => {
+    if (disabled) return
+    const r = boxRef.current?.getBoundingClientRect()
+    setUp(!!r && window.innerHeight - r.bottom < Math.min(options.length * 44 + 8, 240) && r.top > window.innerHeight - r.bottom)
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)))
+    setOpen(true)
+  }
+  const pick = (v: string) => { if (v !== value) onChange(v); setOpen(false) }
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!open) { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); openList() } return }
+    if (e.key === 'Escape') { e.preventDefault(); setOpen(false) }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(options.length - 1, a + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)) }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const o = options[active]; if (o) pick(o.value) }
+    else if (e.key === 'Tab') setOpen(false)
+  }
+  const current = options.find((o) => o.value === value)
   return (
-    <span className={`relative flex min-w-0 ${className}`}>
-      <select
-        className="w-full min-w-0 h-11 appearance-none truncate rounded-lg border border-neutral-300 bg-white pl-3 pr-9 text-body text-neutral-900 focus:outline-none focus:border-[color:var(--accent)] disabled:opacity-50"
-        {...rest}
+    <span ref={boxRef} className={`relative flex min-w-0 ${className}`}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={onKeyDown}
+        className="w-full min-w-0 h-11 flex items-center justify-between gap-2 rounded-lg border bg-white pl-3 pr-3 text-left text-body text-neutral-900 focus:outline-none disabled:opacity-50"
+        style={{ borderColor: open ? 'var(--accent)' : undefined }}
       >
-        {children}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500" />
+        <span className="truncate">{current?.label ?? ''}</span>
+        {open ? <ChevronUp aria-hidden className="w-4 h-4 shrink-0 text-neutral-500" /> : <ChevronDown aria-hidden className="w-4 h-4 shrink-0 text-neutral-500" />}
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          onMouseDown={(e) => e.preventDefault()}
+          className={`absolute left-0 right-0 z-30 max-h-60 overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg ${up ? 'bottom-full mb-1' : 'top-full mt-1'}`}
+        >
+          {options.map((o, i) => {
+            const sel = o.value === value
+            return (
+              <div
+                key={o.value}
+                role="option"
+                aria-selected={sel}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => pick(o.value)}
+                className={`flex h-11 cursor-pointer items-center justify-between gap-3 px-3 text-body ${sel ? 'font-medium' : i === active ? 'bg-neutral-100 text-neutral-900' : 'text-neutral-700'}`}
+                style={sel ? { color: 'var(--accent)', backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' } : undefined}
+              >
+                <span className="truncate">{o.label}</span>
+                {sel && <Check className="w-4 h-4 shrink-0" />}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </span>
   )
 }

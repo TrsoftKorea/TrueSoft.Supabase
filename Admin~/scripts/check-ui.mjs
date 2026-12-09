@@ -198,9 +198,9 @@ const RULES = [
     // 같은 날 나머지 순화어도 흔히 쓰는 말로 바꿨다(사용자 "전부 바꾸기"). 붙여 넣기(paste)는 흔한 말이라 두고, 첨부 뜻
     // ("붙일"·"붙여 주세요")만 잡는다. "쪽"은 오른쪽·이쪽 같은 방향 뜻이 많아 페이지 뜻 꼴(이전·다음 쪽, 쪽을 넘김, 쪽 번호,
     // "이 쪽 전체")만 잡는다. 콘솔 화면·미리보기 화면·고객센터 웹(한국어 글)에 함께 건다.
-    find: (t) => matchAll(maskComments(t), /세이브\s*칸|숫자\s*칸|칸\s*없음|숫자\s*아님|필드\s*형식\s*다름|거두|거둔|거둠|거둘|거둬|(?:새|옛|지난|이전|최소|최신|올린|SDK)\s*판(?![매단정별])|판\s*(?:번호|정보|확인|이름표)|판을\s*올|(?:\d|\})판|열쇠|그림(?!자)|이름표|덧붙|붙일|붙여\s*주|(?:이전|다음)\s*쪽|이\s+쪽\s+전체|쪽을\s*넘|쪽\s*번호|내려받|끌어\s*(?:서|놓)|줄을\s*끌|꼴(?!찌)|거르기|쿠폰\s*번호/g),
+    find: (t) => matchAll(maskComments(t), /세이브\s*칸|숫자\s*칸|칸\s*없음|숫자\s*아님|필드\s*형식\s*다름|거두|거둔|거둠|거둘|거둬|(?:새|옛|지난|이전|최소|최신|올린|SDK)\s*판(?![매단정별])|판\s*(?:번호|정보|확인|이름표)|판을\s*올|(?:\d|\})판|열쇠|그림(?!자)|이름표|덧붙|붙일|붙여\s*주|(?:이전|다음)\s*쪽|이\s+쪽\s+전체|쪽을\s*넘|쪽\s*번호|내려받|끌어\s*(?:서|놓)|줄을\s*끌|(?<!글)꼴(?!찌)|거르기|쿠폰\s*번호/g),
     bad: '<span>세이브 칸을 불러오지 못했습니다.</span><StatusText tone="bad">숫자 아님</StatusText><StatusText tone="bad">필드 형식 다름</StatusText><Tag>거둠</Tag><b>지난 판</b>{`${v}판`}<b>새 판이 퍼지는 중</b><span>SDK 판</span><span>판 번호</span><span>판을 올려야</span><span>관리 열쇠</span><span>그림 첨부</span><span>덧붙일 내용</span><button aria-label="다음 쪽" /><span>CSV 내려받기</span><span title="끌어서 순서 바꾸기" /><span>쿠폰 번호</span>',
-    good: '// 세이브 칸 목록 — 숫자 칸만, 필드 형식 다름, 거둔 우편, 새 판, 관리 열쇠, 그림, 끌어서\n<span>데이터 필드를 불러오지 못했습니다.</span><StatusText tone="bad">형식 다름</StatusText><span>필드 없음·형식 다름 2개</span><Tag>취소</Tag><b>지난 버전</b><span>모든 판이 무효</span><span>상대 신고를 기다리는 판</span><span>전체 판 수</span><span>SDK 버전을 올려야</span><span>새 판매 상품</span><span>관리 토큰</span><span>이미지 첨부</span><span>여기 붙여 넣습니다</span><span>오른쪽 끝</span><span>이쪽으로</span><button aria-label="다음 페이지" /><span>CSV 다운로드</span><span>그림자</span><span>쿠폰 코드</span>',
+    good: '// 세이브 칸 목록 — 숫자 칸만, 필드 형식 다름, 거둔 우편, 새 판, 관리 열쇠, 그림, 끌어서\n<span>데이터 필드를 불러오지 못했습니다.</span><StatusText tone="bad">형식 다름</StatusText><span>필드 없음·형식 다름 2개</span><Tag>취소</Tag><b>지난 버전</b><span>모든 판이 무효</span><span>상대 신고를 기다리는 판</span><span>전체 판 수</span><span>SDK 버전을 올려야</span><span>새 판매 상품</span><span>관리 토큰</span><span>이미지 첨부</span><span>여기 붙여 넣습니다</span><span>오른쪽 끝</span><span>이쪽으로</span><button aria-label="다음 페이지" /><span>CSV 다운로드</span><span>그림자</span><span>쿠폰 코드</span><span>글꼴</span>',
   },
   {
     id: 'U21', name: '글자 크기가 네 단계(24·16·14·12px) 밖', fix: 'text-2xl(페이지 제목·큰 숫자)·text-base(카드 제목)·text-sm(본문)·text-xs(칸 이름·보조)로 맞춘다',
@@ -307,6 +307,14 @@ const RULES = [
     good: 'function Step({ title, children }: P) {\n  return <WhiteCard><CardHeader title={title} />{children}</WhiteCard>\n}\nfunction Note({ text }: P) {\n  return <p className="text-xs text-neutral-500">{text}</p>\n}\n',
   },
   {
+    id: 'U31', name: '브라우저 기본 고르기 칸(<select>·<datalist>)을 직접 씀', fix: 'Select(하나 고르기)·MultiSelect(여러 개 고르기, 검색·태그) — components/ui/Select. 고객센터 웹은 support/src/ui.tsx 의 Select',
+    web: true,
+    // 펼친 목록이 브라우저·휴대폰 기본 창이라 화면마다·기기마다 모양이 달랐다 — 직접 그리는 공용 부품으로 옮겼다(2026-12-09, 42곳).
+    find: (t) => matchAll(maskComments(t), /<(?:select|datalist)\b/g),
+    bad: '<select value={v} onChange={(e) => setV(e.target.value)} className={inputCls}><option value="a">A</option></select><datalist id="f" />',
+    good: '<Select value={v} onChange={setV}><option value="a">A</option></Select><MultiSelect values={vs} onChange={setVs} options={opts} />',
+  },
+  {
     id: 'U8', name: '브라우저 기본 알림·확인 창', fix: 'ConfirmDialog·ErrorBanner 를 쓴다',
     find: (t) => matchAll(t, /\bwindow\.(alert|confirm|prompt)\s*\(|(?<![.\w])alert\s*\(/g),
     bad: "if (window.confirm('지울까요?')) remove()", good: '<ConfirmDialog open={asking} title="지울까요?" />',
@@ -325,8 +333,8 @@ const EXEMPT = {
   U15: ['components/ui/FilterBar.tsx'],
   // 18px 원 안에 "99+"까지 들어가야 하는 메뉴 숫자 표시 — 11px 가 아니면 원을 넘친다.
   U21: ['components/ui/CountBadge.tsx'],
-  // 로그인 전 화면의 가운데 상자 — 탭줄이 없는 전체 화면이라 맞출 폭이 없다.
-  U22: ['pages/Login.tsx'],
+  // 로그인 전 화면·AI 연결 동의 화면의 가운데 상자 — 탭줄이 없는 전체 화면이라 맞출 폭이 없다.
+  U22: ['pages/Login.tsx', 'pages/OAuthAuthorize.tsx'],
   // 메뉴 틀(사이드바·머리 띠)의 접기·펴기 버튼 — 사이드바 색 변수와 색 띠 위 흰 테두리를 쓰는 틀 전용 꼴이다.
   U27: ['components/Layout.tsx'],
   // 고객센터 웹 공용 부품 파일 — 꼴을 정의하는 곳이다.
@@ -334,7 +342,7 @@ const EXEMPT = {
   // 프로젝트 기본 색은 운영자가 바꾸는 데이터의 처음 값이다. 고객센터 웹 가짜 데이터는 배포되지 않고, 첨부 이미지 바탕의 흰색은
   // 투명 부분을 JPEG 로 바꿀 때 채우는 값이라 화면 모드와 무관하다.
   // theme.css 는 색 값을 정하는 단 한 곳이다.
-  U25: ['theme.css', 'lib/projectTarget.ts', '../support/src/mock.ts', '../support/src/image.ts'],
+  U25: ['theme.css', 'lib/projectTarget.ts', 'lib/projectList.ts', '../support/src/mock.ts', '../support/src/image.ts'],
 }
 
 // U23 — 버튼 글에 붙는 고르기 수식어.

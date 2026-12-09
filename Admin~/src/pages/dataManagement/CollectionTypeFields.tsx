@@ -1,5 +1,5 @@
+import { Select } from '../../components/ui/Select'
 import { CircleHelp } from 'lucide-react'
-import { inputCls } from '../../components/ui/Input'
 import { fieldTypeLabel } from '../../lib/schemaLabels'
 import { buildFieldType, displayFieldType, KEY_TYPES, VALUE_TYPES, type FieldTypeSpec } from '../../lib/fieldType'
 
@@ -37,9 +37,9 @@ function TypeSelect({ label, options, value, onChange }: {
   return (
     <div>
       <label className="block text-xs text-neutral-500 mb-1">{label}</label>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls + ' w-full'}>
+      <Select value={value} onChange={(v) => onChange(v)} className="w-full">
         {options.map((o) => <option key={o} value={o}>{fieldTypeLabel(o)}</option>)}
-      </select>
+      </Select>
     </div>
   )
 }

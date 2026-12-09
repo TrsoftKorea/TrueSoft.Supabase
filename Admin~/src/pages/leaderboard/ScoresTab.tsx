@@ -1,3 +1,4 @@
+import { Select } from '../../components/ui/Select'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Pencil, Trash2, Check, X, Loader2, SlidersHorizontal } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
@@ -318,11 +319,11 @@ export default function ScoresTab({
       <WhiteCard className="p-4">
         <FilterBar>
           <FilterField label="리더보드">
-            <select
+            <Select
               value={selectedCode}
-              onChange={(e) => onSelect(e.target.value)}
+              onChange={(v) => onSelect(v)}
               disabled={listLoading}
-              className={inputCls + ' min-w-[160px] disabled:opacity-60 disabled:cursor-not-allowed'}
+              className="min-w-[160px]"
             >
               {listLoading ? (
                 <option value={selectedCode}>불러오는 중…</option>
@@ -334,29 +335,29 @@ export default function ScoresTab({
                   ))}
                 </>
               )}
-            </select>
+            </Select>
           </FilterField>
           {isServerScoped && (
             <FilterField label="서버">
-              <select
+              <Select
                 value={selectedServerId}
-                onChange={(e) => { setSelectedServerId(e.target.value); setPage(1) }}
-                className={inputCls + ' w-44'}
+                onChange={(v) => { setSelectedServerId(v); setPage(1) }}
+                className="w-44"
               >
                 {servers.length === 0 && <option value="">서버 없음</option>}
                 {servers.map((sv) => (
                   <option key={sv.id} value={sv.id}>{sv.display_name || sv.server_code}</option>
                 ))}
-              </select>
+              </Select>
             </FilterField>
           )}
           {hasRotation && (
             <FilterField label="회차">
-              <select
-                value={rotVal ?? ''}
-                onChange={(e) => { setSelectedRotation(Number(e.target.value)); setPage(1) }}
+              <Select
+                value={String(rotVal ?? '')}
+                onChange={(v) => { setSelectedRotation(Number(v)); setPage(1) }}
                 disabled={maxRotation === null}
-                className={inputCls + ' w-36'}
+                className="w-36"
               >
                 {maxRotation === null && <option value="">-</option>}
                 {rotationOptions.map((n) => (
@@ -364,7 +365,7 @@ export default function ScoresTab({
                     {n}회차{n === maxRotation ? ' (현재)' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FilterField>
           )}
           <FilterField label="플레이어" className="flex-1 min-w-[180px]">
@@ -494,15 +495,15 @@ export default function ScoresTab({
                     <span className="block text-neutral-400">{typeText(c.dataType)}</span>
                   </label>
                   {c.dataType.toLowerCase() === 'boolean' ? (
-                    <select
+                    <Select
                       value={dataForm[c.name] ?? ''}
-                      onChange={(e) => setDataForm((f) => ({ ...f, [c.name]: e.target.value }))}
-                      className={inputCls + ' flex-1'}
+                      onChange={(v) => setDataForm((f) => ({ ...f, [c.name]: v }))}
+                      className="flex-1"
                     >
                       <option value="">-</option>
                       <option value="true">참</option>
                       <option value="false">거짓</option>
-                    </select>
+                    </Select>
                   ) : (
                     <input
                       value={dataForm[c.name] ?? ''}

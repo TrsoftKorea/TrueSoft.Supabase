@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -1294,9 +1295,9 @@ function TimeZoneCard({ target, report }: { target: ProjectTarget; report: (e: u
       />
       <div className="space-y-1.5">
         <label className="block text-sm font-medium text-neutral-700">시간대</label>
-        <select value={tz} onChange={(e) => setTz(e.target.value)} className={inputCls + ' max-w-sm'} disabled={!current}>
+        <Select value={tz} onChange={(v) => setTz(v)} className="w-full max-w-sm" disabled={!current}>
           {options.map(([v, l]) => (<option key={v} value={v}>{l}</option>))}
-        </select>
+        </Select>
         {current && (
           <p className="text-xs text-neutral-500">
             지금 {current.withdrawal_delay_days ?? 7}일 유예로 탈퇴하면 {timeZoneName(current.time_zone)} <span className="font-medium text-neutral-700">{zonedText(current.example_deadline, current.time_zone)}</span>에 삭제됩니다.
@@ -1372,10 +1373,10 @@ function LanguageCard({ target, report }: { target: ProjectTarget; report: (e: u
       <CardHeader title="기본 언어" description="언어를 따로 정하지 않은 제목·본문의 언어를 정합니다." />
       <div className="space-y-1.5">
         <label className="block text-sm font-medium text-neutral-700">기본 언어</label>
-        <select value={lang} onChange={(e) => { setLang(e.target.value); setSaved(false) }} className={inputCls + ' max-w-sm'} disabled={!current}>
+        <Select value={lang} onChange={(v) => { setLang(v); setSaved(false) }} className="w-full max-w-sm" disabled={!current}>
           {!stored && <option value="">정하지 않음</option>}
           {options.map((l) => (<option key={l} value={l}>{langLabel(l)}</option>))}
-        </select>
+        </Select>
         <p className="text-xs text-neutral-400">
           고객센터의 자주 묻는 질문·문의 분류는 이 언어가 아닌 플레이어에게 영어 글이 있으면 그것을 먼저 보입니다.
         </p>

@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Eye, Loader2, Pencil, Plus, Send, Trash2, X } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
@@ -265,10 +266,10 @@ export function LegalTab({ target, report }: { target: ProjectTarget; report: (e
               {draft.langs.map((l, i) => (
                 <div key={i} className="border border-neutral-200 rounded-md p-2.5 space-y-2 bg-neutral-50">
                   <div className="flex items-center gap-2">
-                    <select value={l.lang} className={`${inputCls} w-36`}
-                      onChange={(e) => setDraft({ ...draft, langs: draft.langs.map((x, j) => (j === i ? { ...x, lang: e.target.value } : x)) })}>
+                    <Select value={l.lang} className="w-36"
+                      onChange={(v) => setDraft({ ...draft, langs: draft.langs.map((x, j) => (j === i ? { ...x, lang: v } : x)) })}>
                       {pickableLangs(defaultLang, taken.filter((_, j) => j !== i), l.lang).map((x) => <option key={x} value={x}>{langLabel(x)}</option>)}
-                    </select>
+                    </Select>
                     <span className="flex-1" />
                     <button type="button" title="이 언어 삭제" aria-label="이 언어 삭제" className="text-neutral-400 hover:text-red-500"
                       onClick={() => setDraft({ ...draft, langs: draft.langs.filter((_, j) => j !== i) })}><X className="w-4 h-4" /></button>

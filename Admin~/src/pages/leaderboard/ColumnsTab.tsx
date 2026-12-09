@@ -1,3 +1,4 @@
+import { Select } from '../../components/ui/Select'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Plus, Pencil, Trash2, Search } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
@@ -144,15 +145,15 @@ function DefaultValueInput({
 }) {
   if (type === 'bool') {
     return (
-      <select
+      <Select
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={inputCls + ' w-full'}
+        onChange={(v) => onChange(v)}
+        className="w-full"
       >
         <option value="">지정 안 함</option>
         <option value="true">참</option>
         <option value="false">거짓</option>
-      </select>
+      </Select>
     )
   }
 
@@ -314,17 +315,17 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
           </div>
           <div>
             <label className="block text-xs text-neutral-500 mb-1">타입</label>
-            <select
+            <Select
               value={type}
-              onChange={(e) => handleTypeChange(e.target.value as CSharpType)}
-              className={inputCls + ' w-full'}
+              onChange={(v) => handleTypeChange(v as CSharpType)}
+              className="w-full"
             >
               {ALL_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {fieldTypeLabel(t)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div>
             <label className="block text-xs text-neutral-500 mb-1">기본값</label>
@@ -679,11 +680,11 @@ export default function ColumnsTab({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <Select
             value={selectedCode}
-            onChange={(e) => onSelect(e.target.value)}
+            onChange={(v) => onSelect(v)}
             disabled={listLoading}
-            className={inputCls + ' min-w-[180px] disabled:opacity-60 disabled:cursor-not-allowed'}
+            className="min-w-[180px]"
           >
             {listLoading ? (
               <option value={selectedCode}>불러오는 중…</option>
@@ -695,7 +696,7 @@ export default function ColumnsTab({
                 ))}
               </>
             )}
-          </select>
+          </Select>
           <div className="relative w-64 max-w-full">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input

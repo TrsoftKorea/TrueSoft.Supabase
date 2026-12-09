@@ -12,7 +12,7 @@
     "preview:service": "node scripts/preview-service.mjs",
     "check:live": "node scripts/check-live.mjs",
     "check:mock": "node scripts/check-mock.mjs",
-    "check:ui": "node scripts/check-ui.mjs",
+    "check:ui": "node scripts/check-ui.mjs && node scripts/check-ai-actions.mjs",
     "build:support": "vite build --config vite.support.config.ts",
     "preview:support": "vite build --config vite.support.config.ts --mode mock && vite preview --config vite.support.config.ts --mode mock --outDir ../dist-support-mock"
   },

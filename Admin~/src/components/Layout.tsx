@@ -5,7 +5,7 @@ import {
   MessageSquare, Send, Inbox, Tags, CalendarClock, ScrollText, History, UserCog,
   Swords, Medal, SlidersHorizontal, Server, ClipboardList, ShieldBan, Flag,
   UserRound, MessagesSquare, Mail, Gift, Crown, Settings2, Gauge,
-  ChevronDown, LogOut, AlertTriangle, BookOpen, Timer, BarChart3, Headset, Activity, Palette, Menu, PanelLeftClose, PanelLeftOpen, Sparkles,
+  ChevronDown, LogOut, AlertTriangle, BookOpen, Timer, BarChart3, Headset, Activity, Palette, Menu, PanelLeftClose, PanelLeftOpen, Sparkles, Bot,
 } from 'lucide-react'
 import { LATEST_CHANGE, readSeenChange, SEEN_EVENT } from '../changelog'
 import { type ProjectTarget } from '../lib/projectTarget'
@@ -65,6 +65,10 @@ function useUnseenChanges(): boolean {
 const readWaitingSupport = (target: ProjectTarget) =>
   callAdmin<{ counts?: { open?: number } }>(target, 'support.list', { limit: 1, offset: 0 })
     .then((d) => (typeof d.counts?.open === 'number' ? d.counts.open : null))
+
+/** AI 가 올린 승인 대기 수 — AI 승인 대기 메뉴. */
+const readAiPending = (target: ProjectTarget) =>
+  callAdmin<number>(target, 'aiPending.getCount').then((n) => (typeof n === 'number' ? n : null))
 
 /** 지급이 막힌 아이템 수(필드 없음·형식 다름) — 아이템 카탈로그 메뉴. */
 const readBrokenItems = (target: ProjectTarget) =>
@@ -277,6 +281,7 @@ export function Layout({
 
   const waitingSupport = usePolledCount(target, location.pathname, readWaitingSupport)
   const brokenItems = usePolledCount(target, location.pathname, readBrokenItems)
+  const aiPending = usePolledCount(target, location.pathname, readAiPending)
   // 묶음 안 메뉴의 빨간 표시 — 묶음이 접혀 있으면 묶음 줄에 합계를 띄운다.
   const openReports = usePolledCount(target, location.pathname, readOpenReports)
   const badJobs = usePolledCount(target, location.pathname, readBadJobs)
@@ -386,6 +391,8 @@ export function Layout({
           <NavLinkRow to="/support" label="고객센터" icon={Headset} badge={waitingSupport ?? undefined} alert accent={accent} />
           <NavLinkRow to="/settings" label="설정" icon={SlidersHorizontal} accent={accent} />
           <NavLinkRow to="/schema-changes" label="변경 관리" icon={History} badge={pendingCount ?? undefined} accent={accent} />
+          {/* AI 연결이 올린 요청 — 쌓인 게 있을 때만 보인다(AI 를 안 쓰는 프로젝트는 메뉴가 늘지 않게). */}
+          {!!aiPending && <NavLinkRow to="/ai-pending" label="AI 승인 대기" icon={Bot} badge={aiPending} alert accent={accent} />}
           {/* 운영자 관리는 마스터만. 서버도 같은 조건으로 다시 막는다. */}
           <NavLinkRow to="/operators" label="운영자 관리" icon={UserCog} accent={accent} />
           {__MOCK__ && <NavLinkRow to="/design-sample" label="부품 모음" icon={Palette} accent={accent} />}

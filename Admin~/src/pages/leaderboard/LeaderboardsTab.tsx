@@ -1,3 +1,4 @@
+import { Select } from '../../components/ui/Select'
 import { useState, useEffect, useCallback, type ChangeEvent } from 'react'
 import { Plus, Trash2, RotateCw, Pencil, Loader2 } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
@@ -242,6 +243,7 @@ export default function LeaderboardsTab({
     const v = e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value
     setForm((prev) => ({ ...prev, [key]: v } as FormState))
   }
+  const setPick = (key: keyof FormState) => (v: string) => setForm((prev) => ({ ...prev, [key]: v } as FormState))
 
   const codeValid = editCode !== null || CODE_PATTERN.test(form.code.trim())
   const nameValid = form.displayName.trim().length > 0
@@ -475,28 +477,28 @@ export default function LeaderboardsTab({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className={lbl}>집계 범위</label>
-                  <select value={form.scope} onChange={setF('scope')} className={inputCls + ' w-full'}>
+                  <Select value={form.scope} onChange={setPick('scope')} className="w-full">
                     <option value="global">전체 통합</option>
                     <option value="server">서버별</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
                   <label className={lbl}>점수 기록 방식</label>
-                  <select value={form.recordType} onChange={setF('recordType')} className={inputCls + ' w-full'}>
+                  <Select value={form.recordType} onChange={setPick('recordType')} className="w-full">
                     <option value="highest">최고</option>
                     <option value="lowest">최저</option>
                     <option value="last">최신</option>
                     <option value="sum">누적</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
                   <label className={lbl}>순위 정렬</label>
-                  <select value={form.sortType} onChange={setF('sortType')} className={inputCls + ' w-full'}>
+                  <Select value={form.sortType} onChange={setPick('sortType')} className="w-full">
                     <option value="desc">높은 순</option>
                     <option value="asc">낮은 순</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 
@@ -505,13 +507,13 @@ export default function LeaderboardsTab({
                 <div className={`grid grid-cols-1 gap-4 ${form.rotation === 'custom' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                   <div>
                     <label className={lbl}>초기화 주기</label>
-                    <select value={form.rotation} onChange={setF('rotation')} className={inputCls + ' w-full'}>
+                    <Select value={form.rotation} onChange={setPick('rotation')} className="w-full">
                       <option value="none">없음</option>
                       <option value="daily">일간</option>
                       <option value="weekly">주간</option>
                       <option value="monthly">월간</option>
                       <option value="custom">직접 지정</option>
-                    </select>
+                    </Select>
                   </div>
 
                   {form.rotation === 'custom' && (
@@ -539,22 +541,22 @@ export default function LeaderboardsTab({
                   {form.rotation === 'weekly' && (
                     <div>
                       <label className={lbl}>기준 요일</label>
-                      <select value={form.anchorWeekday} onChange={setF('anchorWeekday')} className={inputCls + ' w-full'}>
+                      <Select value={form.anchorWeekday} onChange={setPick('anchorWeekday')} className="w-full">
                         {WEEKDAYS.map((w, i) => (
                           <option key={i} value={String(i)}>{w}요일</option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   )}
 
                   {form.rotation === 'monthly' && (
                     <div>
                       <label className={lbl}>기준 날짜</label>
-                      <select value={form.anchorDay} onChange={setF('anchorDay')} className={inputCls + ' w-full'}>
+                      <Select value={form.anchorDay} onChange={setPick('anchorDay')} className="w-full">
                         {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                           <option key={d} value={String(d)}>{d}일</option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   )}
 

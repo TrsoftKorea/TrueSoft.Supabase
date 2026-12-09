@@ -1,3 +1,4 @@
+import { Select } from '../../components/ui/Select'
 import { useEffect, useMemo, useState, useCallback } from 'react'
 import { Plus, Pencil, Trash2, Search } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
@@ -162,11 +163,11 @@ function DefaultValueInput({ type, value, onChange }: { type: CSharpType; value:
 
   if (type === 'bool') {
     return (
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} w-full`}>
+      <Select value={value} onChange={(v) => onChange(v)} className="w-full">
         {value === '' && <option value="" disabled>선택 안 함</option>}
         <option value="true">참</option>
         <option value="false">거짓</option>
-      </select>
+      </Select>
     )
   }
   if (isIntegerType(type) || isDecimalType(type)) {
@@ -408,14 +409,14 @@ function EditColumnModal({
             <>
               <div>
                 <label className="block text-xs text-neutral-500 mb-1">구조</label>
-                <select
+                <Select
                   value={spec?.shape ?? ''}
-                  onChange={(e) => setSpec(isShape(e.target.value) ? reshape(spec, e.target.value) : null)}
-                  className={inputCls + ' w-full'}
+                  onChange={(v) => setSpec(isShape(v) ? reshape(spec, v) : null)}
+                  className="w-full"
                 >
                   {!initialType && <option value="">정하지 않음</option>}
                   {SHAPES.map((s) => <option key={s.value} value={s.value}>{fieldTypeLabel(s.code)}</option>)}
-                </select>
+                </Select>
               </div>
               {spec && <CollectionTypeFields spec={spec} onChange={setSpec} />}
               {typeChanged && (
@@ -531,14 +532,14 @@ function AddColumnModal({
           </div>
           <div>
             <label className="block text-xs text-neutral-500 mb-1">타입</label>
-            <select
+            <Select
               value={kind}
-              onChange={(e) => handleKindChange(e.target.value)}
-              className={inputCls + ' w-full'}
+              onChange={(v) => handleKindChange(v)}
+              className="w-full"
             >
               {SCALAR_TYPES.map((t) => <option key={t} value={t}>{fieldTypeLabel(t)}</option>)}
               {SHAPES.map((s) => <option key={s.value} value={s.value}>{fieldTypeLabel(s.code)}</option>)}
-            </select>
+            </Select>
           </div>
           {collection && spec && <CollectionTypeFields spec={spec} onChange={setSpec} />}
           <div>

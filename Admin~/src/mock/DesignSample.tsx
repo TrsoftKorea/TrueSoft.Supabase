@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Check, ChevronUp, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { CardHeader, FormCard, GroupBox, GroupTable, WhiteCard } from '../components/ui/Card'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Tabs } from '../components/ui/Tabs'
@@ -8,7 +8,7 @@ import { Segmented } from '../components/ui/Segmented'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { Button, ButtonLink } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
-import { Select } from '../components/ui/Select'
+import { MultiSelect, Select } from '../components/ui/Select'
 import { IconButton, IconButtonGap } from '../components/ui/IconButton'
 import { CopyValue } from '../components/ui/CopyValue'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
@@ -86,11 +86,22 @@ function Sample({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
+const SERVER_OPTIONS = [
+  { value: 's1', label: '서버 1' },
+  { value: 'asia', label: '아시아 서버' },
+  { value: 'eu', label: '유럽 서버' },
+  { value: 'na', label: '북미 서버' },
+]
+const FIELD_OPTIONS = ['gold', 'level', 'inventory', 'potions', 'stage_clears', 'heroes', 'crops'].map((f) => ({ value: f, label: f }))
+
 export default function DesignSample() {
   const [tab, setTab] = useState<'values' | 'card' | 'table'>('values')
   const [sub, setSub] = useState<'a' | 'b'>('a')
   const [seg, setSeg] = useState<'day' | 'week' | 'month'>('week')
   const [on, setOn] = useState(true)
+  const [server, setServer] = useState('asia')
+  const [lang, setLang] = useState('ko')
+  const [picks, setPicks] = useState<string[]>(['gold', 'level'])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
   const [edit, setEdit] = useState(false)
@@ -187,33 +198,14 @@ export default function DesignSample() {
             </Sample>
             <Sample name="Select">
               <div className="flex flex-wrap items-center gap-3">
-                <Select className="w-48" defaultValue="b"><option value="a">서버 1</option><option value="b">아시아 서버</option></Select>
-                <Select size="compact" className="w-32" defaultValue="ko"><option value="ko">한국어</option><option value="en">English</option></Select>
-                <Select className="w-40" disabled defaultValue="a"><option value="a">고를 수 없음</option></Select>
+                <Select className="w-48" value={server} onChange={setServer} options={SERVER_OPTIONS} />
+                <Select size="compact" className="w-32" value={lang} onChange={setLang}><option value="ko">한국어</option><option value="en">English</option></Select>
+                <Select className="w-40" disabled value="a" onChange={() => {}}><option value="a">고를 수 없음</option></Select>
                 <input className={inputCls + ' w-40'} defaultValue="입력칸과 나란히" />
               </div>
             </Sample>
-            <Sample name="Select 펼친 목록 시안">
-              {/* 시안 — 아직 부품이 아니다. 브라우저 기본 목록 대신 직접 그릴 때의 모습. */}
-              <div className="flex flex-wrap items-start gap-6 pb-2">
-                <div className="w-56">
-                  <div className="h-9 pl-3 pr-2.5 flex items-center justify-between rounded-md border border-brand ring-2 ring-brand/30 bg-white text-sm text-neutral-900">
-                    아시아 서버<ChevronUp className="w-4 h-4 text-neutral-500" />
-                  </div>
-                  <div className="mt-1 rounded-md border border-neutral-200 bg-white shadow-lg py-1 text-sm">
-                    {['서버 1', '아시아 서버', '유럽 서버', '북미 서버'].map((o, i) => (
-                      <div key={o} className={['flex items-center justify-between px-3 h-9',
-                        i === 1 ? 'bg-brand-soft text-brand font-medium' : i === 2 ? 'bg-neutral-100 text-neutral-900' : 'text-neutral-700'].join(' ')}>
-                        {o}{i === 1 && <Check className="w-4 h-4" />}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="text-xs text-neutral-500 space-y-1 pt-2">
-                  <div>고른 값 — 옅은 파란 바탕 + 체크</div>
-                  <div>마우스를 올린 줄 — 옅은 회색 바탕</div>
-                </div>
-              </div>
+            <Sample name="MultiSelect">
+              <MultiSelect className="w-80" values={picks} onChange={setPicks} options={FIELD_OPTIONS} empty="맞는 필드 없음" />
             </Sample>
             <Sample name="Tag onRemove">
               <div className="flex gap-1.5"><Tag onRemove={() => {}} removeLabel="용사김 빼기">용사김</Tag><Tag onRemove={() => {}}>마법사이</Tag></div>
@@ -302,7 +294,7 @@ export default function DesignSample() {
                 <input className={inputCls + ' w-full'} defaultValue="새 시즌 보상" />
               </FormField>
               <FormField label="고르기">
-                <Select className="w-full" defaultValue="b"><option value="a">서버 1</option><option value="b">서버 2</option></Select>
+                <Select className="w-full" value={server} onChange={setServer} options={SERVER_OPTIONS} />
               </FormField>
               <FormField label="본문">
                 <textarea className={areaCls + ' w-full'} rows={3} defaultValue="여러 줄 입력칸입니다." />

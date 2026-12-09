@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { MultiSelect } from '../components/ui/Select'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
@@ -10,6 +11,7 @@ import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { formatDateTime, diffPairs, diffSummary, formatTotal } from '../components/ui/format'
 import { Pairs } from '../components/ui/Pairs'
+import { Tag } from '../components/ui/StatusText'
 import { Button } from '../components/ui/Button'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { AccountIdCell, PlayerFilterChip, PlayerLink, playerLabel, useFilterPlayer, useOnChange } from '../components/ui/PlayerLink'
@@ -28,8 +30,9 @@ export default function DataLogs({
   const filter = useFilterPlayer()
   const [playerInput, setPlayerInput] = useState('')
   const [player, setPlayer] = useState('')
-  const [sourceInput, setSourceInput] = useState('')
-  const [source, setSource] = useState('')
+  // 바뀐 필드로 거르기 — 고른 필드 중 하나라도 바뀐 기록만 보인다. 고르거나 빼면 바로 다시 찾는다.
+  const [columns, setColumns] = useState<string[]>([])
+  const [fields, setFields] = useState<string[]>([])
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
@@ -57,7 +60,7 @@ export default function DataLogs({
     setFailed(false)
     try {
       const res = await callAdmin<LogData>(target, 'dataLogs.list', {
-        accountId: filter.accountId || null, search: filter.accountId ? '' : player, source, startDate: dateFrom || null, endDate: dateTo || null, page,
+        accountId: filter.accountId || null, search: filter.accountId ? '' : player, fields, startDate: dateFrom || null, endDate: dateTo || null, page,
       })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
@@ -68,20 +71,37 @@ export default function DataLogs({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, filter.accountId, player, source, dateFrom, dateTo, page, report])
+  }, [target, filter.accountId, player, fields, dateFrom, dateTo, page, report])
 
   useEffect(() => { void load() }, [load])
+
+  // 필드 목록은 고르기 칸의 후보다 — 못 받으면 후보가 비고 나머지 거르기는 그대로 쓴다.
+  useEffect(() => {
+    let alive = true
+    callAdmin<{ column_name: string }[]>(target, 'userData.columns')
+      .then((cols) => { if (alive) setColumns(cols.map((c) => c.column_name)) })
+      .catch(() => { if (alive) setColumns([]) })
+    return () => { alive = false }
+  }, [target])
+
+  const fieldOptions = useMemo(() => columns.map((c) => ({ value: c, label: c })), [columns])
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
   const pageSize = data?.pageSize ?? 30
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
-  const submitSearch = () => { setPlayer(playerInput.trim()); setSource(sourceInput.trim()); setPage(1) }
+  const submitSearch = () => { setPlayer(playerInput.trim()); setPage(1) }
   const resetSearch = () => {
-    setPlayerInput(''); setPlayer(''); setSourceInput(''); setSource(''); setDateFrom(''); setDateTo(''); setPage(1)
+    setPlayerInput(''); setPlayer(''); setFields([]); setDateFrom(''); setDateTo(''); setPage(1)
     filter.clear()
   }
+  const picked = new Set(fields)
+  // 고른 필드를 앞에 두고 표시를 붙인다 — 긴 글 칸은 뒤가 "…"로 잘려 뒤에 있으면 안 보인다.
+  const diffItems = (diff: Record<string, unknown>) =>
+    diffPairs(diff)
+      .sort((a, b) => Number(picked.has(b.label)) - Number(picked.has(a.label)))
+      .map((p) => (picked.has(p.label) ? { ...p, label: <Tag tone="brand">{p.label}</Tag> } : p))
   const clearPlayer = () => { filter.clear(); setPage(1) }
 
   return (
@@ -127,12 +147,13 @@ export default function DataLogs({
               />
             </FilterField>
           )}
-          <FilterField label="출처">
-            <input
-              value={sourceInput}
-              onChange={(e) => setSourceInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submitSearch()}
-              className={inputCls + ' w-48'}
+          <FilterField label="바뀐 필드" className="w-full sm:w-72">
+            <MultiSelect
+              values={fields}
+              onChange={(v) => { setFields(v); setPage(1) }}
+              options={fieldOptions}
+              empty="맞는 필드 없음"
+              aria-label="바뀐 필드"
             />
           </FilterField>
           <SearchActions onSearch={submitSearch} onReset={resetSearch} loading={loading} />
@@ -150,7 +171,7 @@ export default function DataLogs({
           { key: 'player', header: '플레이어', kind: 'name', cell: (r) => <PlayerLink accountId={r.account_id} name={r.display_name} /> },
           { key: 'account', header: '계정 ID', kind: 'name', cell: (r) => <AccountIdCell accountId={r.account_id} /> },
           { key: 'source', header: '출처', kind: 'name', cell: (r) => r.source },
-          { key: 'diff', header: '바뀌기 전 값', kind: 'text', full: (r) => diffSummary(r.diff), cell: (r) => { const p = diffPairs(r.diff); return p.length ? <Pairs items={p} /> : null } },
+          { key: 'diff', header: '바뀌기 전 값', kind: 'text', full: (r) => diffSummary(r.diff), cell: (r) => { const p = diffItems(r.diff); return p.length ? <Pairs items={p} /> : null } },
           { key: 'actions', header: '', kind: 'actions', cell: (r) => <Button variant="outline" size="sm" onClick={() => setRestoreRow(r)}>되돌리기</Button> },
         ]}
         rows={rows}

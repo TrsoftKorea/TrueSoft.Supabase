@@ -1,10 +1,10 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, Plus, RotateCcw, Trash2, UserMinus } from 'lucide-react'
 import { callAdmin, callHub, NotAuthenticatedError } from '../lib/api'
 import { getHubToken } from '../lib/googleAuth'
 import { type ProjectTarget } from '../lib/projectTarget'
 import { projectName } from '../lib/projectLook'
-import { inputCls } from '../components/ui/Input'
 import { PageHeader } from '../components/ui/PageHeader'
 import { RefreshButton } from '../components/ui/FilterBar'
 import { TableCard, type Column } from '../components/ui/DataTable'
@@ -235,17 +235,16 @@ export default function Operators({
         >
           <label className="flex flex-col gap-1">
             <span className="text-xs font-medium text-neutral-500">트루베이스 구성원</span>
-            <select
+            <Select
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(v) => setEmail(v)}
               disabled={!Array.isArray(members) || candidates.length === 0}
-              className={inputCls + ' w-full'}
+              className="w-full"
             >
-              <option value="" />
               {candidates.map((m) => (
                 <option key={m.email} value={m.email}>{m.display_name ? `${m.display_name}, ${m.email}` : m.email}</option>
               ))}
-            </select>
+            </Select>
           </label>
           {members === 'expired' ? (
             <p className="mt-2 text-xs text-red-600">트루베이스 로그인이 만료됐습니다. 다시 로그인해 주세요.</p>

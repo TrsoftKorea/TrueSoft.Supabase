@@ -760,6 +760,49 @@ const SAVE_VALUES = { gold: 5200, level: 12, inventory: { gem: 50 } }
 const SAVE_DEFAULTS = { gold: 0, level: 1, inventory: null }
 const resetAccounts = new Set<string>()
 
+let mockAiConnections = [
+  { id: 'g1', client_name: 'Claude', created_at: addDays(kstToday(), -3) + 'T14:20:00+09:00', last_used_at: addDays(kstToday(), 0) + 'T10:05:00+09:00' },
+  { id: 'g2', client_name: 'Claude Code', created_at: addDays(kstToday(), -1) + 'T09:00:00+09:00', last_used_at: null as string | null },
+]
+
+// AI 승인 대기 — 대기 셋(우편·데이터 수정·쿠폰)과 처리된 둘. 플레이어 a9 의 지금 값은 플레이어 데이터 가짜 값과 같다.
+type MockPending = {
+  id: number; action: string; params: Record<string, unknown>; snapshot: Record<string, unknown> | null; requested_by: string
+  requested_at: string; status: 'pending' | 'running' | 'approved' | 'rejected' | 'failed'; decided_by: string | null; decided_at: string | null
+  result: unknown; error: string | null
+}
+const pendingRow = (o: Partial<MockPending> & Pick<MockPending, 'id' | 'action' | 'params'>): MockPending => ({
+  snapshot: null, requested_by: MOCK_EMAIL, requested_at: addDays(kstToday(), 0) + 'T10:00:00+09:00', status: 'pending',
+  decided_by: null, decided_at: null, result: null, error: null, ...o,
+})
+const mockAiPending: MockPending[] = [
+  pendingRow({
+    id: 5, action: 'mails.send', requested_at: addDays(kstToday(), 0) + 'T11:20:00+09:00',
+    params: { mode: 'server', serverId: 'GLOBAL', title: '점검 보상', items: [{ key: 'gem', count: 100 }], push: true, expiresAt: addDays(kstToday(), 7) + 'T23:59:00+09:00' },
+  }),
+  pendingRow({
+    id: 4, action: 'userData.update', requested_at: addDays(kstToday(), 0) + 'T10:42:00+09:00',
+    params: { accountId: 'a9', patch: { gold: 10000, level: 12 } }, snapshot: { accountId: 'a9', before: { gold: 4800, level: 11 } },
+  }),
+  pendingRow({
+    id: 3, action: 'coupons.create', requested_at: addDays(kstToday(), 0) + 'T09:15:00+09:00',
+    params: { kind: 'keyword', title: '주말 이벤트', code: 'WEEKEND', items: [{ key: 'gold', count: 5000 }] },
+  }),
+  pendingRow({
+    id: 6, action: 'mails.send', status: 'running', decided_by: MOCK_EMAIL, decided_at: addDays(kstToday(), -1) + 'T19:00:00+09:00',
+    requested_at: addDays(kstToday(), -1) + 'T18:50:00+09:00', params: { mode: 'all', title: '사과 보상', items: [{ key: 'gem', count: 50 }] },
+  }),
+  pendingRow({
+    id: 2, action: 'chat.notice', status: 'approved', decided_by: MOCK_EMAIL, decided_at: addDays(kstToday(), -1) + 'T18:02:00+09:00',
+    requested_at: addDays(kstToday(), -1) + 'T18:00:00+09:00', params: { channelId: 'c1', content: '오늘 저녁 8시 점검이 있습니다.' },
+  }),
+  pendingRow({
+    id: 1, action: 'userData.update', status: 'failed', decided_by: MOCK_EMAIL, decided_at: addDays(kstToday(), -2) + 'T15:10:00+09:00',
+    requested_at: addDays(kstToday(), -2) + 'T15:00:00+09:00', params: { accountId: 'a8', patch: { gold: 300 } },
+    snapshot: { accountId: 'a8', before: { gold: 120 } }, error: '요청한 뒤 값이 바뀌어 실행하지 않았습니다: gold',
+  }),
+]
+
 let mockInvites: {
   email: string; display_name: string; invited_by: string | null; invited_at: string; has_password: boolean; must_change: boolean
 }[] = [
@@ -1072,6 +1115,12 @@ const HANDLERS: Record<string, Handler> = {
     mockInvites = mockInvites.filter((i) => i.email !== p['email'])
     return null
   },
+  // AI 연결 — 내 연결 목록·끊기.
+  'hub.ai.connections.list': () => mockAiConnections,
+  'hub.ai.connections.revoke': (_t, p) => {
+    mockAiConnections = mockAiConnections.filter((c) => c.id !== p['id'])
+    return null
+  },
   'project.getConnection': (target) => ({
     url: `https://${target}-mock.supabase.co`,
     publishableKey: `sb_publishable_${target}_mock`,
@@ -1212,6 +1261,11 @@ const HANDLERS: Record<string, Handler> = {
     ].map((r) => ({ ...r, display_name: playerNameOf(r.account_id) }))
       .filter((r) => !p['accountId'] || r.account_id === p['accountId'])
       .filter((r) => !search || r.account_id.startsWith(search) || (r.display_name ?? '').includes(search))
+      // 바뀐 필드 — 고른 필드 중 하나라도 diff 에 키가 있는 기록(admin-api 와 같은 뜻).
+      .filter((r) => {
+        const fields = Array.isArray(p['fields']) ? (p['fields'] as string[]) : []
+        return fields.length === 0 || fields.some((f) => Object.hasOwn(r.diff, f))
+      })
     return { rows, total: rows.length, pageSize: 30 }
   },
   'chat.channels': () => ({
@@ -1279,13 +1333,33 @@ const HANDLERS: Record<string, Handler> = {
       open_until: (p['batchId'] ?? 'b1') === 'b1' ? addDays(kstToday(), 2) + 'T00:00:00+09:00' : null, recalled_at: null, recalled_count: 0 },
     stats: { claimed_count: 1, deleted_count: 0, unclaimed_count: 1 },
   }),
-  'audit.list': () => {
+  'aiPending.list': (_t, p) => {
+    const rows = mockAiPending.filter((r) => !p['status'] || r.status === p['status'])
+    return { rows, total: rows.length, pageSize: 30 }
+  },
+  'aiPending.getCount': () => mockAiPending.filter((r) => r.status === 'pending').length,
+  'aiPending.get': (_t, p) => mockAiPending.find((r) => r.id === Number(p['id'])) ?? null,
+  'aiPending.approve': (_t, p) => {
+    const r = mockAiPending.find((x) => x.id === Number(p['id']) && x.status === 'pending')
+    if (!r) throw new Error('이미 처리된 요청입니다. 목록을 새로 고쳐 주세요.')
+    Object.assign(r, { status: 'approved', decided_by: MOCK_EMAIL, decided_at: new Date().toISOString() })
+    return null
+  },
+  'aiPending.reject': (_t, p) => {
+    const r = mockAiPending.find((x) => x.id === Number(p['id']) && x.status === 'pending')
+    if (!r) throw new Error('이미 처리된 요청입니다. 목록을 새로 고쳐 주세요.')
+    Object.assign(r, { status: 'rejected', decided_by: MOCK_EMAIL, decided_at: new Date().toISOString() })
+    return null
+  },
+  'audit.list': (_t, p) => {
     const at = (d: number, t: string) => addDays(kstToday(), d) + `T${t}+09:00`
-    const rows = [
-      { id: 3, email: MOCK_EMAIL, action: 'mails.send', params: { title: '점검 보상', targetMode: 'all' }, created_at: at(-1, '12:00:00') },
-      { id: 2, email: MOCK_EMAIL, action: 'players.ban', params: { accountId: 'a2', reason: '부정 결제 의심', minutes: 1440 }, created_at: at(-2, '18:42:00') },
-      { id: 1, email: 'operator@example.com', action: 'coupons.create', params: { title: '오픈 기념', code: 'WELCOME2026' }, created_at: at(-4, '10:15:00') },
+    const all = [
+      { id: 4, email: MOCK_EMAIL, action: 'game.settingsUpdate', params: { withdrawalDelayDays: 14 }, created_at: at(0, '10:05:00'), via: 'ai' },
+      { id: 3, email: MOCK_EMAIL, action: 'mails.send', params: { title: '점검 보상', targetMode: 'all' }, created_at: at(-1, '12:00:00'), via: null },
+      { id: 2, email: MOCK_EMAIL, action: 'players.ban', params: { accountId: 'a2', reason: '부정 결제 의심', minutes: 1440 }, created_at: at(-2, '18:42:00'), via: null },
+      { id: 1, email: 'operator@example.com', action: 'coupons.create', params: { title: '오픈 기념', code: 'WELCOME2026' }, created_at: at(-4, '10:15:00'), via: null },
     ]
+    const rows = p['via'] === 'ai' ? all.filter((r) => r.via === 'ai') : p['via'] === 'console' ? all.filter((r) => r.via !== 'ai') : all
     return { rows, total: rows.length, pageSize: 20 }
   },
   'matchLobby.list': () => {

@@ -1,3 +1,4 @@
+import { Select } from '../../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
@@ -7,7 +8,6 @@ import { StatusText, type Tone } from '../../components/ui/StatusText'
 import { PlayerLink } from '../../components/ui/PlayerLink'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
 import { formatDateTime, formatTotal } from '../../components/ui/format'
-import { inputCls } from '../../components/ui/Input'
 import { RefreshButton } from '../../components/ui/FilterBar'
 
 type Status = 'verified' | 'pending' | 'solo' | 'mismatch'
@@ -87,14 +87,14 @@ export default function MatchRecordsTab({
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <div className="flex items-center gap-2">
-        <select
-          className={inputCls}
+        <Select
+          className="w-44"
           value={gameCode}
-          onChange={(e) => { setGameCode(e.target.value); setPage(1) }}
+          onChange={(v) => { setGameCode(v); setPage(1) }}
         >
           <option value="">모든 게임 코드</option>
           {codeOptions.map((c) => (<option key={c} value={c}>{c}</option>))}
-        </select>
+        </Select>
         <RefreshButton onClick={() => void load()} loading={loading} />
       </div>
 

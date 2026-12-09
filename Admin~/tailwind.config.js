@@ -9,6 +9,14 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // 기본 글꼴 — 프리텐다드(글꼴 파일은 src/theme.css 가 불러온다). 받기 전·없는 글자는 기기 기본 글꼴로.
+      fontFamily: {
+        sans: [
+          '"Pretendard Variable"', 'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', '"Helvetica Neue"',
+          '"Segoe UI"', '"Apple SD Gothic Neo"', '"Noto Sans KR"', '"Malgun Gothic"', '"Apple Color Emoji"', '"Segoe UI Emoji"',
+          '"Segoe UI Symbol"', 'sans-serif',
+        ],
+      },
       colors: {
         neutral: themed('neutral'),
         red: themed('red'),

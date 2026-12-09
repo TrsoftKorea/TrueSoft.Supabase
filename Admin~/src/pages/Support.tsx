@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, Copy, GripVertical, Loader2, Pencil, Plus, RotateCcw, Send, Trash2, UserRound, XCircle } from 'lucide-react'
@@ -230,10 +231,10 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
             <Segmented value={status} onChange={(v) => { setStatus(v); setPage(1) }} options={statusOptions} />
           </FilterField>
           <FilterField label="분류">
-            <select className={`${inputCls} w-36`} value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setPage(1) }}>
+            <Select className="w-36" value={categoryId} onChange={(v) => { setCategoryId(v); setPage(1) }}>
               <option value="">전체</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </Select>
           </FilterField>
           {filter.accountId ? (
             <FilterField label="플레이어">
@@ -634,10 +635,10 @@ function FaqsTab({ target, report }: { target: ProjectTarget; report: (e: unknow
           <div className="space-y-4">
             <div className="space-y-1">
               <label className="block text-sm font-medium text-neutral-800">분류</label>
-              <select className={`${inputCls} w-48`} value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+              <Select className="w-48" value={draft.categoryId} onChange={(v) => setDraft({ ...draft, categoryId: v })}>
                 <option value="">전체</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              </Select>
               <p className="text-xs text-neutral-500">문의할 때 이 분류를 고른 플레이어에게 먼저 보입니다. 전체면 첫 화면에만 보입니다.</p>
             </div>
             <div className="space-y-1">

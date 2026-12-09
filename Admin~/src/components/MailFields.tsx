@@ -1,3 +1,4 @@
+import { Select } from '../components/ui/Select'
 import { FormField } from './ui/FormField'
 import { Plus, X } from 'lucide-react'
 import { Button } from './ui/Button'
@@ -49,10 +50,10 @@ export function LangRowsField({ rows, onChange, defaultLang }: { rows: LangRow[]
       {rows.map((r, i) => (
         <div key={i} className="border border-neutral-200 rounded-md p-2.5 space-y-2 bg-neutral-50/50">
           <div className="flex items-center gap-2">
-            <div className="w-28"><select value={r.lang} onChange={(e) => set(i, { lang: e.target.value })} className={inputCls + ' w-full'}>
+            <div className="w-28"><Select value={r.lang} onChange={(v) => set(i, { lang: v })} className="w-full">
               {pickableLangs(defaultLang, rows.filter((_, j) => j !== i).map((x) => x.lang), r.lang)
                 .map((l) => (<option key={l} value={l}>{langLabel(l)}</option>))}
-            </select></div>
+            </Select></div>
             <div className="flex-1" />
             <IconButton icon={X} label="이 언어 삭제" tone="danger" onClick={() => onChange(rows.filter((_, j) => j !== i))} />
           </div>
@@ -80,9 +81,9 @@ export function ItemRowsField({ items, onChange, catalog, emptyText }: {
       {items.map((it, i) => (
         <div key={i} className="space-y-1">
           <div className="flex items-center gap-2">
-            <select value={it.key} onChange={(e) => set(i, { key: e.target.value })} className={inputCls + ' flex-1 min-w-0'}>
+            <Select value={it.key} onChange={(v) => set(i, { key: v })} className="flex-1 min-w-0">
               {catalog.map((c) => (<option key={c.key} value={c.key}>{c.display_name || c.key}</option>))}
-            </select>
+            </Select>
             <input type="number" min={1} value={it.count} onChange={(e) => set(i, { count: Number(e.target.value) })} className={inputCls + ' w-24'} />
             <IconButton icon={X} label="이 보상 삭제" tone="danger" onClick={() => onChange(items.filter((_, j) => j !== i))} />
           </div>
