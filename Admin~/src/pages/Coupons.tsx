@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Pencil, Trash2, Loader2, List, Download } from 'lucide-react'
+import { Plus, Pencil, Trash2, Loader2, Download } from 'lucide-react'
+import { CopyValue } from '../components/ui/CopyValue'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import { downloadCsv, todayStamp } from '../lib/csv'
 import type { ProjectTarget } from '../lib/projectTarget'
@@ -24,7 +25,7 @@ type GameItem = CatalogItem
 type CategoryRow = { key: string; display_name: string }
 
 // 쿠폰 종류 이름 — 고르는 칸과 목록 표가 같은 이름을 쓴다.
-const KIND_NAME: Record<'normal' | 'keyword', string> = { normal: '1회용 코드', keyword: '공용 코드' }
+const KIND_NAME: Record<'normal' | 'keyword', string> = { normal: '개별', keyword: '공용' }
 
 type Coupon = {
   id: string
@@ -47,10 +48,12 @@ type CodeRow = { code: string; redeemed_at: string | null; account_id: string | 
 
 const KEYWORD_RE = /^[A-Z0-9_-]+$/
 
-/** "12 / 100 (12%)". 1회용은 발급 수 대비, 공용은 최대 사용 횟수 대비. 공용 무제한도 같은 꼴로 "312 / 무제한". */
+/** 개별은 발급 수 대비 사용률 "12 / 100 (12%)", 공용은 사용 횟수 "312"(최대가 있으면 "87 / 100"). */
 function usageText(c: Coupon): string {
-  const cap = c.kind === 'keyword' ? c.max_uses : c.issued_count
-  if (cap == null) return `${formatCount(c.used_count)} / 무제한`
+  if (c.kind === 'keyword') {
+    return c.max_uses == null ? formatCount(c.used_count) : `${formatCount(c.used_count)} / ${formatCount(c.max_uses)}`
+  }
+  const cap = c.issued_count
   const rate = cap > 0 ? Math.round((c.used_count / cap) * 1000) / 10 : 0
   return `${formatCount(c.used_count)} / ${formatCount(cap)} (${rate}%)`
 }
@@ -77,6 +80,11 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
     })()
   }, [target, coupon.id, onUnauthenticated])
 
+  // 공용 코드는 코드 하나에 사용한 줄마다 한 줄이 붙는다.
+  const keyword = coupon.kind === 'keyword'
+  const listTotal = keyword ? coupon.used_count : coupon.issued_count
+  // 아무도 안 쓴 공용 코드는 서버가 빈 사용 줄 하나를 붙여 준다.
+  const shown = keyword ? rows.filter((r) => r.redeemed_at) : rows
   const [exporting, setExporting] = useState(false)
   // 내려받기 실패가 목록 자리를 덮지 않도록 목록 오류와 따로 둔다.
   const [exportError, setExportError] = useState('')
@@ -90,7 +98,7 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
         ['코드', '상태', '사용 시각', '유저 ID', '계정 ID'],
         all.map((r) => [
           r.code,
-          r.redeemed_at ? '사용함' : '사용하지 않음',
+          r.redeemed_at ? '사용됨' : '미사용',
           r.redeemed_at ? formatDateTime(r.redeemed_at) : '',
           r.user_id,
           r.account_id,
@@ -104,20 +112,21 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
 
   return (
     <EditDialog
-      title="발급 코드"
-      description={coupon.title}
+      title={coupon.title}
       size="xl"
       flush
       error={exportError ? `CSV를 다운로드하지 못했습니다. ${exportError}` : undefined}
       onClose={onClose}
-      actions={
+      actions={keyword ? (
+        <CopyValue value={coupon.code ?? ''} />
+      ) : (
         <Button size="sm" onClick={() => void exportCsv()} disabled={exporting || loading || rows.length === 0}>
           {exporting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}CSV 다운로드
         </Button>
-      }
-      footer={coupon.issued_count > 500 ? (
+      )}
+      footer={listTotal > 500 ? (
         <p className="mr-auto text-xs text-neutral-500">
-          코드 {coupon.issued_count.toLocaleString('ko-KR')}개 중 앞의 500개만 보입니다. 전체는 CSV로 다운로드하세요.
+          {coupon.kind === 'keyword' ? '사용 기록' : '코드'} {formatCount(listTotal)}개 중 앞의 500개만 보입니다. 전체는 CSV로 다운로드하세요.
         </p>
       ) : undefined}
     >
@@ -127,14 +136,17 @@ function CodesModal({ target, onUnauthenticated, coupon, onClose }: {
             <DataTable
               maxHeight="max-h-[60vh]"
               loading={loading}
-              emptyText="발급된 코드가 없습니다."
+              emptyText={keyword ? '사용 기록이 없습니다.' : '발급된 코드가 없습니다.'}
               columns={[
-                { key: 'code', header: '코드', kind: 'mono', cell: (r) => r.code },
-                { key: 'state', header: '상태', kind: 'status', cell: (r) => <StatusText tone={r.redeemed_at ? 'muted' : 'ok'}>{r.redeemed_at ? '사용됨' : '미사용'}</StatusText> },
+                // 공용은 코드가 하나고 줄마다 사용 기록이라 코드·상태 칸이 늘 같다.
+                ...(keyword ? [] : [
+                  { key: 'code', header: '코드', kind: 'mono', cell: (r) => <CopyValue value={r.code} /> },
+                  { key: 'state', header: '상태', kind: 'status', cell: (r) => <StatusText tone={r.redeemed_at ? 'muted' : 'ok'}>{r.redeemed_at ? '사용됨' : '미사용'}</StatusText> },
+                ] satisfies Column<CodeRow>[]),
                 { key: 'at', header: '사용 시각', kind: 'datetime', cell: (r) => (r.redeemed_at ? formatDateTime(r.redeemed_at) : null) },
                 { key: 'player', header: '플레이어', kind: 'name', cell: (r) => (r.redeemed_at ? <PlayerLink accountId={r.account_id} name={r.display_name} userId={r.user_id} /> : null) },
               ]}
-              rows={rows}
+              rows={shown}
               rowKey={(r, i) => `${r.code}-${i}`}
             />
           )}
@@ -220,7 +232,7 @@ function CouponModal({ target, onUnauthenticated, coupon, categories, catalog, o
           randomLen,
           quantity,
         })
-        const msg = kind === 'keyword' ? `발급 완료 — 코드 ${res.code}` : `발급 완료 — ${formatCount(res.issued)}개`
+        const msg = kind === 'keyword' ? `코드 ${res.code} 발급` : `코드 ${formatCount(res.issued)}개 발급`
         // 이 메시지가 서 있는 동안 발급 버튼은 계속 잠근다 — 닫히기 전 다시 누르면 한 번 더 발급된다.
         setIssuedMsg(msg)
         setTimeout(() => onSaved(`"${common.title}" 쿠폰 ${msg}`), 900)
@@ -435,25 +447,17 @@ export default function Coupons({
 
       <TableCard
         columns={[
-          { key: 'title', header: '제목', kind: 'text', cardTitle: true, cell: (c) => c.title },
-          { key: 'kind', header: '종류', kind: 'name', cell: (c) => KIND_NAME[c.kind] },
           {
-            key: 'code', header: '코드', kind: 'name', cell: (c) => c.kind === 'keyword'
-              ? <span className="font-mono text-[13px]">{c.code}</span>
-              : `코드 ${formatCount(c.issued_count)}개`,
+            key: 'title', header: '제목', kind: 'text', cardTitle: true,
+            cell: (c) => <Button variant="link" onClick={() => setCodesTarget(c)}>{c.title}</Button>,
           },
-          { key: 'usage', header: '사용률', kind: 'number', cell: (c) => usageText(c) },
+          { key: 'kind', header: '종류', kind: 'name', cell: (c) => KIND_NAME[c.kind] },
+          { key: 'usage', header: '사용', kind: 'number', cell: (c) => usageText(c) },
           { key: 'status', header: '상태', kind: 'status', cell: (c) => <StatusText tone={c.is_active ? 'ok' : 'muted'}>{c.is_active ? '활성' : '비활성'}</StatusText> },
           { key: 'expires', header: '사용 마감', kind: 'datetime', cell: (c) => (c.expires_at ? formatDateTime(c.expires_at) : '무기한') },
           {
             key: 'actions', header: '', kind: 'actions', cell: (c) => (
               <span className="inline-flex gap-1.5">
-                {/* 공용 코드는 볼 코드 목록이 없다 — 자리는 비워 두어 수정·삭제가 줄마다 같은 위치에 선다. */}
-                {c.kind === 'normal' ? (
-                  <button onClick={() => setCodesTarget(c)} title="코드 보기" aria-label="코드 보기" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700">
-                    <List className="w-3.5 h-3.5" />
-                  </button>
-                ) : <span className="w-7 h-7" aria-hidden />}
                 <button onClick={() => { setNotice(''); setEditTarget(c) }} title="수정" aria-label="수정" className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-neutral-100 text-neutral-400 hover:text-neutral-700">
                   <Pencil className="w-3.5 h-3.5" />
                 </button>

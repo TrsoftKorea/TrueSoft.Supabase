@@ -1451,10 +1451,19 @@ const HANDLERS: Record<string, Handler> = {
       code: null, issued_count: 200,
     },
   ],
-  'coupons.codes': () => [
+  // 공용 코드(c2)는 코드 하나에 사용한 줄마다 한 줄.
+  'coupons.codes': (_t, p) => p['id'] === 'c2' ? [
+    { code: 'WELCOME2026', redeemed_at: addDays(kstToday(), -2) + 'T20:15:00+09:00', account_id: 'a9', user_id: '1094471', display_name: '용사김' },
+    { code: 'WELCOME2026', redeemed_at: addDays(kstToday(), -4) + 'T09:30:00+09:00', account_id: 'a3', user_id: '1093320', display_name: '마법사' },
+  ] : [
     { code: 'A1B2-C3D4', redeemed_at: addDays(kstToday(), -2) + 'T20:15:00+09:00', account_id: 'a9', user_id: '1094471', display_name: '용사김' },
     { code: 'E5F6-G7H8', redeemed_at: addDays(kstToday(), -3) + 'T10:00:00+09:00', account_id: null, user_id: '109876543210987654321', display_name: null },
     { code: 'I9J0-K1L2', redeemed_at: null, account_id: null, user_id: null, display_name: null },
+    // 표만 스크롤되는지 보려고 안 쓴 코드를 더 붙인다.
+    ...Array.from({ length: 40 }, (_, i) => ({
+      code: `M${String(i).padStart(3, '0')}-${String(i * 37 % 1000).padStart(3, '0')}X`,
+      redeemed_at: null, account_id: null, user_id: null, display_name: null,
+    })),
   ],
   'matchRewards.list': () => [
     {

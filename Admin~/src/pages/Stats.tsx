@@ -284,13 +284,16 @@ const retentionStyle = (kept: number | null, size: number) => {
 const retentionText = (kept: number | null, size: number) =>
   kept === null ? null : `${(size > 0 ? (kept / size) * 100 : 0).toFixed(0)}%`
 
+const KEY_DAYS = [1, 3, 7, 14, 30]
+
 function RetentionTable({ offsets, cohorts }: { offsets: number[]; cohorts: Cohort[] }) {
   return (
     <DataTable
       columns={[
         { key: 'day', header: '가입일', kind: 'datetime', cell: (c: Cohort) => c.day },
         { key: 'size', header: '가입', kind: 'number', cell: (c: Cohort) => n(c.size) },
-        ...offsets.map((o, i) => ({
+        // 주요 날만 칸으로 둔다 — 서버가 주는 경과일 전부를 펼치면 노트북 폭을 넘는다.
+        ...offsets.map((o, i) => ({ o, i })).filter(({ o }) => KEY_DAYS.includes(o)).map(({ o, i }) => ({
           key: `d${o}`, header: `D${o}`, kind: 'number' as const,
           cell: (c: Cohort) => retentionText(c.kept[i] ?? null, c.size),
           cellStyle: (c: Cohort) => retentionStyle(c.kept[i] ?? null, c.size),

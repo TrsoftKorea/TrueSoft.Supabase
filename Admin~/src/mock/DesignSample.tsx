@@ -10,6 +10,7 @@ import { Button, ButtonLink } from '../components/ui/Button'
 import { FormField } from '../components/ui/FormField'
 import { Select } from '../components/ui/Select'
 import { IconButton, IconButtonGap } from '../components/ui/IconButton'
+import { CopyValue } from '../components/ui/CopyValue'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { Switch } from '../components/ui/Switch'
 import { CountBadge } from '../components/ui/CountBadge'
@@ -180,6 +181,9 @@ export default function DesignSample() {
                 <IconButton icon={X} label="취소" />
                 <IconButton icon={Pencil} label="수정" disabled />
               </div>
+            </Sample>
+            <Sample name="CopyValue">
+              <CopyValue value="WELCOME2026" />
             </Sample>
             <Sample name="Select">
               <div className="flex flex-wrap items-center gap-3">

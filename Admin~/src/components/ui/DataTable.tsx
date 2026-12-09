@@ -42,7 +42,7 @@ const HEAD: Record<ColumnKind, string> = {
   number: 'text-right',
   status: 'text-left',
   // 최소 폭은 머리 칸에 둔다(안쪽 글 상자에 두면 무시된다) — 창이 좁으면 이 칸이 "…"만 남기 전에 표가 옆으로 밀린다.
-  text: 'text-left w-full min-w-[16rem]',
+  text: 'text-left w-full min-w-48',
   actions: 'text-right',
 }
 
@@ -194,7 +194,31 @@ export function DataTable<T>({
   const [openKey, setOpenKey] = useState<string | null>(null)
   const tableRef = useRef<HTMLTableElement>(null)
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
-  const asCards = narrow && cards && !rowProps && !columns.some((c) => c.cellStyle)
+  const canCard = cards && !rowProps && !columns.some((c) => c.cellStyle)
+  // 휴대폰 폭이 아니어도 표가 자리보다 넓으면 좌우로 밀지 않고 카드로 바꾼다. 바꿀 때의 표 폭을 기억해
+  // 자리가 그만큼 넓어지면 다시 표로 돌아간다.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [needWidth, setNeedWidth] = useState(0)
+  const asCards = canCard && (narrow || needWidth > 0)
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!canCard || narrow || !box) return
+    const check = () => {
+      if (needWidth > 0) {
+        if (box.clientWidth >= needWidth) setNeedWidth(0)
+        return
+      }
+      const scroller = box.firstElementChild as HTMLElement | null
+      if (scroller && scroller.scrollWidth > scroller.clientWidth + 1) setNeedWidth(scroller.scrollWidth)
+    }
+    // 목록이 바뀐 직후엔 바로 잰다 — 크기 감시는 화면이 그려질 때만 알려 줘 늦을 수 있다.
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(check)
+    ro.observe(box)
+    if (tableRef.current) ro.observe(tableRef.current)
+    return () => ro.disconnect()
+  }, [canCard, narrow, needWidth, rows, loading])
 
   // 내용 폭 표는 한 번 넓어지면 줄지 않는다 — 쪽을 넘기거나 다시 불러올 때마다 이름 길이에 따라 카드 폭이
   // 흔들리지 않게(2026-11-10 실측: 이름 하나가 길어지자 942→982px). 화면을 다시 열면 처음부터 잰다.
@@ -217,15 +241,20 @@ export function DataTable<T>({
   const span = columns.length + (expand ? 1 : 0) + (sel ? 1 : 0)
   if (asCards) {
     return (
-      <CardList
-        columns={columns} rows={rows} rowKey={rowKey} loading={loading} failed={failed} emptyText={emptyText}
-        onRowClick={onRowClick} expand={expand} maxHeight={maxHeight} rowClassName={rowClassName}
-        openKey={openKey} setOpenKey={setOpenKey} sel={sel}
-      />
+      <div ref={boxRef} className="min-w-0">
+        <CardList
+          columns={columns} rows={rows} rowKey={rowKey} loading={loading} failed={failed} emptyText={emptyText}
+          onRowClick={onRowClick} expand={expand} maxHeight={maxHeight} rowClassName={rowClassName}
+          openKey={openKey} setOpenKey={setOpenKey} sel={sel}
+        />
+      </div>
     )
   }
   return (
-    <div className={maxHeight ? `overflow-auto ${maxHeight}` : 'overflow-x-auto'}>
+    <div ref={boxRef} className="min-w-0">
+    {/* 세로 스크롤바 자리를 미리 비워 둔다 — 안 그러면 목록이 다 온 뒤 생긴 스크롤바만큼 폭이 줄어,
+        그 전에 잰 표 폭(위 minWidth)이 넘쳐 좌우 스크롤이 생긴다. */}
+    <div className={maxHeight ? `overflow-auto [scrollbar-gutter:stable] ${maxHeight}` : 'overflow-x-auto'}>
       <table ref={tableRef} className={`min-w-full text-sm ${stretch ? 'w-full' : ''}`}>
         <thead className={`bg-neutral-50 text-xs text-neutral-500 ${maxHeight ? 'sticky top-0 z-10' : ''}`}>
           <tr>
@@ -286,6 +315,7 @@ export function DataTable<T>({
           })}
         </tbody>
       </table>
+    </div>
     </div>
   )
 }
