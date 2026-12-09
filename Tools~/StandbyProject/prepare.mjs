@@ -9,7 +9,7 @@
 // 모든 단계는 다시 돌려도 안전하다. 실패하면 그 자리에서 멈추고, 고친 뒤 처음부터 다시 돌리면 된다.
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   ROOT, FUNCTIONS_DIR, ADMIN_API, INSTALL_SQL, VERIFY_SQL, CLAUDE_MD, EMPTY,
   die, exitOnStop, cli, cliJson, failText, rowsOf, sqlFile as sql, sqlText, functionsOf,
@@ -18,7 +18,9 @@ import {
 exitOnStop()
 
 const DEPLOY_YML = join(ROOT, '.github', 'workflows', 'admin-deploy.yml')
-const BASE_GAMES = ['wxivrmvtpufeczltward', 'owumqjyctqhuyailqutd'] // 배포 설정에 따로 이름 붙은 두 게임
+// 콘솔·AI 연결 서버가 함께 읽는 프로젝트 목록(하나뿐인 원본). 새 프로젝트는 배열 끝에 { key: <ref>, url } 로 더한다.
+const PROJECTS_JSON = join(ROOT, 'Admin~', 'projects.json')
+const readProjects = () => JSON.parse(readFileSync(PROJECTS_JSON, 'utf8').replace(/^﻿/, ''))
 
 // ── 인자 ─────────────────────────────────────────────────────────────────────
 const argv = process.argv.slice(2)
@@ -86,7 +88,9 @@ if (!checkOnly) {
   for (const fn of sourceFunctions) {
     const dir = join(work, 'supabase', 'functions', fn)
     mkdirSync(dir, { recursive: true })
-    cpSync(fn === 'admin-api' ? ADMIN_API : join(FUNCTIONS_DIR, fn, 'index.ts'), join(dir, 'index.ts'))
+    // 콘솔 서버는 index.ts 가 같은 폴더의 다른 파일(AI 허용 목록 등)을 가져다 쓴다 — 폴더째 복사한다.
+    if (fn === 'admin-api') cpSync(dirname(ADMIN_API), dir, { recursive: true })
+    else cpSync(join(FUNCTIONS_DIR, fn, 'index.ts'), join(dir, 'index.ts'))
   }
   for (const fn of sourceFunctions) {
     const noVerify = refFunctions.get(fn) === false
@@ -99,16 +103,13 @@ if (!checkOnly) {
   const set = cli(['secrets', 'set', '--project-ref', ref, '--yes', `GOOGLE_CLIENT_ID=${googleClientId}`, `"ADMIN_EMAILS=${adminEmails}"`])
   if (!set.ok) die(`비밀값 넣기 실패\n${failText(set)}`)
 
-  step('5/6 콘솔 배포 설정에 주소 더하기')
+  step('5/6 콘솔 프로젝트 목록에 주소 더하기')
   // 배포에 몇 분 걸리는 사이 다른 작업이 이 파일을 고쳤을 수 있어 쓰기 직전에 읽는다.
-  const deployYml = readFileSync(DEPLOY_YML, 'utf8')
-  if (!deployYml.includes(url)) {
-    const line = deployYml.match(/^(\s*)VITE_MORE_PROJECT_URLS:\s*(.*)$/m)
-    const next = line
-      ? deployYml.replace(line[0], `${line[1]}VITE_MORE_PROJECT_URLS: ${[line[2].trim(), url].filter(Boolean).join(',')}`)
-      : deployYml.replace(/^(\s*)VITE_DEVILSLAYER_URL:.*$/m, (m, sp) => `${m}\n${sp}# 그 밖의 프로젝트(대기 프로젝트 포함). 쉼표로 나눈다 — Tools~/StandbyProject 가 더한다.\n${sp}VITE_MORE_PROJECT_URLS: ${url}`)
-    if (next === deployYml) die('admin-deploy.yml 에 주소를 넣을 자리를 못 찾았습니다.')
-    writeFileSync(DEPLOY_YML, next)
+  const list = readProjects()
+  if (!list.some((p) => p.url === url)) {
+    list.push({ key: ref, url })
+    const row = (p) => `  { ${Object.entries(p).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(', ')} }`
+    writeFileSync(PROJECTS_JSON, `[\n${list.map(row).join(',\n')}\n]\n`)
   }
 
   step('6/6 SQL 적용 대상 표에 더하기')
@@ -162,14 +163,14 @@ if (checkOnly && look && !look.active) check('로그인 기본 설정 반영', a
 else console.log(`   · 로그인 기본 설정 반영 — ${authText}${look?.active ? ' (운영 중이라 세지 않음)' : ' (관리 열쇠를 넣은 뒤 --check 로 확인)'}`)
 
 const url = `https://${ref}.supabase.co`
-check('콘솔 배포 설정에 주소', BASE_GAMES.includes(ref) || readFileSync(DEPLOY_YML, 'utf8').includes(url))
+check('콘솔 프로젝트 목록에 주소', readProjects().some((p) => p.url === url))
 check('SQL 적용 대상 표', readFileSync(CLAUDE_MD, 'utf8').includes(`\`${ref}\``))
 
 const passed = results.filter(Boolean).length
 console.log(`\n${results.length}개 중 ${passed}개 통과`)
 if (passed !== results.length) process.exitCode = 1
 else if (!checkOnly) {
-  console.log('\n남은 일: ① 바뀐 admin-deploy.yml·CLAUDE.md 를 게시 ② 마스터가 콘솔 "트루베이스 설정"에서 이 프로젝트의 관리 열쇠를 넣는다 ③ --check 로 로그인 기본 설정까지 반영됐는지 본다.')
+  console.log('\n남은 일: ① 바뀐 Admin~/projects.json·CLAUDE.md 를 게시 ② 마스터가 콘솔 "트루베이스 설정"에서 이 프로젝트의 관리 열쇠를 넣는다 ③ --check 로 로그인 기본 설정까지 반영됐는지 본다.')
 }
 
 function step(t) { console.log(`\n▶ ${t}`) }

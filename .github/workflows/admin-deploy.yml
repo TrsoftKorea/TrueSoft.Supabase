@@ -19,13 +19,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # 게임 목록 — 콘솔과 고객센터 페이지가 같이 쓴다(한쪽에만 넣으면 그쪽이 그 게임을 조용히 거절한다).
-    # Cloudflare 대시보드의 "환경 변수"는 여기선 안 먹는다 — 빌드가 여기(GitHub Actions)에서 일어나기 때문이다.
-    env:
-      VITE_DEFENCER_URL: https://wxivrmvtpufeczltward.supabase.co
-      VITE_DEVILSLAYER_URL: https://owumqjyctqhuyailqutd.supabase.co
-      # 그 밖의 프로젝트(대기 프로젝트 포함). 쉼표로 나눈다 — Tools~/StandbyProject 가 더한다.
-      VITE_MORE_PROJECT_URLS: https://cpxlwmsrcinkmbmgbsrg.supabase.co
+    # 게임 목록은 Admin~/projects.json 하나다 — 콘솔·고객센터 페이지·AI 연결 서버가 함께 읽는다(Tools~/StandbyProject 가 더한다).
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -103,16 +103,33 @@ if (only !== 'db') {
   for (const [slug, path] of repo) {
     const deployed = live.get(slug)
     if (!deployed) continue
-    const source = readFileSync(path, 'utf8')
+    // 함수 폴더의 .ts 전부를 본다 — index.ts 가 같은 폴더의 다른 파일(콘솔 서버의 AI 허용 목록 등)을 가져다 쓴다.
+    // 함수가 가져다 쓰지 않는 파일(다른 곳만 쓰는 파일)은 배포에 안 들어가므로 index.ts 에서 따라간 것만 본다.
+    const dir = dirname(path)
+    const names = []
+    for (const queue = ['index.ts']; queue.length;) {
+      const n = queue.shift()
+      if (names.includes(n) || !existsSync(join(dir, n))) continue
+      names.push(n)
+      for (const m of readFileSync(join(dir, n), 'utf8').matchAll(/from\s+["']\.\/([\w.-]+?)(\.ts)?["']/g)) queue.push(`${m[1]}.ts`)
+    }
+    names.sort()
+    const sources = new Map(names.map((n) => [n, readFileSync(join(dir, n), 'utf8')]))
+    const repoSha = sha(names.map((n) => `${n}\n${sources.get(n)}`).join('\n'))
     const c = cache[slug]
-    if (c && c.repo === sha(source) && c.live === deployed.ezbr_sha256) continue
+    if (c && c.repo === repoSha && c.live === deployed.ezbr_sha256) continue
     downloaded++
     const r = await cliAsync(['functions', 'download', slug, '--project-ref', lists[0].ref, '--use-api'], { workdir: work })
-    const file = join(work, 'supabase', 'functions', slug, 'index.ts')
-    if (!r.ok || !existsSync(file)) { problems.push(`서버 함수 ${slug} — 내려받기 실패: ${failText(r).split('\n')[0]}`); continue }
-    const line = firstDiffLine(readFileSync(file, 'utf8'), source)
-    if (line) problems.push(`서버 함수 ${slug} — 배포된 코드가 저장소와 다름(${line}줄부터). 배포하지 않은 수정이 있거나 서버에서 직접 고쳤습니다`)
-    else cache[slug] = { repo: sha(source), live: deployed.ezbr_sha256 }
+    const got = join(work, 'supabase', 'functions', slug)
+    if (!r.ok || !existsSync(join(got, 'index.ts'))) { problems.push(`서버 함수 ${slug} — 내려받기 실패: ${failText(r).split('\n')[0]}`); continue }
+    const diffs = []
+    for (const n of names) {
+      if (!existsSync(join(got, n))) { diffs.push(`${n} 배포본에 없음`); continue }
+      const line = firstDiffLine(readFileSync(join(got, n), 'utf8'), sources.get(n))
+      if (line) diffs.push(`${n} ${line}줄부터`)
+    }
+    if (diffs.length) problems.push(`서버 함수 ${slug} — 배포된 코드가 저장소와 다름(${diffs.join(', ')}). 배포하지 않은 수정이 있거나 서버에서 직접 고쳤습니다`)
+    else cache[slug] = { repo: repoSha, live: deployed.ezbr_sha256 }
   }
   writeFileSync(CACHE, JSON.stringify(cache, null, 2))
   report(`서버 함수 코드 ↔ 저장소(${lists[0].name})`, problems, `${repo.size}개 중 ${downloaded}개 내려받아 비교, 나머지는 지난번 확인과 같음`)

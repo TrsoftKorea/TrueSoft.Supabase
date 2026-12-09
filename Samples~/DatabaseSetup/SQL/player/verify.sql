@@ -104,6 +104,7 @@ from (
       ('ts_schema_version'),
       ('ts_admin_operators'),
       ('ts_admin_audit_logs'),
+      ('ai_pending_actions'),
       ('ts_admin_console_settings'),
       ('coupons'),
       ('coupon_codes'),

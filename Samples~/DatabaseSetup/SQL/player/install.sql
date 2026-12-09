@@ -7913,6 +7913,40 @@ begin
 end;
 $$;
 
+-- 콘솔 데이터 로그 — 바뀐 필드로 거르기. diff ?| 로 한 번 훑는다(PostgREST 거르기로는 계획기가 드문 칸에서
+-- 표 전체를 무작위로 읽어 20초 가까이 걸렸다). 계정 조건은 (번호 범위) 또는 (번호 목록) — 둘 다 없으면 전체.
+create or replace function public.ts_admin_data_logs_list(
+  p_fields text[],
+  p_account_lo uuid default null,
+  p_account_hi uuid default null,
+  p_account_ids uuid[] default null,
+  p_start timestamptz default null,
+  p_end timestamptz default null,
+  p_offset int default 0,
+  p_limit int default 30)
+returns table(id bigint, account_id uuid, diff jsonb, source text, created_at timestamptz, total bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select l.id, l.account_id, l.diff, l.source, l.created_at, count(*) over() as total
+  from public.user_data_logs l
+  where l.diff ?| p_fields
+    and (
+      (p_account_lo is null and p_account_ids is null)
+      or (p_account_lo is not null and l.account_id between p_account_lo and p_account_hi)
+      or (p_account_ids is not null and l.account_id = any(p_account_ids))
+    )
+    and (p_start is null or l.created_at >= p_start)
+    and (p_end is null or l.created_at < p_end)
+  order by l.id desc
+  offset greatest(p_offset, 0)
+  limit least(greatest(p_limit, 1), 100);
+$$;
+revoke all on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int) from public, anon, authenticated;
+grant execute on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int) to service_role;
+
 -- 되돌리면 바뀌는 칸만: [{column, current, restored}]
 create or replace function public.ts_admin_user_data_restore_preview(p_account_id uuid, p_log_id bigint)
 returns jsonb
@@ -12342,6 +12376,9 @@ create table if not exists public.ts_admin_audit_logs (
   created_at timestamptz not null default now()
 );
 
+-- 누가 직접 했는지(null = 콘솔 화면) 아니면 운영자가 연결한 AI 가 했는지('ai').
+alter table public.ts_admin_audit_logs add column if not exists via text;
+
 create index if not exists ts_admin_audit_logs_created_idx on public.ts_admin_audit_logs (created_at desc);
 
 alter table public.ts_admin_audit_logs enable row level security;
@@ -12351,18 +12388,23 @@ revoke all on table public.ts_admin_audit_logs from anon, authenticated;
 comment on table public.ts_admin_audit_logs is
   '운영 도구의 변경 요청 기록. admin-api 가 성공한 변경마다 남긴다. 비밀번호 값은 남기지 않는다.';
 
+-- 인자를 더한 판과 옛 판이 함께 있으면 이름으로 부를 때 어느 쪽인지 정하지 못해 실패한다 — 옛 판을 지운다.
+drop function if exists public.ts_admin_audit_write(text, text, jsonb);
+drop function if exists public.ts_admin_audit_list(text, text, date, date, int, int);
+
 create or replace function public.ts_admin_audit_write(
   p_email  text,
   p_action text,
-  p_params jsonb default '{}'::jsonb
+  p_params jsonb default '{}'::jsonb,
+  p_via    text  default null
 )
 returns void
 language sql
 security definer
 set search_path = public
 as $$
-  insert into public.ts_admin_audit_logs (email, action, params)
-  values (lower(coalesce(p_email, '')), coalesce(p_action, ''), coalesce(p_params, '{}'::jsonb));
+  insert into public.ts_admin_audit_logs (email, action, params, via)
+  values (lower(coalesce(p_email, '')), coalesce(p_action, ''), coalesce(p_params, '{}'::jsonb), nullif(btrim(coalesce(p_via, '')), ''));
 $$;
 
 create or replace function public.ts_admin_audit_list(
@@ -12371,7 +12413,8 @@ create or replace function public.ts_admin_audit_list(
   p_start_date date default null,
   p_end_date   date default null,
   p_page       int  default 1,
-  p_page_size  int  default 50
+  p_page_size  int  default 50,
+  p_via        text default null
 )
 returns jsonb
 language plpgsql
@@ -12382,6 +12425,7 @@ as $$
 declare
   v_search   text := nullif(btrim(coalesce(p_search, '')), '');
   v_category text := nullif(btrim(coalesce(p_category, '')), '');
+  v_via      text := nullif(btrim(coalesce(p_via, '')), '');
   v_page     int  := greatest(1, coalesce(p_page, 1));
   v_size     int  := least(200, greatest(1, coalesce(p_page_size, 50)));
   v_total    int;
@@ -12391,12 +12435,14 @@ begin
          coalesce(max(t.total), 0)
     into v_rows, v_total
   from (
-    select l.id, l.email, l.action, l.params, l.created_at, count(*) over() as total
+    select l.id, l.email, l.action, l.params, l.via, l.created_at, count(*) over() as total
       from public.ts_admin_audit_logs l
      where (v_search is null
             or l.email ilike '%' || v_search || '%'
             or l.params::text ilike '%' || v_search || '%')
        and (v_category is null or l.action like v_category || '.%')
+       -- 'console' = 콘솔 화면에서 직접 한 것(via 없음), 그 밖의 값은 그 값과 같은 줄.
+       and (v_via is null or (v_via = 'console' and l.via is null) or l.via = v_via)
        -- 콘솔의 날짜는 게임 시간대 날짜다(ts_admin_search_mails 와 같은 이유).
        and (p_start_date is null or l.created_at >= (p_start_date::timestamp at time zone public.ts_game_time_zone()))
        and (p_end_date   is null or l.created_at <  ((p_end_date + 1)::timestamp at time zone public.ts_game_time_zone()))
@@ -12406,21 +12452,117 @@ begin
 
   -- 끝 쪽을 넘긴 요청은 줄이 없어 건수도 0 이 된다. 건수는 첫 쪽으로 다시 물어 "기록 없음"처럼 보이지 않게 한다.
   if v_total = 0 and v_page > 1 then
-    v_total := (public.ts_admin_audit_list(p_search, p_category, p_start_date, p_end_date, 1, 1)->>'total')::int;
+    v_total := (public.ts_admin_audit_list(p_search, p_category, p_start_date, p_end_date, 1, 1, p_via)->>'total')::int;
   end if;
 
   return jsonb_build_object('rows', v_rows, 'total', v_total, 'pageSize', v_size);
 end;
 $$;
 
-comment on function public.ts_admin_audit_write(text,text,jsonb) is '운영 기록 한 줄 추가. admin-api 전용.';
-comment on function public.ts_admin_audit_list(text,text,date,date,int,int) is
-  '운영 기록 검색. p_category 는 action 앞부분(mails·players 등). service_role 전용.';
+comment on function public.ts_admin_audit_write(text,text,jsonb,text) is
+  '운영 기록 한 줄 추가. p_via 는 운영자가 연결한 AI 가 한 일이면 ''ai'', 콘솔 화면이면 null. admin-api 전용.';
+comment on function public.ts_admin_audit_list(text,text,date,date,int,int,text) is
+  '운영 기록 검색. p_category 는 action 앞부분(mails·players 등), p_via 는 ''ai''·''console''(직접). service_role 전용.';
 
-revoke all on function public.ts_admin_audit_write(text,text,jsonb)               from public, anon, authenticated;
-revoke all on function public.ts_admin_audit_list(text,text,date,date,int,int)    from public, anon, authenticated;
-grant execute on function public.ts_admin_audit_write(text,text,jsonb)            to service_role;
-grant execute on function public.ts_admin_audit_list(text,text,date,date,int,int) to service_role;
+revoke all on function public.ts_admin_audit_write(text,text,jsonb,text)               from public, anon, authenticated;
+revoke all on function public.ts_admin_audit_list(text,text,date,date,int,int,text)    from public, anon, authenticated;
+grant execute on function public.ts_admin_audit_write(text,text,jsonb,text)            to service_role;
+grant execute on function public.ts_admin_audit_list(text,text,date,date,int,int,text) to service_role;
+
+-- AI 연결 승인 대기 — AI 가 부른 플레이어에게 닿는 변경은 바로 실행하지 않고 여기 쌓였다가 운영자가 콘솔에서 승인하면 admin-api 가 실행한다.
+-- 운영 기록과 같은 성격이라 지우지 않고, 전체 초기화에서도 남긴다. running 은 승인 실행 중(두 사람 동시 승인 방지).
+create table if not exists public.ai_pending_actions (
+  id bigserial primary key,
+  action text not null,
+  params jsonb not null,
+  snapshot jsonb,
+  requested_by text not null,
+  requested_at timestamptz not null default now(),
+  status text not null default 'pending' check (status in ('pending','running','approved','rejected','failed')),
+  decided_by text,
+  decided_at timestamptz,
+  result jsonb,
+  error text
+);
+create index if not exists ai_pending_actions_status_id on public.ai_pending_actions (status, id desc);
+alter table public.ai_pending_actions enable row level security;
+revoke all on table public.ai_pending_actions from public, anon, authenticated;
+revoke all on sequence public.ai_pending_actions_id_seq from public, anon, authenticated;
+
+create or replace function public.ts_admin_ai_pending_create(p_action text, p_params jsonb, p_snapshot jsonb, p_by text)
+returns bigint language sql security definer set search_path = public as $$
+  insert into public.ai_pending_actions (action, params, snapshot, requested_by)
+  values (p_action, coalesce(p_params, '{}'::jsonb), p_snapshot, p_by)
+  returning id;
+$$;
+
+create or replace function public.ts_admin_ai_pending_list(p_status text default null, p_offset int default 0, p_limit int default 30)
+returns table(id bigint, action text, params jsonb, snapshot jsonb, requested_by text, requested_at timestamptz,
+              status text, decided_by text, decided_at timestamptz, result jsonb, error text, total bigint)
+language sql stable security definer set search_path = public as $$
+  select a.id, a.action, a.params, a.snapshot, a.requested_by, a.requested_at,
+         a.status, a.decided_by, a.decided_at, a.result, a.error, count(*) over()
+  from public.ai_pending_actions a
+  where p_status is null or a.status = p_status
+  order by a.id desc
+  offset greatest(p_offset, 0)
+  limit least(greatest(p_limit, 1), 100);
+$$;
+
+create or replace function public.ts_admin_ai_pending_get(p_id bigint)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select to_jsonb(a) from public.ai_pending_actions a where a.id = p_id;
+$$;
+
+create or replace function public.ts_admin_ai_pending_claim(p_id bigint, p_by text)
+returns jsonb language sql security definer set search_path = public as $$
+  update public.ai_pending_actions a
+     set status = 'running', decided_by = p_by, decided_at = now()
+   where a.id = p_id and a.status = 'pending'
+  returning to_jsonb(a);
+$$;
+
+create or replace function public.ts_admin_ai_pending_finish(p_id bigint, p_status text, p_result jsonb, p_error text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_status not in ('approved','failed') then
+    raise exception 'invalid_status';
+  end if;
+  update public.ai_pending_actions
+     set status = p_status, result = p_result, error = p_error
+   where id = p_id and status = 'running';
+end;
+$$;
+
+create or replace function public.ts_admin_ai_pending_reject(p_id bigint, p_by text)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  update public.ai_pending_actions
+     set status = 'rejected', decided_by = p_by, decided_at = now()
+   where id = p_id and status = 'pending';
+  return found;
+end;
+$$;
+
+create or replace function public.ts_admin_ai_pending_count()
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.ai_pending_actions where status = 'pending';
+$$;
+
+revoke all on function public.ts_admin_ai_pending_create(text,jsonb,jsonb,text)    from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_list(text,int,int)               from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_get(bigint)                      from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_claim(bigint,text)               from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_finish(bigint,text,jsonb,text)   from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_reject(bigint,text)              from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_count()                          from public, anon, authenticated;
+grant execute on function public.ts_admin_ai_pending_create(text,jsonb,jsonb,text)  to service_role;
+grant execute on function public.ts_admin_ai_pending_list(text,int,int)             to service_role;
+grant execute on function public.ts_admin_ai_pending_get(bigint)                    to service_role;
+grant execute on function public.ts_admin_ai_pending_claim(bigint,text)             to service_role;
+grant execute on function public.ts_admin_ai_pending_finish(bigint,text,jsonb,text) to service_role;
+grant execute on function public.ts_admin_ai_pending_reject(bigint,text)            to service_role;
+grant execute on function public.ts_admin_ai_pending_count()                        to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 프로젝트 정보 — 운영 콘솔·고객센터 창에서 이 프로젝트를 나타내는 색·이름·아이콘(콘솔 "설정 › 프로젝트 정보")

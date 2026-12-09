@@ -4,7 +4,8 @@
   "roles": {
     "콘솔": {
       "label": "운영 콘솔 화면·콘솔 서버·고객센터 창",
-      "allow": ["Admin~/"]
+      "allow": ["Admin~/"],
+      "exclusive": true
     }
   },
   "shared": ["Samples~/DatabaseSetup/", "docs~/", "Tools~/", "CLAUDE.md", ".claude/", "README.md"],
