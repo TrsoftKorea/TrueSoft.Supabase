@@ -2290,13 +2290,10 @@ create table if not exists public.user_data (
   user_id    text        not null,
   account_id uuid        not null unique references auth.users(id) on delete cascade,
   server_id  uuid        not null references public.game_servers(id),
-  updated_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 
   -- ─── 게임 데이터 컬럼 ─────────────────────────────────────────────────────
-  -- 새 컬럼 추가: SELECT admin_add_user_data_column('컬럼명', '타입', false, '기본값');
-  -- [append-only 정책] 컬럼 삭제·이름 변경은 클라이언트 호환성 문제를 유발하므로 금지합니다.
-  level      int         not null default 1,
-  coins      int         not null default 0
+  -- 게임마다 운영 콘솔 「데이터 필드」에서 더한다. 설치 때는 하나도 만들지 않는다.
 );
 
 comment on table public.user_data is

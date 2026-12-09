@@ -430,10 +430,16 @@ namespace TrueBase.Editor
 
         private static bool IsPathOutsideProject(string value)
         {
-            if (string.IsNullOrWhiteSpace(value) || !System.IO.Path.IsPathRooted(value))
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+            // 필드 설정 같은 JSON 값도 이 길로 온다. Mono 의 경로 함수는 따옴표·꺾쇠가 든 글에 예외를 던지므로
+            // 경로로 읽히지 않는 값은 경로가 아닌 것으로 본다(2026-12-09 「Illegal characters in path」).
+            if (value.IndexOfAny(System.IO.Path.GetInvalidPathChars()) >= 0)
                 return false;
             try
             {
+                if (!System.IO.Path.IsPathRooted(value))
+                    return false;
                 var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."))
                     .TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
                 return !System.IO.Path.GetFullPath(value).StartsWith(root, StringComparison.OrdinalIgnoreCase);
