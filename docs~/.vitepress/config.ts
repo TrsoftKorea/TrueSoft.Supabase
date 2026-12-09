@@ -407,7 +407,8 @@ export default defineConfig({
               { text: '점검 시작', link: '/guide/app-status/started' },
               { text: '업데이트 필요', link: '/guide/app-status/update-required' }
             ]
-          }
+          },
+          { text: 'AI 연결', link: '/guide/ai-connect/' }
         ]
       },
       {
