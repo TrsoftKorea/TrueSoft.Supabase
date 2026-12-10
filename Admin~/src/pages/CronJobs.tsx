@@ -9,6 +9,7 @@ import { RefreshButton } from '../components/ui/FilterBar'
 import { formatDateTime, formatCount } from '../components/ui/format'
 import { DEFAULT_TIME_ZONE, useGameTimeZone } from '../lib/gameTime'
 import { healthOf, scheduleInfo, type Job } from '../lib/cronHealth'
+import { own } from '../lib/own'
 
 // install.sql 이 등록하는 작업. 여기 없는 작업은 이름 그대로 보인다.
 const JOB_LABELS: Record<string, string> = {
@@ -96,8 +97,8 @@ export default function CronJobs({
           {
             key: 'job', header: '작업', kind: 'name', cell: ({ j }) => (
               <>
-                <div className="font-medium text-neutral-800">{JOB_LABELS[j.jobname] ?? j.jobname}</div>
-                {JOB_LABELS[j.jobname] && <div className="text-xs text-neutral-400 font-mono">{j.jobname}</div>}
+                <div className="font-medium text-neutral-800">{own(JOB_LABELS, j.jobname) ?? j.jobname}</div>
+                {own(JOB_LABELS, j.jobname) && <div className="text-xs text-neutral-400 font-mono">{j.jobname}</div>}
               </>
             ),
           },

@@ -17,6 +17,7 @@ import { RefreshButton } from '../../components/ui/FilterBar'
 import { inputCls } from '../../components/ui/Input'
 import { Switch } from '../../components/ui/Switch'
 import { DEFAULT_TIME_ZONE, isoToLocalInput, localInputToIso, timeZoneName, useGameTimeZone, wallClockToIso, zonedParts } from '../../lib/gameTime'
+import { own } from '../../lib/own'
 
 type LeaderboardRow = {
   code: string
@@ -366,10 +367,10 @@ export default function LeaderboardsTab({
           },
           { key: 'code', header: '코드', kind: 'mono', cell: (r) => r.code },
           { key: 'name', header: '이름', kind: 'name', cell: (r) => r.display_name },
-          { key: 'scope', header: '범위', kind: 'name', cell: (r) => SCOPE_LABEL[r.scope] ?? r.scope },
-          { key: 'record', header: '기록', kind: 'name', cell: (r) => RECORD_LABEL[r.record_type] ?? r.record_type },
-          { key: 'sort', header: '정렬', kind: 'name', cell: (r) => SORT_LABEL[r.sort_type] ?? r.sort_type },
-          { key: 'rotation', header: '주기', kind: 'name', cell: (r) => ROTATION_LABEL[r.rotation] ?? r.rotation },
+          { key: 'scope', header: '범위', kind: 'name', cell: (r) => own(SCOPE_LABEL, r.scope) ?? r.scope },
+          { key: 'record', header: '기록', kind: 'name', cell: (r) => own(RECORD_LABEL, r.record_type) ?? r.record_type },
+          { key: 'sort', header: '정렬', kind: 'name', cell: (r) => own(SORT_LABEL, r.sort_type) ?? r.sort_type },
+          { key: 'rotation', header: '주기', kind: 'name', cell: (r) => own(ROTATION_LABEL, r.rotation) ?? r.rotation },
           { key: 'count', header: '회차', kind: 'number', cell: (r) => formatCount(r.rotation_count) },
           { key: 'entries', header: '참여', kind: 'number', cell: (r) => formatCount(r.current_entries) },
           { key: 'next', header: '다음 초기화', kind: 'datetime', cell: (r) => (r.next_rotation_at ? formatDateTime(r.next_rotation_at) : null) },

@@ -34,6 +34,7 @@ export const AI_READ: Record<string, string> = {
   'requestLimit.settingsGet': '요청 제한 설정',
   'players.list': '플레이어 검색·목록(닉네임·계정 ID)',
   'players.profile': '플레이어 한 명의 프로필',
+  'players.getNames': '계정 ID 여럿의 닉네임과 계정이 남아 있는지(exists)',
   'players.banInfo': '플레이어의 차단 정보',
   'players.coupons': '플레이어의 쿠폰 사용 이력',
   'withdrawals.list': '탈퇴 신청 목록',
@@ -101,8 +102,6 @@ export const AI_READ_EXCLUDED: Record<string, string> = {
 /** 변경 — 사용자가 허용한 것만. 값은 AI 가 읽을 한 줄 설명. 게시는 운영자가 콘솔에서 한다. */
 export const AI_CHANGE: Record<string, string> = {
   'mails.settingsUpdate': '우편 설정 바꾸기',
-  'friends.settingsUpdate': '친구 제한값 바꾸기',
-  'matchLobby.settingsUpdate': '매치 로비 초대 제한값 바꾸기',
   'remoteConfig.stageNew': '원격 설정 새 키를 게시 대기로 더하기',
   'remoteConfig.stageMeta': '원격 설정 키의 정보(타입 등)를 게시 대기로 바꾸기',
   'remoteConfig.stageItem': '원격 설정 값 하나를 게시 대기로 바꾸기',
@@ -111,15 +110,31 @@ export const AI_CHANGE: Record<string, string> = {
   'remoteConfig.setDescription': '원격 설정 키 설명 바꾸기',
   'remoteConfig.setFieldMeta': '원격 설정 항목의 설명·표시 정보 바꾸기',
   'remoteConfig.reorder': '원격 설정 키 순서 바꾸기',
-  'schema.stage': '플레이어 데이터 구조 변경을 게시 대기로 더하기(게시는 운영자가 콘솔에서)',
+  'schema.stage': '플레이어 데이터 필드 삭제·리더보드 붙이기·리더보드 만들기 등을 게시 대기로 더하기(필드 추가·수정은 dataFields·leaderboardFields)',
+  'dataFields.add': '플레이어 데이터 필드 추가를 게시 대기로 더하기',
+  'dataFields.update': '플레이어 데이터 필드의 기본값·리스트/딕셔너리 타입 수정을 게시 대기로 더하기',
+  'leaderboardFields.add': '리더보드 필드 추가를 게시 대기로 더하기',
+  'leaderboardFields.update': '리더보드 필드의 기본값 수정을 게시 대기로 더하기',
   'userData.setDescription': '플레이어 데이터 칸 설명 바꾸기',
   'gameItems.upsert': '아이템 카탈로그에 아이템 더하기·바꾸기',
   'supportFaqs.reorder': '자주 묻는 질문 순서 바꾸기',
-  'supportCategories.upsert': '문의 분류 더하기·바꾸기',
-  'supportCategories.setActive': '문의 분류 켜기·끄기',
   'reports.setStatus': '신고 처리 상태 바꾸기',
   'reports.setReasonLabel': '신고 사유 이름 바꾸기',
 }
+
+/**
+ * AI 연결 동의 화면의 「바로 바꾸는 것」 묶음 이름 — AI_CHANGE action 이름의 앞부분(점 앞)마다.
+ * 화면은 AI_CHANGE 에 실제로 든 앞부분의 이름만 보인다. 앞부분이 새로 생기면 check:ai 가 여기 없다고 멈춘다.
+ */
+export const AI_CHANGE_GROUP: Record<string, string> = {
+  mails: '우편 설정', remoteConfig: '원격 설정',
+  schema: '데이터 구조', dataFields: '데이터 구조', leaderboardFields: '데이터 구조', userData: '데이터 구조',
+  gameItems: '아이템 카탈로그', supportFaqs: '자주 묻는 질문 순서', reports: '신고',
+}
+
+/** 동의 화면에 보일 「바로 바꾸는 것」 — AI_CHANGE 에서 만든다(손으로 적은 목록은 낡는다). */
+export const changeGroups = (): string[] =>
+  [...new Set(Object.keys(AI_CHANGE).map((a) => (Object.hasOwn(AI_CHANGE_GROUP, a.split('.')[0]!) ? AI_CHANGE_GROUP[a.split('.')[0]!]! : a)))]
 
 /**
  * 승인 대기 — 플레이어에게 바로 닿는 변경. AI 가 부르면 실행하지 않고 승인 대기(ai_pending_actions)로 쌓고,
@@ -137,6 +152,10 @@ export const AI_APPROVAL: Record<string, string> = {
   'supportFaqs.upsert': '자주 묻는 질문 더하기·바꾸기 — 승인 대기',
   'supportFaqs.delete': '자주 묻는 질문 지우기 — 승인 대기',
   'supportFaqs.setActive': '자주 묻는 질문 켜기·끄기 — 승인 대기',
+  'supportCategories.upsert': '문의 분류 더하기·바꾸기 — 승인 대기',
+  'supportCategories.setActive': '문의 분류 켜기·끄기 — 승인 대기',
+  'friends.settingsUpdate': '친구 제한값 바꾸기 — 승인 대기',
+  'matchLobby.settingsUpdate': '매치 로비 초대 제한값 바꾸기 — 승인 대기',
 }
 
 /**
@@ -223,6 +242,10 @@ export const AI_APPROVAL_LABEL: Record<string, string> = {
   'supportFaqs.upsert': '자주 묻는 질문 저장',
   'supportFaqs.delete': '자주 묻는 질문 삭제',
   'supportFaqs.setActive': '자주 묻는 질문 켜기·끄기',
+  'supportCategories.upsert': '문의 분류 저장',
+  'supportCategories.setActive': '문의 분류 켜기·끄기',
+  'friends.settingsUpdate': '친구 제한값 변경',
+  'matchLobby.settingsUpdate': '로비 초대 제한값 변경',
   'userData.update': '플레이어 데이터 수정',
 }
 

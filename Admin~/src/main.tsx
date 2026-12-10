@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { AppErrorBoundary } from './components/ui/ErrorBoundary'
 import OAuthAuthorize from './pages/OAuthAuthorize'
 import './index.css'
 
@@ -14,7 +15,7 @@ const isAuthorize = window.location.pathname === '/oauth/authorize'
 createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
-      {isAuthorize ? <OAuthAuthorize /> : <App />}
+      <AppErrorBoundary>{isAuthorize ? <OAuthAuthorize /> : <App />}</AppErrorBoundary>
     </BrowserRouter>
   </StrictMode>,
 )

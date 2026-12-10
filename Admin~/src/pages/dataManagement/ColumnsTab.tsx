@@ -22,6 +22,7 @@ import { StatusText, Tag } from '../../components/ui/StatusText'
 import { buildFieldType, displayFieldType, fieldTypeError, grantKindOf, newSpec, parseFieldType, SHAPES, type FieldTypeSpec, type Shape } from '../../lib/fieldType'
 import { CollectionTypeFields } from './CollectionTypeFields'
 import { DATA_FIELD_DESCRIPTION_MAX, descriptionProblem } from '../../lib/fieldDescription'
+import { addFieldParams, isDateTimeType, isDecimalType, isIntegerType, pgToCsharp, SCALAR_TYPES, defaultValueProblem, updateFieldParams, type FieldType, type ScalarType } from '../../../supabase/functions/admin-api/field-rules'
 
 // field_type: 리스트·딕셔너리 타입(AutoDict<K, V> 등). 타입을 안 정한 묶음 데이터 필드·그 밖의 필드는 null, 옛 서버는 안 보낸다.
 // description: 필드 설명(게시 없이 바로 저장). 없으면 null, 옛 서버는 안 보낸다.
@@ -46,53 +47,13 @@ const PAGE_SIZE = 10
 // 빠지는 draft 를 만든다(스테이징은 되지만 대기 패널 필터엔 안 걸림).
 const USER_DATA_FIELD = 'user_data_field'
 
-// 원격 설정·유저 데이터 값 편집기는 JS 값을 다루지만, 여기는 컬럼(필드) 자체를 만들고
-// 지우는 DDL이라 Postgres 타입을 직접 다룬다. 운영자에게는 익숙한 C# 타입명으로 보여준다.
-type CSharpType =
-  | 'string' | 'short' | 'int' | 'long'
-  | 'float' | 'double' | 'decimal'
-  | 'bool'
-  | 'DateTimeOffset' | 'DateTime' | 'DateOnly' | 'TimeOnly'
-  | 'JSON'
-
-const TYPE_TO_PG: Record<CSharpType, string> = {
-  string: 'text', short: 'int2', int: 'int4', long: 'int8',
-  float: 'float4', double: 'float8', decimal: 'numeric',
-  bool: 'boolean',
-  DateTimeOffset: 'timestamptz', DateTime: 'timestamp', DateOnly: 'date', TimeOnly: 'time',
-  JSON: 'jsonb',
-}
-
-const PG_TO_CSHARP: Partial<Record<string, CSharpType>> = {
-  text: 'string', 'character varying': 'string', varchar: 'string',
-  int2: 'short', smallint: 'short',
-  int4: 'int', integer: 'int',
-  int8: 'long', bigint: 'long',
-  float4: 'float', real: 'float',
-  float8: 'double', 'double precision': 'double',
-  numeric: 'decimal',
-  boolean: 'bool', bool: 'bool',
-  timestamptz: 'DateTimeOffset', 'timestamp with time zone': 'DateTimeOffset',
-  timestamp: 'DateTime', 'timestamp without time zone': 'DateTime',
-  date: 'DateOnly',
-  time: 'TimeOnly', 'time without time zone': 'TimeOnly',
-  jsonb: 'JSON', json: 'JSON',
-}
-
-// 새 필드로 고를 수 있는 타입. 묶음 데이터(JSON)는 리스트·딕셔너리 구조와 안쪽 타입을 함께 정해서만 만든다.
-type ScalarType = Exclude<CSharpType, 'JSON'>
-const SCALAR_TYPES: ScalarType[] = [
-  'string', 'short', 'int', 'long', 'float', 'double', 'decimal',
-  'bool', 'DateTimeOffset', 'DateTime', 'DateOnly', 'TimeOnly',
-]
+// 타입 목록·null 허용·기본값 꼴은 AI 연결과 함께 쓰는 field-rules.ts 가 정한다.
+type CSharpType = FieldType
 const isShape = (v: string): v is Shape => SHAPES.some((s) => s.value === v)
 /** 구조를 바꿔도 이미 고른 값 타입은 남긴다. */
 const reshape = (prev: FieldTypeSpec | null, shape: Shape): FieldTypeSpec => ({ ...newSpec(shape), ...(prev ? { value: prev.value } : {}) })
 
 
-const isIntegerType = (t: CSharpType) => (['short', 'int', 'long'] as CSharpType[]).includes(t)
-const isDecimalType = (t: CSharpType) => (['float', 'double', 'decimal'] as CSharpType[]).includes(t)
-const isDateTimeType = (t: CSharpType) => (['DateTimeOffset', 'DateTime'] as CSharpType[]).includes(t)
 
 // 아이템 카탈로그 — 우편 보상 코드가 데이터 필드 이름과 같으면 받을 때 그 필드에 더해진다.
 // null = 못 불러옴. 그때는 "영향 없음"으로 보이지 않게 확인하지 못했다고 알린다.
@@ -117,9 +78,6 @@ function ItemImpactNote({ catalog, affected, effect }: { catalog: Catalog; affec
   )
 }
 
-// 스칼라(비 JSON)는 NOT NULL로 만들므로 기본값이 반드시 필요하다(빈 값이면 ALTER ADD COLUMN 실패).
-// 문자열은 칸을 비우면 빈 글자('')가 기본값이라 빠진 것이 아니다.
-const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && type !== 'string' && !value.trim()
 
 function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
   if (!pgDefault) return ''
@@ -138,7 +96,7 @@ function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
 
 // 목록의 기본값 칸 — DB 표기('abc'::text, now())를 운영자가 읽는 값으로.
 function defaultLabel(col: Col): string {
-  const t = PG_TO_CSHARP[col.data_type]
+  const t = pgToCsharp(col.data_type)
   if (!col.column_default) return ''
   if (!t) return col.column_default
   const v = fromPgDefault(col.column_default, t)
@@ -147,15 +105,6 @@ function defaultLabel(col: Col): string {
   if (t === 'bool') return v === 'true' ? '참' : v === 'false' ? '거짓' : v
   if (t === 'string' && v === '') return '(빈 글자)'
   if (isDateTimeType(t)) return v.replace('T', ' ')
-  return v
-}
-
-function toPgDefault(v: string, t: CSharpType): string | null {
-  if (!v) return t === 'string' ? "''" : null
-  if (isDateTimeType(t) && v !== 'now()') return `'${v.replace('T', ' ')}'`
-  if (t === 'DateOnly' && v !== 'CURRENT_DATE') return `'${v}'`
-  if (t === 'TimeOnly') return `'${v}'`
-  if (t === 'string') return `'${v.replace(/'/g, "''")}'`
   return v
 }
 
@@ -312,7 +261,7 @@ function EditColumnModal({
   onClose: () => void
   onSaved: () => void
 }) {
-  const csharpType = PG_TO_CSHARP[col.data_type]
+  const csharpType = pgToCsharp(col.data_type)
   // 담아 둔 수정이 있으면 그 값이 지금 상태다 — 게시된 값에서 시작하면 손대지 않은 칸이 담아 둔 값을 덮거나(기본값),
   // 되돌린 칸이 안 보내져 담아 둔 값이 남는다(타입).
   const colDefault = pending && 'default_sql' in pending ? (typeof pending['default_sql'] === 'string' ? pending['default_sql'] : null) : col.column_default
@@ -322,7 +271,8 @@ function EditColumnModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const missingDefault = csharpType ? scalarDefaultMissing(csharpType, defaultValue) : false
+  // 고친 기본값만 본다 — DB 에 이미 있는 옛 꼴의 기본값이 다른 변경(리스트·딕셔너리 타입)을 막지 않게.
+  const defaultProblem = csharpType && defaultValue !== initialDefault ? defaultValueProblem(csharpType, defaultValue) : null
   // 묶음 데이터 필드는 리스트·딕셔너리 타입을 정하거나 바꾼다. 타입이 없던 필드만 "정하지 않음"으로 둘 수 있다.
   const isJson = csharpType === 'JSON'
   // 비교는 저장값을 되읽어 다시 조립한 값과 한다 — 이름이 든 옛 값(Game.CropName)은 열거형으로 읽혀,
@@ -338,16 +288,9 @@ function EditColumnModal({
     : []
   // 그대로면 담을 변경이 없다(JSON 필드는 기본값을 여기서 고치지 않는다).
   const unchanged = defaultValue === initialDefault && !typeChanged
-  const stageParams = csharpType ? {
-    colname: col.column_name,
-    // NULL 허용은 타입으로 고정 — JSON=허용, 스칼라=비허용.
-    nullable: isJson,
-    // JSON 은 이 화면에서 기본값을 편집하지 않으니, 원래 있던 기본값을 그대로 둔다
-    // (여기서 null 로 보내면 게시할 때 기존 기본값이 조용히 사라진다).
-    default_sql: isJson ? colDefault : toPgDefault(defaultValue, csharpType),
-    // 키가 없으면 서버가 타입을 그대로 둔다 — 바꿨을 때만 보낸다.
-    ...(typeChanged ? { field_type: nextType } : {}),
-  } : null
+  const stageParams = csharpType
+    ? updateFieldParams(col.column_name, csharpType, colDefault, defaultValue, typeChanged ? nextType : undefined)
+    : null
   // 설명 — 게임이 받는 값이 아니라 게시 없이 바로 저장한다(원격 설정 필드 설명과 같은 결).
   const initialDesc = col.description ?? ''
   const [desc, setDesc] = useState(initialDesc)
@@ -361,7 +304,7 @@ function EditColumnModal({
   const nothing = !needStage && !descChanged
 
   const handleSubmit = async () => {
-    if (missingDefault || descProblem || nothing || loading) return
+    if (defaultProblem || descProblem || nothing || loading) return
     setLoading(true); setError('')
     try {
       if (needStage) {
@@ -399,7 +342,7 @@ function EditColumnModal({
         <Button variant="outline" onClick={close} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={loading || missingDefault || !!descProblem || nothing}
+          disabled={loading || !!defaultProblem || !!descProblem || nothing}
         >
           {needStage ? (loading ? '담는 중…' : '변경 관리에 담기') : (loading ? '저장 중…' : '저장')}
         </Button>
@@ -428,7 +371,7 @@ function EditColumnModal({
             <div>
               <label className="block text-xs text-neutral-500 mb-1">기본값</label>
               <DefaultValueInput type={csharpType} value={defaultValue} onChange={setDefaultValue} />
-              {missingDefault && <p className="mt-1 text-xs text-amber-600">기본값이 필요합니다.</p>}
+              {defaultProblem && <p className="mt-1 text-xs text-amber-600">{defaultProblem}</p>}
             </div>
           ) : (
             <p className="text-xs text-amber-600">이 타입({col.data_type})은 여기서 수정할 수 없습니다.</p>
@@ -460,7 +403,7 @@ function AddColumnModal({
   const collection = isShape(kind)
   const type: CSharpType = collection ? 'JSON' : kind
   const fieldType = collection && spec ? buildFieldType(spec) : null
-  const missingDefault = scalarDefaultMissing(type, defaultValue)
+  const defaultProblem = defaultValueProblem(type, defaultValue)
   // 숫자가 아닌 필드를 아이템 코드와 같은 이름으로 만들면 그 아이템은 형식 다름이 된다(서버 판정은 이름 정확 일치).
   const isNumeric = isIntegerType(type) || isDecimalType(type)
   const affected = !isNumeric && name.trim() ? (catalog ?? []).filter((c) => c.key === name.trim()) : []
@@ -484,20 +427,13 @@ function AddColumnModal({
   }
 
   const handleSubmit = async () => {
-    if (!name.trim() || missingDefault || descProblem || loading) return
+    if (!name.trim() || defaultProblem || descProblem || loading) return
     setLoading(true); setError('')
     try {
       await callAdmin(target, 'schema.stage', {
         feature: USER_DATA_FIELD, action: 'add', objectName: name.trim(),
-        params: {
-          colname: name.trim(),
-          coltype: TYPE_TO_PG[type],
-          nullable: collection,
-          default_sql: collection ? null : toPgDefault(defaultValue, type),
-          ...(collection ? { field_type: fieldType } : {}),
-          // 설명은 게시할 때 필드와 함께 적힌다.
-          ...(desc.trim() ? { description: desc.trim() } : {}),
-        },
+        // 설명은 게시할 때 필드와 함께 적힌다.
+        params: addFieldParams(name.trim(), type, defaultValue, { fieldType, description: desc.trim() }),
       })
       onAdded()
     } catch (e: unknown) {
@@ -516,7 +452,7 @@ function AddColumnModal({
         <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={loading || !name.trim() || missingDefault || !!descProblem}
+          disabled={loading || !name.trim() || !!defaultProblem || !!descProblem}
         >
           {loading ? '담는 중…' : '변경 관리에 담기'}
         </Button>
@@ -545,7 +481,7 @@ function AddColumnModal({
           <div>
             <label className="block text-xs text-neutral-500 mb-1">기본값</label>
             <DefaultValueInput type={type} value={defaultValue} onChange={setDefaultValue} />
-            {missingDefault && <p className="mt-1 text-xs text-amber-600">기본값이 필요합니다.</p>}
+            {defaultProblem && <p className="mt-1 text-xs text-amber-600">{defaultProblem}</p>}
           </div>
           <DescriptionInput value={desc} onChange={setDesc} problem={descProblem} />
           {!isNumeric && name.trim() && (
@@ -713,7 +649,7 @@ export default function ColumnsTab({
             ) : (
               <span className="inline-flex items-center gap-2">
                 <span className="inline-block px-2 py-0.5 text-xs rounded bg-neutral-100 text-neutral-700">{pgTypeLabel(c.data_type)}</span>
-                {PG_TO_CSHARP[c.data_type] === 'JSON' && <StatusText tone="warn">타입 미정</StatusText>}
+                {pgToCsharp(c.data_type) === 'JSON' && <StatusText tone="warn">타입 미정</StatusText>}
               </span>
             ),
           },

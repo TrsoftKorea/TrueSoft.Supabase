@@ -9,7 +9,7 @@ import { Pairs } from '../../components/ui/Pairs'
 import { Button } from '../../components/ui/Button'
 import { formatCount } from '../../components/ui/format'
 import { reasonPairs, reportsPath } from '../Reports'
-import { useReasonLabels } from '../../lib/reportReasons'
+import { REASON_LABELS_FAILED, useReasonLabels } from '../../lib/reportReasons'
 
 type Summary = {
   reports_received: number
@@ -28,7 +28,7 @@ export default function SafetyCard({ target, accountId, name, onUnauthenticated 
   onUnauthenticated: () => void
 }) {
   const navigate = useNavigate()
-  const { labelOf } = useReasonLabels(target)
+  const { labelOf, failed: reasonNamesFailed } = useReasonLabels(target)
   const [data, setData] = useState<Summary | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -76,7 +76,15 @@ export default function SafetyCard({ target, accountId, name, onUnauthenticated 
           { label: '보낸 신고', value: `${formatCount(data.reports_sent)}건` },
           { label: '차단 목록', value: `${formatCount(data.blocking)}명` },
           { label: '차단당함', value: `${formatCount(data.blocked_by)}명` },
-          { label: '사유별 받은 신고', value: reasons.length ? <Pairs wrap items={reasons} /> : null, wide: true },
+          {
+            label: '사유별 받은 신고', wide: true,
+            value: reasons.length ? (
+              <span className="block space-y-1">
+                <Pairs wrap items={reasons} />
+                {reasonNamesFailed && <span className="block text-xs text-amber-600">{REASON_LABELS_FAILED}</span>}
+              </span>
+            ) : null,
+          },
         ]} />
       )}
     </WhiteCard>

@@ -48,7 +48,7 @@ for (const [action, text] of [...blocks].sort(([a], [b]) => a.localeCompare(b)))
   for (const m of text.matchAll(/\bparams\["(\w+)"\]|\bparams\.(\w+)\b/g)) put(m[1] ?? m[2], 'any')
   // 메서드(db.rpc(…, params) 등)는 빼고 이 파일의 함수만 — 점 뒤에 붙은 이름은 보지 않는다.
   const via = [...new Set([...text.matchAll(/(?<![.\w])([a-zA-Z]\w+)\([^)]*\bparams\b/g)].map((m) => m[1]))]
-    .filter((f) => !['str', 'optStr', 'bool', 'intInRange', 'redactParams', 'json'].includes(f))
+    .filter((f) => !['str', 'optStr', 'bool', 'intInRange', 'redactParams', 'json', 'legacyParam', 'legacyStr'].includes(f))
   params[action] = { params: Object.fromEntries(found), ...(via.length ? { via } : {}) }
 }
 

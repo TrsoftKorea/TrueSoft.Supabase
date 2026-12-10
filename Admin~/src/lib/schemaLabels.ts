@@ -1,3 +1,4 @@
+import { own } from './own'
 // 변경 관리·미게시 패널이 공유하는 작업 라벨.
 export const FEATURE_LABEL: Record<string, string> = {
   leaderboard_field: '리더보드 필드',
@@ -21,7 +22,7 @@ const FIELD_TYPE_KO: Record<string, string> = {
   enum: '열거형', class: '클래스',
 }
 /** "정수 (int)" 꼴. 모르는 타입은 원래 이름 그대로. */
-export const fieldTypeLabel = (t: string) => (FIELD_TYPE_KO[t] ? `${FIELD_TYPE_KO[t]} (${t})` : t)
+export const fieldTypeLabel = (t: string) => (own(FIELD_TYPE_KO, t) ? `${own(FIELD_TYPE_KO, t)} (${t})` : t)
 
 // 표시 전용. 필드 화면들의 PG_TO_CSHARP 는 저장 로직에 쓰여 타입이 좁고 각자 둔다.
 const PG_TO_CSHARP_NAME: Record<string, string> = {
@@ -35,10 +36,10 @@ const PG_TO_CSHARP_NAME: Record<string, string> = {
   jsonb: 'JSON', json: 'JSON',
 }
 /** DB 타입 이름("integer"·"int4" 등)을 "정수 (int)" 꼴로. 이미 게임 코드 타입 이름이면 그대로 받는다. */
-export const pgTypeLabel = (pg: string) => fieldTypeLabel(PG_TO_CSHARP_NAME[pg] ?? pg)
+export const pgTypeLabel = (pg: string) => fieldTypeLabel(own(PG_TO_CSHARP_NAME, pg) ?? pg)
 
 export const opLabel =(feature: string, action: string) =>
-  `${FEATURE_LABEL[feature] ?? feature} ${ACTION_LABEL[action] ?? action}`
+  `${own(FEATURE_LABEL, feature) ?? feature} ${own(ACTION_LABEL, action) ?? action}`
 
 // 게시 창이 이름 칸을 변경 종류 요약으로 미리 채우던 때 그대로 저장된 이름("데이터 필드 추가, 원격 설정 삭제").
 // 사람이 지은 이름이 아니라 태그 꼴로 보인다. 옛 기능 이름도 받는다.

@@ -15,6 +15,7 @@ import { formatDateTime } from '../components/ui/format'
 import { LastEdited } from '../components/ui/LastEdited'
 import { Button } from '../components/ui/Button'
 import { Segmented } from '../components/ui/Segmented'
+import { own } from '../lib/own'
 
 type Mode = 'competitive' | 'coop'
 
@@ -163,7 +164,7 @@ function RewardModal({ target, onUnauthenticated, row, existingCodes, pendingByC
           <div className="rounded-md bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm space-y-2">
             <div className="font-mono text-neutral-800">{code}</div>
             <InfoList items={[
-              { label: '확인 방식', value: `${MODE_LABEL[cfg.mode]} → ${MODE_LABEL[mode]}` },
+              { label: '확인 방식', value: `${own(MODE_LABEL, cfg.mode) ?? cfg.mode} → ${MODE_LABEL[mode]}` },
               { label: '상대 신고를 기다리는 판', value: `${pendingCount.toLocaleString()}건` },
             ]} />
           </div>
@@ -253,7 +254,7 @@ export default function MatchRewards({
           { key: 'code', header: '게임 코드', kind: 'mono', cardTitle: true, cell: (r) => r.game_code },
           {
             key: 'mode', header: '확인 방식', kind: 'status', cell: (r) => r.config
-              ? MODE_LABEL[r.config.mode] ?? r.config.mode
+              ? own(MODE_LABEL, r.config.mode) ?? r.config.mode
               : <StatusText tone="bad">등록 안 됨</StatusText>,
           },
           { key: 'records', header: '기록', kind: 'number', cell: (r) => r.record_count.toLocaleString() },

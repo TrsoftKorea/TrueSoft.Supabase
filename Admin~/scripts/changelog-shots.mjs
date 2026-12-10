@@ -47,6 +47,12 @@ const COVER_CHECK = `
  * 요소는 화면 안 글자로 찾는다 — 클래스가 바뀌어도 덜 깨지게.
  */
 const SHOTS = [
+  {
+    name: '2026-12-10-ai-pending-bulk', go: '/ai-pending',
+    setup: `const b = document.querySelectorAll('input[aria-label="고르기"]'); b[0].click(); b[1].click(); await __w(300);`,
+    pick: `__card('채팅 공지')`,
+  },
+  { name: '2026-12-10-buttons', go: '/mails/records', pick: `__card('초기화')` },
   { name: '2026-12-09-font', go: '/mails/records', pick: `__card('점검 보상')` },
   {
     name: '2026-12-09-select', go: '/audit',

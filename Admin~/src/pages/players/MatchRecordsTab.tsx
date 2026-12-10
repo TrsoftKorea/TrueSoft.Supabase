@@ -9,6 +9,7 @@ import { PlayerLink } from '../../components/ui/PlayerLink'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
 import { formatDateTime, formatTotal } from '../../components/ui/format'
 import { RefreshButton } from '../../components/ui/FilterBar'
+import { own } from '../../lib/own'
 
 type Status = 'verified' | 'pending' | 'solo' | 'mismatch'
 
@@ -124,7 +125,7 @@ export default function MatchRecordsTab({
   )
 }
 
-const statusCell = (s: Status) => <StatusText tone={STATUS_TONE[s] ?? 'plain'}>{STATUS_LABEL[s] ?? s}</StatusText>
+const statusCell = (s: Status) => <StatusText tone={own(STATUS_TONE, s) ?? 'plain'}>{own(STATUS_LABEL, s) ?? s}</StatusText>
 const score = (v: number | null) => (v == null ? null : v.toLocaleString())
 
 const SUMMARY_COLUMNS: Column<SummaryRow>[] = [

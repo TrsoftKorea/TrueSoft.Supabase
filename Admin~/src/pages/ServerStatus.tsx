@@ -14,6 +14,7 @@ import { niceAxis, ValueAxisFrame } from '../components/ui/ValueAxis'
 import { formatDateTime } from '../components/ui/format'
 import { RefreshButton } from '../components/ui/FilterBar'
 import { DataTable, type Column } from '../components/ui/DataTable'
+import { own } from '../lib/own'
 
 type Kind = 'request' | 'function'
 type Feature = {
@@ -315,10 +316,10 @@ function ShareTable({ rows, metric, colorOf }: {
             cell: (f) => (
               <>
                 <div className="truncate">{f.feature}</div>
-                {FEATURE_INFO[f.feature] && <div className="truncate text-xs text-neutral-500 mt-0.5">{FEATURE_INFO[f.feature]}</div>}
+                {own(FEATURE_INFO, f.feature) && <div className="truncate text-xs text-neutral-500 mt-0.5">{own(FEATURE_INFO, f.feature)}</div>}
               </>
             ),
-            full: (f) => FEATURE_INFO[f.feature] ? `${f.feature} — ${FEATURE_INFO[f.feature]}` : f.feature,
+            full: (f) => own(FEATURE_INFO, f.feature) ? `${f.feature} — ${own(FEATURE_INFO, f.feature)}` : f.feature,
           },
           {
             key: 'value', header: metric.head, kind: 'number',

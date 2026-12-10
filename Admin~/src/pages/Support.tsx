@@ -25,6 +25,7 @@ import { FilterBar, FilterField, RefreshButton, SearchActions } from '../compone
 import { PlayerFilterChip, PlayerLink, playerLabel, playerPath, useFilterPlayer, useOnChange } from '../components/ui/PlayerLink'
 import { areaCls, inputCls } from '../components/ui/Input'
 import { formatCount, formatDateTime } from '../components/ui/format'
+import { own } from '../lib/own'
 
 type Status = 'open' | 'answered' | 'closed'
 type StatusFilter = Status | 'all'
@@ -69,7 +70,7 @@ function playerLanguages(messages: Message[], deviceLang: string | undefined): {
   return { written, device }
 }
 
-const langName = (code: string | null) => (code ? LANG_NAME[code] ?? code : '알 수 없음')
+const langName = (code: string | null) => (code ? own(LANG_NAME, code) ?? code : '알 수 없음')
 
 const PAGE_SIZE = 50
 
@@ -148,8 +149,8 @@ export default function Support({ target, onUnauthenticated }: { target: Project
 
 function StatusBadge({ status }: { status: Status }) {
   return (
-    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${STATUS_CLS[status]}`}>
-      {STATUS_LABEL[status]}
+    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${own(STATUS_CLS, status) ?? ''}`}>
+      {own(STATUS_LABEL, status) ?? '알 수 없음'}
     </span>
   )
 }

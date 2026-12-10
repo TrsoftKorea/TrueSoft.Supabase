@@ -220,6 +220,21 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "dashboard.stats": {
     "params": {}
   },
+  "dataFields.add": {
+    "params": {
+      "name": "string",
+      "type": "string",
+      "defaultValue": "string?",
+      "description": "string?"
+    }
+  },
+  "dataFields.update": {
+    "params": {
+      "name": "string",
+      "defaultValue": "string?",
+      "fieldType": "string?"
+    }
+  },
   "dataLogs.list": {
     "params": {
       "accountId": "string?",
@@ -347,6 +362,19 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "rotationCount": "any"
     }
   },
+  "leaderboardFields.add": {
+    "params": {
+      "name": "string",
+      "type": "string",
+      "defaultValue": "string?"
+    }
+  },
+  "leaderboardFields.update": {
+    "params": {
+      "name": "string",
+      "defaultValue": "string?"
+    }
+  },
   "legal.delete": {
     "params": {}
   },
@@ -382,20 +410,19 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "scheduleType": "string",
       "mode": "string",
       "title": "string",
-      "platform": "string?",
+      "scheduledAt": "string?",
       "content": "string?",
       "category": "string?",
       "repeatUnit": "string?",
-      "expiresDays": "any",
+      "openForNew": "boolean?",
+      "expiresDays": "integer 1~3650",
       "accountIds": "any",
       "serverId": "any",
       "items": "any",
       "localized": "any",
-      "scheduledAt": "any",
       "repeatTime": "any",
       "repeatDow": "any",
       "repeatDom": "any",
-      "openForNew": "any",
       "push": "any",
       "pushIsAd": "any"
     }
@@ -462,15 +489,14 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
     "params": {
       "mode": "string",
       "title": "string",
-      "expiresAt": "string",
-      "platform": "string?",
       "content": "string?",
       "category": "string?",
+      "openForNew": "boolean?",
+      "expiresDays": "integer 1~3650",
       "accountIds": "any",
       "serverId": "any",
       "items": "any",
       "localized": "any",
-      "openForNew": "any",
       "push": "any",
       "pushIsAd": "any"
     }
@@ -602,6 +628,11 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "players.coupons": {
     "params": {
       "accountId": "string"
+    }
+  },
+  "players.getNames": {
+    "params": {
+      "accountIds": "any"
     }
   },
   "players.list": {

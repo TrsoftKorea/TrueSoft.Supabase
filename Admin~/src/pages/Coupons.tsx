@@ -20,6 +20,7 @@ import { PlayerLink } from '../components/ui/PlayerLink'
 import { brokenItemsIn, type CatalogItem } from '../lib/gameItems'
 import { BrokenItemsConfirm } from '../components/ItemGrantNote'
 import { ItemRowsField } from '../components/MailFields'
+import { own } from '../lib/own'
 
 type ItemRow = { key: string; count: number }
 type GameItem = CatalogItem
@@ -462,7 +463,7 @@ export default function Coupons({
             key: 'title', header: '제목', kind: 'text', cardTitle: true,
             cell: (c) => <Button variant="link" onClick={() => setCodesTarget(c)}>{c.title}</Button>,
           },
-          { key: 'kind', header: '종류', kind: 'name', cell: (c) => KIND_NAME[c.kind] },
+          { key: 'kind', header: '종류', kind: 'name', cell: (c) => own(KIND_NAME, c.kind) },
           { key: 'usage', header: '사용', kind: 'number', cell: (c) => usageText(c) },
           { key: 'status', header: '상태', kind: 'status', cell: (c) => <StatusText tone={c.is_active ? 'ok' : 'muted'}>{c.is_active ? '활성' : '비활성'}</StatusText> },
           { key: 'expires', header: '사용 마감', kind: 'datetime', cell: (c) => (c.expires_at ? formatDateTime(c.expires_at) : '무기한') },

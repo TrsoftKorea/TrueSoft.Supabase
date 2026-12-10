@@ -14,9 +14,11 @@ type Size = 'md' | 'compact' | 'sm'
 
 const VARIANT_CLS: Record<Variant, string> = {
   primary: 'border border-transparent bg-brand text-white hover:bg-brand/90 disabled:opacity-50',
-  outline: 'border border-neutral-300 text-neutral-600 bg-white hover:bg-neutral-50 disabled:opacity-50',
-  danger: 'border border-neutral-300 text-neutral-600 bg-white hover:bg-red-50 hover:text-red-600 disabled:opacity-40',
-  dangerOutline: 'border border-red-200 text-red-600 bg-white hover:bg-red-50 disabled:opacity-40',
+  // 바탕은 카드(흰색)와 페이지(neutral-100) 둘 다와 다른 neutral-200, 테두리는 진하게 — 어느 바탕 위에서도 버튼 경계가 보이게(2026-12-10 사용자 선택).
+  // neutral-100 은 페이지 바탕과 같아 페이지 머리의 버튼이 묻혔다.
+  outline: 'border border-neutral-400 text-neutral-600 bg-neutral-200 hover:bg-neutral-300 disabled:opacity-50',
+  danger: 'border border-neutral-400 text-neutral-600 bg-neutral-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-40',
+  dangerOutline: 'border border-red-300 text-red-600 bg-neutral-200 hover:bg-red-50 disabled:opacity-40',
   link: 'text-brand hover:underline disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline',
 }
 

@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { InfoList } from '../components/ui/InfoList'
 import { MailContent, type MailLocalized } from '../components/MailContent'
 import { useDefaultLanguage } from '../lib/languages'
+import { own } from '../lib/own'
 
 type MailRow = {
   id: string
@@ -330,7 +331,7 @@ export default function MailRecords({
                   <>
                     <span className="inline-flex items-center gap-1.5">
                       {b.recalled_at && <Tag>취소</Tag>}
-                      {b.server_code ? serverTargetLabel(serverName(b.server_code)) : MODE_LABEL[b.target_mode] ?? b.target_mode}
+                      {b.server_code ? serverTargetLabel(serverName(b.server_code)) : own(MODE_LABEL, b.target_mode) ?? b.target_mode}
                     </span>
                     {b.open_until && <div className="text-xs text-neutral-500">나중에 들어온 플레이어도</div>}
                   </>

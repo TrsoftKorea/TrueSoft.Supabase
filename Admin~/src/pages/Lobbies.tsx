@@ -14,6 +14,7 @@ import { Pairs } from '../components/ui/Pairs'
 import { Tabs } from '../components/ui/Tabs'
 import { useSearchParams } from 'react-router-dom'
 import { LimitsForm, type LimitField } from './social/LimitsForm'
+import { own } from '../lib/own'
 
 type Meta = Record<string, unknown>
 type LobbyMember = {
@@ -178,7 +179,7 @@ function LobbyList({
           { key: 'created', header: '만든 시각', kind: 'datetime', cell: (l) => formatDateTime(l.created_at) },
           { key: 'name', header: '방', kind: 'name', cell: (l) => l.name },
           { key: 'game', header: '게임 코드', kind: 'mono', cell: (l) => l.game_code },
-          { key: 'status', header: '상태', kind: 'status', cell: (l) => LOBBY_STATUS_LABEL[l.status] ?? l.status },
+          { key: 'status', header: '상태', kind: 'status', cell: (l) => own(LOBBY_STATUS_LABEL, l.status) ?? l.status },
           {
             key: 'capacity', header: '참가·초대 / 최대', kind: 'number',
             cell: (l) => `${l.members.filter((m) => m.status === 'invited' || m.status === 'accepted').length} / ${l.max_members}`,
@@ -196,7 +197,7 @@ function LobbyList({
               <div key={m.account_id} className="flex items-center gap-2 text-xs">
                 <PlayerLink accountId={m.account_id} name={m.display_name} />
                 {m.account_id === l.host_account_id && <span className="text-neutral-400">방장</span>}
-                <span className="text-neutral-500">{MEMBER_STATUS_LABEL[m.status] ?? m.status}</span>
+                <span className="text-neutral-500">{own(MEMBER_STATUS_LABEL, m.status) ?? m.status}</span>
                 <MetaText meta={m.metadata} />
               </div>
             ))}

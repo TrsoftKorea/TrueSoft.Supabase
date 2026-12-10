@@ -44,6 +44,7 @@ import Changelog from './pages/Changelog'
 import BannedWords from './pages/BannedWords'
 import { dropGameParams } from './components/ui/PlayerLink'
 import DesignSample from './mock/DesignSample'
+import { PageErrorBoundary } from './components/ui/ErrorBoundary'
 
 type Me = { email: string; isMaster: boolean }
 
@@ -193,6 +194,7 @@ export default function App() {
       onBackToList={backToList}
     >
       {/* 게임을 바꾸면 화면을 새로 만든다 — 앞 게임의 쪽 번호·검색어가 남으면 빈 목록으로 보인다. */}
+      <PageErrorBoundary>
       <Routes key={target}>
         <Route path="/" element={<Dashboard target={target} onUnauthenticated={signOut} />} />
         <Route path="/items" element={<GameItems target={target} onUnauthenticated={signOut} />} />
@@ -234,6 +236,7 @@ export default function App() {
         <Route path="/operators" element={<Operators target={target} isMaster={me.isMaster} onUnauthenticated={signOut} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </PageErrorBoundary>
     </Layout>
     </PendingChangesProvider>
   )

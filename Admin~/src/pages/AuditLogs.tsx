@@ -1,6 +1,7 @@
 import { Select } from '../components/ui/Select'
 import { Fragment, useEffect, useRef, useState, useCallback } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
+import { AccountNameList, AccountNamesProvider, collectAccountIds, useAccountNames } from '../lib/accountNames'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { inputCls } from '../components/ui/Input'
@@ -9,12 +10,14 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { TableCard } from '../components/ui/DataTable'
 import { Pairs } from '../components/ui/Pairs'
 import { Segmented } from '../components/ui/Segmented'
-import { Tag } from '../components/ui/StatusText'
+import { Tag, Tags } from '../components/ui/StatusText'
 import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { PlayerLink } from '../components/ui/PlayerLink'
 import { formatDateTime, formatTotal, pairsText } from '../components/ui/format'
+import { paramLabel, paramValueLabel } from '../lib/paramLabels'
+import { own } from '../lib/own'
 
 // via 'ai' = 운영자가 연결한 AI 가 한 일. 없으면(null) 콘솔에서 한 일.
 type AuditRow = { id: number; email: string; action: string; params: Record<string, unknown>; created_at: string; via?: string | null }
@@ -138,46 +141,92 @@ const ACTION_LABELS: Record<string, string> = {
   'schema.publish': '변경 게시',
   'schema.revertVersion': '이전 버전으로 되돌리기',
   'schema.stage': '변경 대기열에 담기',
+  'dataFields.add': '데이터 필드 추가 담기',
+  'dataFields.update': '데이터 필드 수정 담기',
+  'leaderboardFields.add': '리더보드 필드 추가 담기',
+  'leaderboardFields.update': '리더보드 필드 수정 담기',
   'leaderboard.rotate': '리더보드 회차 넘기기',
   'leaderboard.setScore': '리더보드 점수 수정',
   'leaderboard.deleteScore': '리더보드 점수 삭제',
   'leaderboard.setPlayerData': '리더보드 플레이어 데이터 수정',
 }
 
-// 요청 인자 이름도 같은 원칙 — 아는 것만 바꾸고 모르는 이름은 그대로 둔다.
-const PARAM_LABELS: Record<string, string> = {
-  accountId: '계정 ID', accountIds: '받는 플레이어', bannedUntil: '차단 종료', banMessage: '차단 메시지',
-  displayName: '이름', title: '제목', content: '내용', code: '코드', key: '키', email: '이메일',
-  id: '번호', kind: '종류', words: '단어', channelId: '채널', minutes: '분', reason: '사유',
-  serverCode: '서버 코드', serverId: '서버', allowTransfers: '이전 받기', disabled: '비활성화',
-  category: '분류', items: '보상', expiresAt: '만료', expiresDays: '보관 일수', mailExpiresDays: '우편 보관 일수',
-  isActive: '켜짐', maxUses: '최대 사용 횟수', mode: '방식', localized: '다국어',
-  scheduleType: '예약 방식', scheduledAt: '예약 시각', repeatTime: '반복 시각', repeatUnit: '반복 단위',
-  repeatDow: '반복 요일', repeatDom: '반복 날짜', patch: '바꾼 값', score: '점수', rotationCount: '회차',
-  data: '데이터', gameCode: '게임 코드', winItems: '승리 보상', mailTitle: '우편 제목', mailContent: '우편 내용',
-  createOnly: '새로 추가만', label: '메모', versionId: '버전', feature: '대상', action: '작업',
-  objectName: '이름', params: '세부', itemKey: '항목 키', itemValue: '항목 값', enabled: '켜짐',
-  requiresAuth: '로그인 필요', color: '색', icon: '아이콘', secretValue: '값', newPassword: '새 비밀번호',
-  userId: '유저 ID', note: '메모', maintenanceBypass: '점검 통과', versionBypass: '버전 통과',
-  hideFromStats: '순위·통계 제외', configPreview: '원격 설정 미리 받기', testRecipient: '시험 우편 받기', valueJson: '값',
-}
-const paramLabel = (k: string) => PARAM_LABELS[k] ?? k
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
-function scalarText(v: unknown): string {
+function scalarText(v: unknown, k = '', action = ''): string {
   if (typeof v === 'string' && ISO_RE.test(v)) return formatDateTime(v)
   if (typeof v === 'boolean') return v ? '예' : '아니오'
   if (v === null || v === undefined || v === '') return '—'
-  return String(v)
+  return paramValueLabel(k, String(v), action)
 }
 
 /** 상세 칸 한 줄 요약 — 이름과 값의 쌍. 전체 값은 행을 펼쳐서 본다. */
-function paramsPairs(p: Record<string, unknown>): { label: string; value: string }[] {
+function paramsPairs(p: Record<string, unknown>, action: string): { label: string; value: string }[] {
   return Object.entries(p).map(([k, v]) => ({
     label: paramLabel(k),
-    value: Array.isArray(v) ? `${v.length}개` : v !== null && typeof v === 'object' ? '{…}' : scalarText(v),
+    value: Array.isArray(v) ? `${v.length}개` : v !== null && typeof v === 'object' ? '{…}' : scalarText(v, k, action),
   }))
+}
+
+// 펼친 인자 — 이름은 공용 이름표로, 묶음 값도 JSON 글 대신 이름표 목록으로 보인다(영어 키가 화면에 나오지 않게).
+// 칸 이름이 키인 값(바꾼 값·지금 값)은 게임 데이터 필드 이름 그대로, 언어별 문구는 언어 표시 + 안쪽 목록.
+const NAME_KEYED = new Set(['patch', 'before', 'data', 'meta', 'valueJson', 'itemValue'])
+const LOCALIZED_KEYS = new Set(['localized', 'maintenanceLocalized'])
+
+/** 「한 일」 — 이름표가 없는 옛 작업은 「그 밖의 작업」 옆에 작업 이름을 작게 붙여 알아볼 수 있게. */
+function ActionName({ action }: { action: string }) {
+  const label = own(ACTION_LABELS, action)
+  if (label) return <>{label}</>
+  return <span className="inline-flex items-baseline gap-1.5">그 밖의 작업<span className="font-mono text-xs text-neutral-500">{action}</span></span>
+}
+
+function ParamList({ params, action, rawKeys = false }: { params: Record<string, unknown>; action: string; rawKeys?: boolean }) {
+  // AI 요청 기록(ai.request)의 「세부」는 같은 줄 「작업」(그 요청의 action) 기준으로 읽는다 — 값 이름표가 action 마다 다르다.
+  const sibling = action === 'ai.request' && typeof params['action'] === 'string' ? params['action'] : ''
+  return (
+    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
+      {Object.entries(params).map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="text-neutral-500 whitespace-nowrap">{rawKeys ? k : paramLabel(k)}</dt>
+          <dd className="text-neutral-700 break-all"><ParamValue k={k} v={v} action={action} sibling={sibling} /></dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+}
+
+function ParamValue({ k, v, action, sibling = '' }: { k: string; v: unknown; action: string; sibling?: string }) {
+  if (k === 'accountIds' && Array.isArray(v) && v.every((x) => typeof x === 'string')) return <AccountNameList ids={v as string[]} />
+  if (k === 'accountId' && typeof v === 'string') return <PlayerLink accountId={v}>{v}</PlayerLink>
+  // AI 요청 기록의 「작업」은 action 이름 — 운영 기록과 같은 이름표로.
+  if (action === 'ai.request' && k === 'action' && typeof v === 'string') return <ActionName action={v} />
+  if (Array.isArray(v)) {
+    if (v.every((x) => x !== null && typeof x === 'object' && 'key' in (x as object))) {
+      return <Tags wrap items={(v as { key?: unknown; count?: unknown }[]).map((x) => `${String(x.key)} ×${String(x.count ?? 1)}`)} />
+    }
+    if (v.every((x) => x === null || typeof x !== 'object')) return <Tags wrap items={v.map((x) => scalarText(x, k, action))} />
+    return <>{v.map((x, i) => <ParamValue key={i} k={k} v={x} action={action} />)}</>
+  }
+  if (v !== null && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    if (LOCALIZED_KEYS.has(k)) {
+      return (
+        <span className="block space-y-1">
+          {Object.entries(o).map(([lang, body]) => (
+            <span key={lang} className="flex items-start gap-1.5">
+              <Tag>{lang}</Tag>
+              {body !== null && typeof body === 'object' ? <ParamList params={body as Record<string, unknown>} action={action} /> : <span>{scalarText(body)}</span>}
+            </span>
+          ))}
+        </span>
+      )
+    }
+    // AI 요청 기록의 「세부」는 그 요청 action 의 인자다.
+    const inner = action === 'ai.request' && k === 'params' ? sibling : action
+    return <ParamList params={o} action={inner} rawKeys={NAME_KEYED.has(k)} />
+  }
+  return <>{scalarText(v, k, action)}</>
 }
 
 export default function AuditLogs({
@@ -231,6 +280,7 @@ export default function AuditLogs({
   useEffect(() => { void load() }, [load])
 
   const rows = data?.rows ?? []
+  const accountNames = useAccountNames(target, collectAccountIds(rows.map((r) => r.params)))
   const total = data?.total ?? 0
   const pageSize = data?.pageSize ?? 50
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -239,6 +289,7 @@ export default function AuditLogs({
   const resetSearch = () => { setSearchInput(''); setSearch(''); setCategory(''); setVia(''); setDateFrom(''); setDateTo(''); setPage(1) }
 
   return (
+    <AccountNamesProvider names={accountNames}>
     <div className="space-y-4">
       <PageHeader title="운영 기록" description="운영 도구에서 누가 언제 무엇을 바꿨는지 봅니다." />
       <ErrorBanner message={error} onDismiss={() => setError('')} />
@@ -283,11 +334,11 @@ export default function AuditLogs({
               ? <span className="inline-flex items-center gap-1.5"><Tag tone="brand" title="운영자가 연결한 AI 가 한 일">AI</Tag>{r.email}</span>
               : r.email,
           },
-          { key: 'action', header: '한 일', kind: 'name', cell: (r) => <span title={r.action}>{ACTION_LABELS[r.action] ?? r.action}</span> },
+          { key: 'action', header: '한 일', kind: 'name', cell: (r) => <ActionName action={r.action} /> },
           {
             key: 'params', header: '내용', kind: 'text',
-            full: (r) => pairsText(paramsPairs(r.params)),
-            cell: (r) => { const p = paramsPairs(r.params); return p.length ? <Pairs items={p} /> : null },
+            full: (r) => pairsText(paramsPairs(r.params, r.action)),
+            cell: (r) => { const p = paramsPairs(r.params, r.action); return p.length ? <Pairs items={p} /> : null },
           },
         ]}
         rows={rows}
@@ -295,24 +346,10 @@ export default function AuditLogs({
         loading={loading}
         failed={failed}
         emptyText="운영 기록이 없습니다."
-        expand={(r) => Object.keys(r.params).length === 0 ? null : (
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-xs">
-            {Object.entries(r.params).map(([k, v]) => (
-              <Fragment key={k}>
-                <dt className="text-neutral-500 whitespace-nowrap" title={k}>{paramLabel(k)}</dt>
-                <dd className="text-neutral-700 break-all">
-                  {k === 'accountId' && typeof v === 'string'
-                    ? <PlayerLink accountId={v}>{v}</PlayerLink>
-                    : v !== null && typeof v === 'object'
-                    ? <pre className="whitespace-pre-wrap font-mono">{JSON.stringify(v, null, 2)}</pre>
-                    : scalarText(v)}
-                </dd>
-              </Fragment>
-            ))}
-          </dl>
-        )}
+        expand={(r) => Object.keys(r.params).length === 0 ? null : <ParamList params={r.params} action={r.action} />}
         footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
       />
     </div>
+    </AccountNamesProvider>
   )
 }

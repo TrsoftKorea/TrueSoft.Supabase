@@ -84,12 +84,44 @@ if (!fieldsBlock || !actionParams) {
     for (const k of fields) if (!Object.hasOwn(real.params, k)) problems.push(`${a} — REQUEST_FIELDS 의 ${k} 는 실제 인자가 아니다`)
   }
   for (const a of Object.keys(shown)) if (a !== player && !aiApproval.includes(a)) problems.push(`${a} — REQUEST_FIELDS 에 있지만 승인 대상이 아니다`)
+
+  // 화면에 영어 키가 나오지 않게 — 운영 기록에 남는 변경 action(READ_ACTION 이 아닌 것)과 승인 대상의 인자는 전부
+  // 공용 이름표(src/lib/paramLabels.ts)나 그 action 의 REQUEST_FIELDS 에 한국어 이름이 있어야 한다.
+  const labelSrc = fs.readFileSync(path.join(root, 'src', 'lib', 'paramLabels.ts'), 'utf8')
+  const labels = new Set([...(labelSrc.match(/export const PARAM_LABELS[^{]*\{([\s\S]*?)\r?\n\}/)?.[1] ?? '').matchAll(/(\w+): '/g)].map((m) => m[1]))
+  // 대조군: 표를 못 읽고 통과하지 않게.
+  if (!labels.has('accountId')) problems.push('src/lib/paramLabels.ts 의 PARAM_LABELS 를 읽지 못했다 — 꼴이 바뀌었으면 이 검사도 고친다')
+  let labelChecked = 0
+  for (const [a, real] of Object.entries(actionParams)) {
+    if (READ.test(a) && !aiApproval.includes(a) && a !== player) continue
+    for (const k of Object.keys(real.params)) {
+      labelChecked++
+      if (!labels.has(k)) problems.push(`${a} — 인자 ${k} 의 한국어 이름표가 없다(src/lib/paramLabels.ts 에 더한다) — 운영 기록·승인 대기에 영어로 보인다`)
+    }
+  }
+  if (labelChecked < 50) problems.push(`이름표 검사가 인자를 ${labelChecked}개만 봤다 — 읽는 꼴이 바뀌었으면 이 검사도 고친다`)
+
+  // 운영 기록의 「한 일」 이름표 — 기록에 남는 action(READ_ACTION 이 아닌 것, 로그인 단계 auth.* 는 기록 흐름 밖)과 직접 남기는 두 이름.
+  const auditSrc = fs.readFileSync(path.join(root, 'src', 'pages', 'AuditLogs.tsx'), 'utf8')
+  const actionLabels = new Set([...(auditSrc.match(/const ACTION_LABELS[^{]*\{([\s\S]*?)\r?\n\}/)?.[1] ?? '').matchAll(/'([\w.]+)':/g)].map((m) => m[1]))
+  if (!actionLabels.has('mails.send')) problems.push('AuditLogs.tsx 의 ACTION_LABELS 를 읽지 못했다 — 꼴이 바뀌었으면 이 검사도 고친다')
+  for (const a of [...[...actions].filter((x) => !READ.test(x) && !x.startsWith('auth.')), 'project.activate', 'ai.request']) {
+    if (!actionLabels.has(a)) problems.push(`${a} — 운영 기록 「한 일」 이름표(AuditLogs.tsx ACTION_LABELS)가 없다 — 「그 밖의 작업」으로 보인다`)
+  }
   for (const a of named) if (a !== player && !aiApproval.includes(a)) problems.push(`${a} — AI_APPROVAL_LABEL 에 있지만 승인 대상이 아니다`)
+}
+
+// 동의 화면의 「바로 바꾸는 것」 묶음 — AI_CHANGE 의 앞부분마다 AI_CHANGE_GROUP 에 이름이 있어야 한다(없으면 영어 action 이름이 보인다).
+{
+  const groups = new Set([...(policy.match(/export const AI_CHANGE_GROUP[^{]*\{([\s\S]*?)\r?\n\}/)?.[1] ?? '').matchAll(/(\w+): '/g)].map((m) => m[1]))
+  if (!groups.has('mails')) problems.push('ai-actions.ts 의 AI_CHANGE_GROUP 을 읽지 못했다 — 꼴이 바뀌었으면 이 검사도 고친다')
+  for (const a of aiChange) if (!groups.has(a.split('.')[0])) problems.push(`${a} — 동의 화면 묶음 이름(ai-actions.ts AI_CHANGE_GROUP)에 「${a.split('.')[0]}」 이 없다`)
 }
 
 // AI·운영자에게 보이는 안내 글은 승인 대상 목록을 손으로 적지 않고 AI_APPROVAL_LABEL 에서 만든다 — 손으로 적으면 목록을 바꿀 때 글만 낡는다.
 for (const [file, token] of [
   ['src/pages/OAuthAuthorize.tsx', 'AI_APPROVAL_LABEL'],
+  ['src/pages/OAuthAuthorize.tsx', 'changeGroups()'],
   ['src/pages/AiPending.tsx', 'AI_APPROVAL_LABEL'],
   ['hub/functions/mcp.ts', 'approvalSummary()'],
   ['hub/lib/tools.ts', 'approvalSummary()'],
@@ -157,15 +189,26 @@ if (actionParams) {
     return undefined
   }
   const cases = [...index.matchAll(/case "([a-zA-Z]+\.[a-zA-Z.]+)":([\s\S]*?)(?=\n\s*case "|\n\s*default:)/g)]
-  let enumSeen = 0
+  // 동작별 대조군 — 이 인자들은 반드시 대조돼야 한다. 변수로 넘기는 꼴이 바뀌어 조용히 빠지지 않게.
+  const MUST_SEE = { 'schema.stage': ['feature', 'action'], 'mails.send': ['mode'], 'mails.createSchedule': ['mode'], 'reports.setStatus': ['status'] }
+  const seen = new Map()
   for (const [, a, body] of cases) {
     if (!(aiRead.includes(a) || aiChange.includes(a) || aiApproval.includes(a) || a === player)) continue
-    const argOf = Object.fromEntries([...body.matchAll(/(p_\w+):\s*\w+\(params,\s*"(\w+)"\)/g)].map((m) => [m[1], m[2]]))
+    // DB 함수 인자 → AI 인자 이름. 직접 읽기(p_x: str(params, "y"))와 변수로 넘기기(const v = str(params, "y") … p_x: v) 둘 다.
+    const varOf = new Map([...body.matchAll(/const (\w+) = (?:str|optStr)\(params, "(\w+)"\)/g)].map((m) => [m[1], m[2]]))
+    const argOf = new Map()
+    for (const [, p, expr] of body.matchAll(/(p_\w+):\s*(.+?),?\s*$/gm)) {
+      const direct = expr.match(/^\w+\(params,\s*"(\w+)"\)/)
+      // 변수 그대로든 식 안에서든(source === "" ? null : source) AI 인자에서 온 변수를 쓰면 그 인자로 본다.
+      const viaVar = [...expr.matchAll(/\b([a-zA-Z_]\w*)\b/g)].map((m) => m[1]).find((v) => varOf.has(v))
+      argOf.set(p, direct ? direct[1] : viaVar ? varOf.get(viaVar) : null)
+    }
     for (const [, fn] of body.matchAll(/db\.rpc\("(\w+)"/g)) {
       for (const [, p, list] of fnBody(fn).matchAll(/\b(p_\w+) not in \(([^)]*)\)/g)) {
-        const k = argOf[p]
-        if (!k) continue
-        enumSeen++
+        if (!argOf.has(p)) continue // 이 호출이 넘기지 않는 인자(기본값)
+        const k = argOf.get(p)
+        if (!k) { problems.push(`${a} — ${fn} 의 ${p} 는 서버가 값을 거르는데 어느 AI 인자에서 오는지 따라가지 못했다(str/optStr 를 직접 넘기거나 const 변수로)`); continue }
+        seen.set(a, [...(seen.get(a) ?? []), k])
         const values = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1])
         const note = noteOf(a, k) ?? ''
         const missing = values.filter((v) => !note.includes(v))
@@ -173,8 +216,20 @@ if (actionParams) {
       }
     }
   }
-  // 대조군: schema.stage 의 feature·action 은 반드시 걸린다.
-  if (enumSeen < 2) problems.push('서버 허용 값 검사가 schema.stage 의 feature·action 을 못 찾았다 — install.sql·index.ts 꼴이 바뀌었으면 이 검사도 고친다')
+  for (const [a, keys] of Object.entries(MUST_SEE)) {
+    const got = seen.get(a) ?? []
+    for (const k of keys) if (!got.includes(k)) problems.push(`서버 허용 값 검사가 ${a} 의 ${k} 를 대조하지 못했다 — install.sql·index.ts 꼴이 바뀌었으면 이 검사도 고친다`)
+  }
+}
+
+// 수령 기한 범위 — index.ts 는 AI 인자 목록이 숫자를 읽도록 intInRange 에 숫자로 적는다. mail-rules.ts(콘솔과 함께 쓰는 값)와 같아야 한다.
+{
+  const rules = fs.readFileSync(path.join(dir, 'mail-rules.ts'), 'utf8')
+  const min = rules.match(/MAIL_EXPIRES_DAYS_MIN = (\d+)/)?.[1]
+  const max = rules.match(/MAIL_EXPIRES_DAYS_MAX = (\d+)/)?.[1]
+  const uses = [...index.matchAll(/intInRange\(params, "expiresDays", "[^"]*", (\d+), (\d+)\)/g)]
+  if (!min || !max || uses.length < 2) problems.push('수령 기한 범위를 읽지 못했다(mail-rules.ts 상수나 index.ts 의 intInRange) — 꼴이 바뀌었으면 이 검사도 고친다')
+  for (const u of uses) if (u[1] !== min || u[2] !== max) problems.push(`index.ts 의 수령 기한 범위 ${u[1]}~${u[2]} 가 mail-rules.ts 의 ${min}~${max} 와 다르다`)
 }
 
 // AI 가 읽는 설명 글의 옛 용어 — 화면·문서와 같은 말을 쓴다. 대상 낱말만 막는다(「판정」·「게시판」은 통과).

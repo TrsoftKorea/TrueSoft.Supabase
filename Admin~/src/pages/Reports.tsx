@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, MessageSquare, Pencil } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { areaCls, inputCls } from '../components/ui/Input'
-import { useReasonLabels, type ReasonRow } from '../lib/reportReasons'
+import { DEFAULT_REASON_LABELS, REASON_LABELS_FAILED, UnnamedReason, useReasonLabels, type ReasonRow } from '../lib/reportReasons'
 import { PageHeader } from '../components/ui/PageHeader'
 import { TableCard, type Column } from '../components/ui/DataTable'
 import { TableFooter } from '../components/ui/TableFooter'
@@ -21,6 +21,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { FilterBar, FilterField, RefreshButton } from '../components/ui/FilterBar'
 import { formatCount, formatDateTime, formatTotal } from '../components/ui/format'
 import { AccountIdCell, PlayerFilterChip, PlayerLink, playerLabel, useFilterPlayer, useOnChange, withPlayer } from '../components/ui/PlayerLink'
+import { own } from '../lib/own'
 
 type Status = 'open' | 'resolved' | 'dismissed'
 type ReportRow = {
@@ -58,12 +59,12 @@ export const reportsPath = (accountId: string, name?: string | null, reporter = 
 const toStatusFilter =(v: string | null): StatusFilter => (STATUS_FILTERS.find((s) => s.v === v)?.v ?? 'open')
 
 /** 사유별 횟수 — 많은 사유가 앞에 온다. */
-export const reasonPairs = (by: Record<string, number> | null, labelOf: (code: string) => string) =>
+export const reasonPairs = (by: Record<string, number> | null, labelOf: (code: string) => ReactNode) =>
   Object.entries(by ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, n]) => ({ label: labelOf(code), value: formatCount(n) }))
 
 const LABEL_MAX = 40
 
-/** 사유 코드에 이름 붙이기 — 비우고 저장하면 이름이 지워져 코드가 보인다. */
+/** 사유 코드에 이름 붙이기 — 비우고 저장하면 붙인 이름이 지워져 기본 이름(없으면 「이름 없음」)이 보인다. */
 function ReasonDialog({ target, onUnauthenticated, row, onClose, onDone }: {
   target: ProjectTarget
   onUnauthenticated: () => void
@@ -284,6 +285,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
       {notice && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">{notice}</div>}
 
       <Tabs value={tab} onChange={(t) => { setNotice(''); setParam('tab', t) }} tabs={[['players', '플레이어별'], ['list', '신고 목록'], ['reasons', '사유']]} />
+      {reasons.failed && tab !== 'reasons' && <p className="text-xs text-amber-600">{REASON_LABELS_FAILED}</p>}
 
       {tab === 'players' && (
         <>
@@ -353,7 +355,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
                   ? <span className="inline-flex items-center gap-1.5"><Tag title="채팅 메시지 신고"><MessageSquare className="w-3 h-3" /></Tag>{r.chat_content}</span>
                   : r.memo,
               },
-              { key: 'status', header: '상태', kind: 'status', cell: (r) => <StatusText tone={STATUS[r.status].tone}>{STATUS[r.status].label}</StatusText> },
+              { key: 'status', header: '상태', kind: 'status', cell: (r) => <StatusText tone={own(STATUS, r.status)?.tone ?? 'plain'}>{own(STATUS, r.status)?.label ?? '알 수 없음'}</StatusText> },
               {
                 key: 'actions', header: '', kind: 'actions', cell: (r) => r.status === 'open'
                   ? <Button size="sm" className="w-16" onClick={() => { setNotice(''); setHandling([r]) }}>처리</Button>
@@ -387,7 +389,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
           actions={<RefreshButton onClick={() => void reasons.reload()} loading={reasons.loading} />}
           columns={[
             { key: 'code', header: '코드', kind: 'mono', cell: (r) => r.code },
-            { key: 'label', header: '이름', kind: 'name', cell: (r) => r.label ?? <StatusText tone="warn">이름 없음</StatusText> },
+            { key: 'label', header: '이름', kind: 'name', cell: (r) => r.label ?? (own(DEFAULT_REASON_LABELS, r.code) ? <span className="inline-flex items-center gap-1.5"><Tag>기본</Tag>{own(DEFAULT_REASON_LABELS, r.code)}</span> : <UnnamedReason code={r.code} />) },
             { key: 'count', header: '받은 신고', kind: 'number', cell: (r) => formatCount(r.count) },
             {
               key: 'actions', header: '', kind: 'actions', cell: (r) => (
@@ -440,7 +442,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
         {reopen && (
           <div className="rounded-md bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm">
             <div className="text-neutral-800">{playerLabel(reopen.target_display_name, reopen.target_account_id, reopen.target_user_id)}</div>
-            <div className="text-xs text-neutral-500 mt-1">{STATUS[reopen.status].label} {reopen.handled_at && formatDateTime(reopen.handled_at)}</div>
+            <div className="text-xs text-neutral-500 mt-1">{own(STATUS, reopen.status)?.label ?? '알 수 없음'} {reopen.handled_at && formatDateTime(reopen.handled_at)}</div>
           </div>
         )}
       </ConfirmDialog>

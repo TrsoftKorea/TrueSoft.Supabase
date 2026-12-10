@@ -1,3 +1,4 @@
+import { own } from './own'
 // grant_mode — auto: 받을 때 서버가 같은 이름의 숫자 데이터 필드(또는 리스트·딕셔너리 필드의 그 원소)에 더함 · game: 게임 처리 코드가 지급 ·
 // missing: 데이터 필드에서 골랐는데 그 필드가 사라짐 · blocked: 코드가 숫자가 아닌 데이터 필드와 같음(등록 뒤 생긴 필드).
 export type GrantMode = 'auto' | 'game' | 'missing' | 'blocked'
@@ -46,7 +47,7 @@ export const isBrokenGrant = (m: GrantMode | undefined) => m === 'missing' || m 
 
 /** 고르기 목록의 한 줄 — 이름 뒤에 지급 방식. 선택지는 글자만 들어가 태그를 못 쓰니 쉼표로 가른다. */
 export const itemOptionLabel = (c: CatalogItem) =>
-  c.grant_mode ? `${c.display_name || c.key}, ${GRANT_NAME[c.grant_mode]}` : (c.display_name || c.key)
+  c.grant_mode ? `${c.display_name || c.key}, ${own(GRANT_NAME, c.grant_mode)}` : (c.display_name || c.key)
 
 /** 고른 아이템 중 지급이 막힌 것(같은 코드는 한 번만). */
 export function brokenItemsIn(picked: { key: string }[], catalog: CatalogItem[]): CatalogItem[] {

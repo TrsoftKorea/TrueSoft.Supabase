@@ -17,6 +17,7 @@ import { TableCard } from '../../components/ui/DataTable'
 import { formatCount, formatTotal } from '../../components/ui/format'
 import { RefreshButton } from '../../components/ui/FilterBar'
 import { StatusText } from '../../components/ui/StatusText'
+import { addFieldParams, isDateTimeType, isDecimalType, isIntegerType, pgToCsharp, defaultValueProblem, updateFieldParams, type FieldType } from '../../../supabase/functions/admin-api/field-rules'
 
 type LbRow = { code: string; display_name: string; columns: string }
 type Col = {
@@ -30,56 +31,8 @@ type ColsData = { all?: Col[]; attached?: AttachedRow[] }
 
 const PAGE_SIZE = 10
 
-type CSharpType =
-  | 'string' | 'short' | 'int' | 'long'
-  | 'float' | 'double' | 'decimal'
-  | 'bool'
-  | 'DateTimeOffset' | 'DateTime' | 'DateOnly' | 'TimeOnly'
-  | 'JSON'
-
-const TYPE_TO_PG: Record<CSharpType, string> = {
-  string: 'text',
-  short: 'int2',
-  int: 'int4',
-  long: 'int8',
-  float: 'float4',
-  double: 'float8',
-  decimal: 'numeric',
-  bool: 'boolean',
-  DateTimeOffset: 'timestamptz',
-  DateTime: 'timestamp',
-  DateOnly: 'date',
-  TimeOnly: 'time',
-  JSON: 'jsonb',
-}
-
-const PG_TO_CSHARP: Partial<Record<string, CSharpType>> = {
-  text: 'string',
-  'character varying': 'string',
-  varchar: 'string',
-  int2: 'short',
-  smallint: 'short',
-  int4: 'int',
-  integer: 'int',
-  int8: 'long',
-  bigint: 'long',
-  float4: 'float',
-  real: 'float',
-  float8: 'double',
-  'double precision': 'double',
-  numeric: 'decimal',
-  boolean: 'bool',
-  bool: 'bool',
-  timestamptz: 'DateTimeOffset',
-  'timestamp with time zone': 'DateTimeOffset',
-  timestamp: 'DateTime',
-  'timestamp without time zone': 'DateTime',
-  date: 'DateOnly',
-  time: 'TimeOnly',
-  'time without time zone': 'TimeOnly',
-  jsonb: 'JSON',
-  json: 'JSON',
-}
+// 타입 목록·null 허용·기본값 꼴은 AI 연결과 함께 쓰는 field-rules.ts 가 정한다.
+type CSharpType = FieldType
 
 const ALL_TYPES: CSharpType[] = [
   'string', 'short', 'int', 'long', 'float', 'double', 'decimal',
@@ -87,13 +40,7 @@ const ALL_TYPES: CSharpType[] = [
   'JSON',
 ]
 
-const isIntegerType = (t: CSharpType) => ['short', 'int', 'long'].includes(t)
-const isDecimalType = (t: CSharpType) => ['float', 'double', 'decimal'].includes(t)
-const isDateTimeType = (t: CSharpType) => ['DateTimeOffset', 'DateTime'].includes(t)
 
-// 스칼라(비 JSON)는 NOT NULL로 만들므로 기본값이 반드시 필요합니다(빈 값이면 ALTER ADD COLUMN 실패).
-// 문자열은 칸을 비우면 빈 글자('')가 기본값이라 빠진 것이 아니다.
-const scalarDefaultMissing = (type: CSharpType, value: string) => type !== 'JSON' && type !== 'string' && !value.trim()
 
 function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
   if (!pgDefault) return ''
@@ -112,7 +59,7 @@ function fromPgDefault(pgDefault: string | null, type: CSharpType): string {
 
 /** 표에 보일 기본값. DB 표현(`'abc'::text`, now())을 운영자가 읽는 말로. */
 function defaultText(col: Col): string {
-  const t = PG_TO_CSHARP[col.data_type] ?? 'string'
+  const t = pgToCsharp(col.data_type) ?? 'string'
   const v = fromPgDefault(col.column_default, t)
   if (v === 'now()') return '저장되는 시각'
   if (v === 'CURRENT_DATE') return '저장되는 날짜'
@@ -124,15 +71,6 @@ function defaultText(col: Col): string {
 
 /** DB 타입을 게임 코드 타입 표시로. 기록 탭의 플레이어 데이터 수정 창도 같은 표기를 쓴다. */
 const typeText = pgTypeLabel
-
-function toPgDefault(v: string, t: CSharpType): string | null {
-  if (!v) return t === 'string' ? "''" : null
-  if (isDateTimeType(t) && v !== 'now()') return `'${v.replace('T', ' ')}'`
-  if (t === 'DateOnly' && v !== 'CURRENT_DATE') return `'${v}'`
-  if (t === 'TimeOnly') return `'${v}'`
-  if (t === 'string') return `'${v.replace(/'/g, "''")}'`
-  return v
-}
 
 function DefaultValueInput({
   type,
@@ -256,7 +194,7 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const missingDefault = scalarDefaultMissing(type, defaultValue)
+  const defaultProblem = defaultValueProblem(type, defaultValue)
 
   const handleTypeChange = (t: CSharpType) => {
     setType(t)
@@ -264,7 +202,7 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
   }
 
   const handleSubmit = async () => {
-    if (!name.trim() || missingDefault || loading) return
+    if (!name.trim() || defaultProblem || loading) return
     setError('')
     setLoading(true)
     try {
@@ -272,14 +210,7 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
         feature: 'leaderboard_field',
         action: 'add',
         objectName: name.trim(),
-        params: {
-          colname: name.trim(),
-          coltype: TYPE_TO_PG[type],
-          // NULL 허용은 타입으로 고정 — JSON=허용, 스칼라=비허용.
-          nullable: type === 'JSON',
-          // JSON은 기본값 없음. 스칼라는 지정된 기본값.
-          default_sql: type === 'JSON' ? null : toPgDefault(defaultValue, type),
-        },
+        params: addFieldParams(name.trim(), type, defaultValue),
       })
       onAdded()
     } catch (e: unknown) {
@@ -299,7 +230,7 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
         <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={loading || !name.trim() || missingDefault}
+          disabled={loading || !name.trim() || !!defaultProblem}
         >
           {loading ? '추가 중…' : '추가'}
         </Button>
@@ -330,8 +261,8 @@ function AddFieldModal({ target, onClose, onAdded }: { target: ProjectTarget; on
           <div>
             <label className="block text-xs text-neutral-500 mb-1">기본값</label>
             <DefaultValueInput type={type} value={defaultValue} onChange={setDefaultValue} />
-            {missingDefault && (
-              <p className="mt-1 text-xs text-amber-600">기본값이 필요합니다.</p>
+            {defaultProblem && (
+              <p className="mt-1 text-xs text-amber-600">{defaultProblem}</p>
             )}
           </div>
           <p className="text-xs text-neutral-500">
@@ -349,17 +280,19 @@ function EditFieldModal({ target, col, pending, onClose, onSaved }: {
   onClose: () => void
   onSaved: () => void
 }) {
-  const csharpType = PG_TO_CSHARP[col.data_type] ?? 'string'
+  const csharpType = pgToCsharp(col.data_type) ?? 'string'
   // NULL 허용은 타입으로 정해져 창에 칸이 없다 — 담아 둔 값에서 가져올 것은 기본값뿐이다.
   const colDefault = pending && 'default_sql' in pending ? (typeof pending['default_sql'] === 'string' ? pending['default_sql'] : null) : col.column_default
-  const [defaultValue, setDefaultValue] = useState(() => fromPgDefault(colDefault, csharpType))
+  const [initialDefault] = useState(() => fromPgDefault(colDefault, csharpType))
+  const [defaultValue, setDefaultValue] = useState(initialDefault)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const missingDefault = scalarDefaultMissing(csharpType, defaultValue)
+  // 고친 기본값만 본다 — DB 에 이미 있는 옛 꼴의 기본값 때문에 창이 막히지 않게.
+  const defaultProblem = defaultValue !== initialDefault ? defaultValueProblem(csharpType, defaultValue) : null
 
   const handleSubmit = async () => {
-    if (missingDefault || loading) return
+    if (defaultProblem || loading) return
     setError('')
     setLoading(true)
     try {
@@ -367,13 +300,7 @@ function EditFieldModal({ target, col, pending, onClose, onSaved }: {
         feature: 'leaderboard_field',
         action: 'update',
         objectName: col.column_name,
-        params: {
-          colname: col.column_name,
-          // NULL 허용은 타입으로 고정 — JSON=허용, 스칼라=비허용.
-          nullable: csharpType === 'JSON',
-          // JSON은 기본값 없음. 스칼라는 지정된 기본값.
-          default_sql: csharpType === 'JSON' ? null : toPgDefault(defaultValue, csharpType),
-        },
+        params: updateFieldParams(col.column_name, csharpType, colDefault, defaultValue),
       })
       onSaved()
     } catch (e: unknown) {
@@ -394,7 +321,7 @@ function EditFieldModal({ target, col, pending, onClose, onSaved }: {
         <Button variant="outline" onClick={onClose} disabled={loading}>취소</Button>
         <Button variant="primary"
           onClick={() => { void handleSubmit() }}
-          disabled={loading || missingDefault}
+          disabled={loading || !!defaultProblem}
         >
           {loading ? '저장 중…' : '저장'}
         </Button>
@@ -407,8 +334,8 @@ function EditFieldModal({ target, col, pending, onClose, onSaved }: {
               value={defaultValue}
               onChange={setDefaultValue}
             />
-            {missingDefault && (
-              <p className="mt-1 text-xs text-amber-600">기본값이 필요합니다.</p>
+            {defaultProblem && (
+              <p className="mt-1 text-xs text-amber-600">{defaultProblem}</p>
             )}
           </div>
     </EditDialog>

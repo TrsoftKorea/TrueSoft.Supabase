@@ -588,7 +588,7 @@ const playerReports: MockReport[] = (() => {
     r(2, 'a6', 'a8', ['abuse', 'spam'], 0, '09:05', { chat_message_id: 32, chat_content: '같은 말 반복 반복 반복' }),
     r(3, 'a6', 'a7', ['abuse'], 1, '22:40', { memo: '대전 끝나고 귓속말로 욕했어요.' }),
     r(4, 'a6', 'a9', ['spam'], 3, '13:00', done('resolved', 2, '채팅 3일 금지')),
-    r(5, 'a3', 'a9', ['nickname'], 1, '18:10'),
+    r(5, 'a3', 'a9', ['nickname', 'team_kill'], 1, '18:10'),
     r(6, 'a3', 'a8', ['nickname', 'abuse'], 4, '11:00'),
     r(7, 'a8', 'a6', ['cheating'], 2, '20:15', done('dismissed', 1, '기록 확인 결과 정상 플레이')),
     r(8, 'a5', 'a7', ['spam'], 6, '08:30', done('resolved', 5, null)),
@@ -601,7 +601,7 @@ const playerBlocks: [string, string][] = [['a9', 'a6'], ['a8', 'a6'], ['a7', 'a6
 const reportView = (x: MockReport) => ({
   ...x, target_display_name: playerNameOf(x.target_account_id) ?? '', reporter_display_name: playerNameOf(x.reporter_account_id) ?? '',
 })
-/** 사유 이름 — spam·nickname 은 일부러 이름 없이 둬 「이름 없음」을, scam 은 받은 신고 0건을 보인다. */
+/** 사유 이름 — spam·nickname 은 이름 없이 둬 기본 이름을, team_kill 은 기본 이름도 없어 「이름 없음」을, scam 은 받은 신고 0건을 보인다. */
 const reasonLabels = new Map<string, string>([['abuse', '욕설'], ['cheating', '부정 행위'], ['scam', '사기']])
 function countReasons(rows: MockReport[]): Record<string, number> {
   const out: Record<string, number> = {}
@@ -765,11 +765,12 @@ let mockAiConnections = [
   { id: 'g2', client_name: 'Claude Code', created_at: addDays(kstToday(), -1) + 'T09:00:00+09:00', last_used_at: null as string | null },
 ]
 
-// AI 승인 대기 — 대기 셋(우편·데이터 수정·쿠폰)과 처리된 둘. 플레이어 a9 의 지금 값은 플레이어 데이터 가짜 값과 같다.
+// AI 승인 대기 — 대기 여섯(우편·설정·데이터 수정 둘·쿠폰·채팅 공지)과 처리된 둘. 한꺼번에 승인할 때 일부 실패가 보이게 id 9 는 승인하면 실패한다(failWith). 플레이어 a9 의 지금 값은 플레이어 데이터 가짜 값과 같다.
 type MockPending = {
   id: number; action: string; params: Record<string, unknown>; snapshot: Record<string, unknown> | null; requested_by: string
   requested_at: string; status: 'pending' | 'running' | 'approved' | 'rejected' | 'failed'; decided_by: string | null; decided_at: string | null
   result: unknown; error: string | null
+  failWith?: string
 }
 const pendingRow = (o: Partial<MockPending> & Pick<MockPending, 'id' | 'action' | 'params'>): MockPending => ({
   snapshot: null, requested_by: MOCK_EMAIL, requested_at: addDays(kstToday(), 0) + 'T10:00:00+09:00', status: 'pending',
@@ -777,11 +778,20 @@ const pendingRow = (o: Partial<MockPending> & Pick<MockPending, 'id' | 'action' 
 })
 const mockAiPending: MockPending[] = [
   pendingRow({
+    id: 9, action: 'userData.update', requested_at: addDays(kstToday(), 0) + 'T11:40:00+09:00',
+    params: { accountId: 'a8', patch: { gold: 500 } }, snapshot: { accountId: 'a8', before: { gold: 90 } },
+    failWith: '요청한 뒤 값이 바뀌어 실행하지 않았습니다: gold',
+  }),
+  pendingRow({
+    id: 8, action: 'chat.notice', requested_at: addDays(kstToday(), 0) + 'T11:30:00+09:00',
+    params: { channelId: 'c1', content: '오늘 밤 10시에 이벤트가 시작됩니다.' },
+  }),
+  pendingRow({
     id: 5, action: 'mails.send', requested_at: addDays(kstToday(), 0) + 'T11:20:00+09:00',
     params: {
       mode: 'server', serverId: 'GLOBAL', title: '점검 보상', content: '점검으로 불편을 드려 죄송합니다.\n보상을 받아 주세요.',
       localized: { en: { title: 'Maintenance reward', content: 'Sorry for the inconvenience.' } },
-      items: [{ key: 'gem', count: 100 }], category: 'default', expiresAt: addDays(kstToday(), 7) + 'T23:59:00+09:00',
+      items: [{ key: 'gem', count: 100 }], category: 'default', expiresDays: 7,
       openForNew: true, push: true, pushIsAd: false,
     },
   }),
@@ -800,6 +810,10 @@ const mockAiPending: MockPending[] = [
   pendingRow({
     id: 6, action: 'mails.send', status: 'running', decided_by: MOCK_EMAIL, decided_at: addDays(kstToday(), -1) + 'T19:00:00+09:00',
     requested_at: addDays(kstToday(), -1) + 'T18:50:00+09:00', params: { mode: 'all', title: '사과 보상', items: [{ key: 'gem', count: 50 }] },
+  }),
+  pendingRow({
+    id: 7, action: 'mails.send', requested_at: addDays(kstToday(), 0) + 'T08:40:00+09:00',
+    params: { mode: 'players', accountIds: ['a9', 'b0c7e1d2-0000-4000-8000-000000000042', 'e5f60718-0000-4000-8000-000000000999'], title: '문의 보상', items: [{ key: 'gold', count: 1000 }], expiresDays: 14 },
   }),
   pendingRow({
     id: 2, action: 'chat.notice', status: 'approved', decided_by: MOCK_EMAIL, decided_at: addDays(kstToday(), -1) + 'T18:02:00+09:00',
@@ -1215,6 +1229,10 @@ const HANDLERS: Record<string, Handler> = {
     const user_id = withdrawalRows.find((r) => r.account_id === id)?.user_id ?? `10${id.slice(1)}4471`
     return { ...profile, user_id }
   },
+  'players.getNames': (_t, p) => (Array.isArray(p['accountIds']) ? p['accountIds'].map(String) : []).map((id) => {
+    const pl = PLAYERS.find((x) => x.account_id === id)
+    return { account_id: id, display_name: pl?.display_name ?? null, exists: !!pl }
+  }),
   'players.setDisplayName': (_t, p) => {
     if (gameSettings.playnanoo) throw new Error('display_name_playnanoo')
     const pl = playerOf(p) as { display_name: string | null }
@@ -1351,6 +1369,10 @@ const HANDLERS: Record<string, Handler> = {
   'aiPending.approve': (_t, p) => {
     const r = mockAiPending.find((x) => x.id === Number(p['id']) && x.status === 'pending')
     if (!r) throw new Error('이미 처리된 요청입니다. 목록을 새로 고쳐 주세요.')
+    if (r.failWith) {
+      Object.assign(r, { status: 'failed', decided_by: MOCK_EMAIL, decided_at: new Date().toISOString(), error: r.failWith })
+      throw new Error(r.failWith)
+    }
     Object.assign(r, { status: 'approved', decided_by: MOCK_EMAIL, decided_at: new Date().toISOString() })
     return null
   },
@@ -1364,7 +1386,7 @@ const HANDLERS: Record<string, Handler> = {
     const at = (d: number, t: string) => addDays(kstToday(), d) + `T${t}+09:00`
     const all = [
       { id: 4, email: MOCK_EMAIL, action: 'game.settingsUpdate', params: { withdrawalDelayDays: 14 }, created_at: at(0, '10:05:00'), via: 'ai' },
-      { id: 3, email: MOCK_EMAIL, action: 'mails.send', params: { title: '점검 보상', targetMode: 'all' }, created_at: at(-1, '12:00:00'), via: null },
+      { id: 3, email: MOCK_EMAIL, action: 'mails.send', params: { title: '점검 보상', mode: 'all' }, created_at: at(-1, '12:00:00'), via: null },
       { id: 2, email: MOCK_EMAIL, action: 'players.ban', params: { accountId: 'a2', reason: '부정 결제 의심', minutes: 1440 }, created_at: at(-2, '18:42:00'), via: null },
       { id: 1, email: 'operator@example.com', action: 'coupons.create', params: { title: '오픈 기념', code: 'WELCOME2026' }, created_at: at(-4, '10:15:00'), via: null },
     ]

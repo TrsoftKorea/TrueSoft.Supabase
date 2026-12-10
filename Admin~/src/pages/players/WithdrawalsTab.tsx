@@ -9,6 +9,7 @@ import { StatusText, Tag } from '../../components/ui/StatusText'
 import { formatDateTime } from '../../components/ui/format'
 import { CancelWithdrawalDialog, type AccountTarget } from './AccountDialogs'
 import { PLAYNANOO_BLOCKED, usePlaynanoo } from '../../lib/playnanoo'
+import { own } from '../../lib/own'
 
 const PLAYNANOO_CANCEL_BLOCKED = PLAYNANOO_BLOCKED.withdrawal_cancel_playnanoo
 
@@ -97,7 +98,7 @@ export default function WithdrawalsTab({
       cell: (r) => <StatusText tone={isDue(r, now) ? 'bad' : Date.parse(r.withdrawn_at) - now < 86400_000 ? 'warn' : 'plain'}>{remainingText(r.withdrawn_at, now)}</StatusText>,
     },
     { key: 'requested_at', header: '신청 시각', kind: 'datetime', cell: (r) => (r.requested_at ? formatDateTime(r.requested_at) : null) },
-    { key: 'source', header: '신청한 곳', kind: 'name', cell: (r) => (r.source ? <Tag>{SOURCE_LABEL[r.source] ?? r.source}</Tag> : null) },
+    { key: 'source', header: '신청한 곳', kind: 'name', cell: (r) => (r.source ? <Tag>{own(SOURCE_LABEL, r.source) ?? r.source}</Tag> : null) },
     {
       key: 'actions', header: '', kind: 'actions', cell: (r) => (
         // 꺼진 버튼은 마우스를 올려도 글이 안 뜨는 브라우저가 있어 감싼 칸에 단다.

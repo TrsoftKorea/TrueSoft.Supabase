@@ -22,6 +22,7 @@ import { BrokenItemsConfirm } from '../components/ItemGrantNote'
 import { defaultLangField, useDefaultLanguage } from '../lib/languages'
 import { FormField } from '../components/ui/FormField'
 import { ItemRowsField, LangRowsField, langRowsCheck, toLocalized, type ItemRow, type LangRow } from '../components/MailFields'
+import { MAIL_EXPIRES_DAYS_MAX, MAIL_EXPIRES_DAYS_MIN, openForNewApplies } from '../../supabase/functions/admin-api/mail-rules'
 
 type Mode = 'all' | 'server' | 'players' | 'operators'
 type Sched = 'immediate' | 'scheduled' | 'repeat'
@@ -208,7 +209,7 @@ export default function Mails({
     return c?.display_name || (key === 'default' ? '기본' : key)
   }
   // 반복 발송에는 걸 수 없다 — 회차마다 열려 있어 나중에 가입한 사람이 지난 회차를 한꺼번에 받는다.
-  const openApplies = (mode === 'all' || mode === 'server') && sched !== 'repeat' && openForNew
+  const openApplies = openForNewApplies(mode, sched) && openForNew
   const targetSummary: ReactNode = mode === 'all' ? '전체 플레이어'
     : mode === 'server' ? (servers.find((s) => s.id === serverId)?.display_name ?? '서버 미선택')
     : mode === 'operators' ? <><Tag>시험 발송</Tag> 테스트 플레이어 {operatorCount === null ? '…' : `${formatCount(operatorCount)}명`}</>
@@ -229,7 +230,7 @@ export default function Mails({
   const tzText = tz ? `${timeZoneName(tz)} 기준` : ''
   const pushApplies = push
   const pushSummary: ReactNode = pushApplies ? (pushIsAd ? <><Tag>광고</Tag> 보냄</> : '보냄') : null
-  const canSend = msgOk && expiresDays > 0 && targetOk && schedOk && (sched === 'immediate' || !!tz)
+  const canSend = msgOk && Number.isInteger(expiresDays) && expiresDays >= MAIL_EXPIRES_DAYS_MIN && expiresDays <= MAIL_EXPIRES_DAYS_MAX && targetOk && schedOk && (sched === 'immediate' || !!tz)
     && items.every((it) => it.key && Number(it.count) > 0)
 
   const resetForm = () => {
@@ -264,8 +265,7 @@ export default function Mails({
         pushIsAd: pushApplies && pushIsAd,
       }
       if (sched === 'immediate') {
-        const expiresAt = new Date(Date.now() + expiresDays * 86400000).toISOString()
-        const res = await callAdmin<{ recipient_count: number; push_count?: number }>(target, 'mails.send', { ...common, expiresAt })
+        const res = await callAdmin<{ recipient_count: number; push_count?: number }>(target, 'mails.send', { ...common, expiresDays })
         const pushPart = res?.push_count === undefined ? ''
           : res.push_count < 0 ? ' 푸시는 넣지 못했습니다.'
           : ` 푸시 ${formatCount(res.push_count)}명.`
@@ -453,7 +453,7 @@ export default function Mails({
 
           <div className="flex items-center gap-2 border-t border-neutral-100 pt-3">
             <span className="text-sm text-neutral-600 shrink-0">수령 기한</span>
-            <input type="number" min={1} value={expiresDays} onChange={(e) => setExpiresDays(Number(e.target.value))} className={inputCls + ' w-20'} />
+            <input type="number" min={MAIL_EXPIRES_DAYS_MIN} max={MAIL_EXPIRES_DAYS_MAX} value={expiresDays} onChange={(e) => setExpiresDays(Number(e.target.value))} className={inputCls + ' w-20'} />
             <span className="text-sm text-neutral-500">일</span>
           </div>
 

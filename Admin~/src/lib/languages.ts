@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadGameSettings } from './gameTime'
 import type { ProjectTarget } from './projectTarget'
+import { own } from './own'
 
 // 언어별 글(우편·푸시 문구·자주 묻는 질문)에서 고를 수 있는 언어. 고객센터 창(support/src/i18n.ts)과 같은 목록이다.
 export const LANGS = ['en', 'ja', 'ko', 'zh-CN', 'zh-TW', 'de', 'fr', 'es', 'pt', 'ru', 'id', 'th', 'vi']
@@ -9,7 +10,7 @@ export const LANG_LABEL: Record<string, string> = {
   de: '독일어', fr: '프랑스어', es: '스페인어', pt: '포르투갈어', ru: '러시아어',
   id: '인도네시아어', th: '태국어', vi: '베트남어',
 }
-export const langLabel = (l: string) => LANG_LABEL[l] ?? l
+export const langLabel = (l: string) => own(LANG_LABEL, l) ?? l
 
 /**
  * 이 프로젝트의 기본 언어 — 언어 표시 없는 제목·본문이 이 언어다. 받기 전이나 못 받았으면 null.

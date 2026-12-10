@@ -15,6 +15,7 @@ import { Button } from '../components/ui/Button'
 import { StatusText } from '../components/ui/StatusText'
 import { Spaced } from '../components/ui/Spaced'
 import { elementField, elementFits, GRANT_NAME, isBrokenGrant, type CollectionKind, type GrantMode } from '../lib/gameItems'
+import { own } from '../lib/own'
 
 type Item = { key: string; display_name: string; created_at: string; source?: 'save' | 'manual'; grant_mode?: GrantMode }
 // grantable: 서버가 수량을 더할 수 있는 숫자 데이터 필드. 예약 필드(id·account_id)와 숫자가 아닌 필드는 false.
@@ -417,10 +418,10 @@ export default function GameItems({
             ),
             cell: (it) => !it.grant_mode ? null : isBrokenGrant(it.grant_mode) ? (
               <div>
-                {GRANT_LABEL[it.grant_mode]}
+                {own(GRANT_LABEL, it.grant_mode)}
                 <UsageLine usage={usage === null ? null : usage === undefined ? undefined : usage[it.key] ?? null} />
               </div>
-            ) : GRANT_LABEL[it.grant_mode],
+            ) : own(GRANT_LABEL, it.grant_mode),
           },
           { key: 'created', header: '등록 시각', kind: 'datetime', cell: (it) => formatDateTime(it.created_at) },
           {

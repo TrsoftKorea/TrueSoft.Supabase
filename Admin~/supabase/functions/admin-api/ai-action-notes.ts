@@ -7,6 +7,10 @@ const MAIL_LOCALIZED = '언어별 제목·본문. {"en":{"title":"Gift","content
 const MAIL_MODE = 'all(모두)·server(서버 하나, serverId 필요)·players(지정 플레이어, accountIds 필요)·operators(우편 시험 발송 권한이 있는 테스트 플레이어)'
 const ACCOUNT_IDS = '계정 ID(uuid) 배열 — mode 가 players 일 때만. 예: ["3f2c…"]'
 const SERVER_ID = 'servers.list 의 서버 id — mode 가 server 일 때만'
+const FIELD_NAME = '칸 이름 — 영문·숫자·_, 숫자로 시작 못 함. id·user_id·account_id·server_id·updated_at 은 못 쓴다'
+// 리더보드 칸 예약어 — install.sql ts_admin_schema_stage 의 leaderboard_field 목록과 같다.
+const LB_FIELD_NAME = '칸 이름 — 영문·숫자·_, 숫자로 시작 못 함. id·table_code·rotation_count·account_id·user_id·server_id·score·score_achieved_at·first_recorded_at·score_count·updated_at 은 못 쓴다'
+const FIELD_DEFAULT = '기본값 글 — 숫자 "0", 참거짓 "true"·"false", 날짜 시각 "2026-01-01T00:00"·지금 "now()", 날짜 "2026-01-01"·오늘 "CURRENT_DATE", 시각 "12:00". 글자(string)는 비우면 빈 글자, 그 밖은 꼭 넣는다.'
 const MAIL_COMMON = {
   mode: MAIL_MODE,
   accountIds: ACCOUNT_IDS,
@@ -14,7 +18,7 @@ const MAIL_COMMON = {
   items: ITEMS,
   localized: MAIL_LOCALIZED,
   category: '우편 분류 코드. 생략하면 default',
-  openForNew: 'true 면 기한 안에 새로 들어온 플레이어도 받음(mode all·server)',
+  openForNew: 'true 면 기한 안에 새로 들어온 플레이어도 받음 — mode all·server 이고 반복 예약이 아닐 때만 켜지고, 그 밖에는 무시된다',
   push: 'true 면 푸시 알림도 보냄',
   pushIsAd: 'true 면 광고성 푸시(광고 수신 동의한 플레이어만)',
 }
@@ -22,7 +26,7 @@ const MAIL_COMMON = {
 export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
   'mails.send': {
     ...MAIL_COMMON,
-    expiresAt: '수령 기한. ISO 8601 시각 문자열. 예: "2026-12-31T15:00:00Z"',
+    expiresDays: '수령 기한 일수(정수 1~3650) — 보내는 순간부터 센다. 예: 7',
   },
   'mails.createSchedule': {
     ...MAIL_COMMON,
@@ -33,7 +37,7 @@ export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
     repeatTime: 'repeat 일 때 보낼 시각 "HH:MM"(게임 시간대). 예: "12:00"',
     repeatDow: 'repeatUnit 이 week 일 때 요일 0(일)~6(토)',
     repeatDom: 'repeatUnit 이 month 일 때 날짜 1~31',
-    expiresDays: '받은 뒤 수령 기한 일수(정수). 생략하면 7',
+    expiresDays: '받은 뒤 수령 기한 일수(정수 1~3650). 생략하면 7',
   },
   'coupons.create': {
     kind: 'normal(개별 — 무작위 코드를 quantity 개 발급, 코드마다 한 번) 또는 keyword(공용 — code 하나를 여러 플레이어가 씀)',
@@ -100,14 +104,40 @@ export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
     keys: '키 이름 전체를 보일 순서대로 담은 배열',
   },
   'schema.stage': {
-    feature: 'user_data_field(플레이어 데이터 칸) · leaderboard_field(리더보드 칸) · leaderboard_table(리더보드) 중 하나. remote_config(원격 설정)는 remoteConfig.stageItem 을 쓴다',
-    action: 'user_data_field 는 add·update·drop, leaderboard_field 는 add·update·drop·attach(리더보드에 붙이기)·detach, leaderboard_table 은 create·update·delete',
-    objectName: '칸이면 칸 이름(영문·숫자·_, 숫자로 시작 못 함, 예약어 id·user_id·account_id·server_id·updated_at 불가) — params.colname 과 같아야 한다. 리더보드면 리더보드 코드',
-    params: '칸 추가 {"colname":"gold","coltype":"int4","nullable":false,"default_sql":"0","description":"보유 골드"} — coltype 은 text·int2·int4·int8·float4·float8·numeric·boolean·timestamptz·timestamp·date·time·jsonb, default_sql 은 SQL 글(글자는 "\'abc\'", 숫자 "0", 참거짓 "false", 시각 "now()"), description 은 한 줄 200자. 리스트·딕셔너리 칸은 {"colname":"items","coltype":"jsonb","nullable":true,"default_sql":null,"field_type":"AutoList<int>"} — field_type 은 AutoList<T>·AutoList2D<T>·AutoDict<K, V>·AutoDict2D<K1, K2, V>. 수정 {"colname":"gold","nullable":false,"default_sql":"100"}(바꿀 때만 field_type). 삭제 {"colname":"gold"}. 리더보드 칸 attach {"code":"weekly","colname":"stage","sort_order":0}, detach {"code":"weekly","colname":"stage"}. 리더보드 create·update {"code":"weekly","display_name":"주간","scope":"global","record_type":"highest","sort_type":"desc","rotation":"weekly","period_seconds":null,"anchor_at":"2026-12-01T00:00:00+09:00","tz":"Asia/Seoul","ends_at":null,"is_active":true} — scope global·server, record_type highest·lowest·last·sum, sort_type desc·asc, rotation none·daily·weekly·monthly·custom(custom 이면 period_seconds 필요), delete {"code":"weekly"}. 여러 칸은 칸마다 한 번씩 부른다 — 같은 변경을 다시 담으면 하나로 합친다',
+    feature: 'user_data_field(플레이어 데이터 칸) · leaderboard_field(리더보드 칸) · leaderboard_table(리더보드) 중 하나. 칸 추가·수정은 dataFields.add·update, leaderboardFields.add·update 를 쓴다. remote_config(원격 설정)는 remoteConfig.stageItem 을 쓴다',
+    action: 'user_data_field 는 drop, leaderboard_field 는 drop·attach(리더보드에 붙이기)·detach, leaderboard_table 은 create·update·delete. add·update 는 칸 추가·수정 전용 동작(dataFields·leaderboardFields)으로 한다',
+    objectName: '칸이면 칸 이름 — params.colname 과 같아야 한다. 리더보드면 리더보드 코드',
+    params: '칸 삭제 {"colname":"gold"}. 리더보드 칸 attach {"code":"weekly","colname":"stage","sort_order":0}, detach {"code":"weekly","colname":"stage"}. 리더보드 create·update {"code":"weekly","display_name":"주간","scope":"global","record_type":"highest","sort_type":"desc","rotation":"weekly","period_seconds":null,"anchor_at":"2026-12-01T00:00:00+09:00","tz":"Asia/Seoul","ends_at":null,"is_active":true} — scope global·server, record_type highest·lowest·last·sum, sort_type desc·asc, rotation none·daily·weekly·monthly·custom(custom 이면 period_seconds 필요), delete {"code":"weekly"}',
+  },
+  'dataFields.add': {
+    name: FIELD_NAME,
+    type: 'string·short·int·long·float·double·decimal·bool·DateTimeOffset·DateTime·DateOnly·TimeOnly 중 하나, 또는 리스트·딕셔너리 AutoList<T>·AutoList2D<T>·AutoDict<K, V>·AutoDict2D<K1, K2, V>(예: "AutoList<int>", "AutoDict<string, int>")',
+    defaultValue: FIELD_DEFAULT + ' 리스트·딕셔너리는 받지 않는다',
+    description: '칸 설명 한 줄, 200자 이내',
+  },
+  'dataFields.update': {
+    name: '바꿀 칸 이름 — userData.columns 로 본다. 타입은 못 바꾼다',
+    defaultValue: FIELD_DEFAULT + ' 리스트·딕셔너리 칸은 받지 않는다. 생략하면 그대로',
+    fieldType: '리스트·딕셔너리 칸의 새 타입. 예: "AutoDict<string, int>". 그 밖의 칸은 받지 않는다',
+  },
+  'leaderboardFields.add': {
+    name: LB_FIELD_NAME,
+    type: 'string·short·int·long·float·double·decimal·bool·DateTimeOffset·DateTime·DateOnly·TimeOnly·JSON 중 하나',
+    defaultValue: FIELD_DEFAULT + ' JSON 은 받지 않는다',
+  },
+  'leaderboardFields.update': {
+    name: '바꿀 리더보드 칸 이름. 타입은 못 바꾼다',
+    defaultValue: FIELD_DEFAULT + ' JSON 칸은 받지 않는다',
+  },
+  'gameItems.upsert': {
+    source: 'save(데이터 필드 — 같은 이름의 숫자 데이터 필드에 서버가 더해 지급)·manual(직접 등록 — 게임 처리기가 지급). 생략하면 그대로 둔다',
+  },
+  'reports.list': {
+    status: 'open(처리 대기)·resolved(처리 완료)·dismissed(기각)·all(전체). 생략하면 open',
   },
   'reports.setStatus': {
     ids: '신고 id(uuid) 배열',
-    status: 'open(확인 전)·resolved(처리함)·dismissed(문제 없음)',
+    status: 'open(처리 대기)·resolved(처리 완료)·dismissed(기각)',
   },
   'userData.update': {
     patch: '바꿀 칸과 새 값. {"gold":500,"level":10} — 칸 이름은 userData.columns 로 본다',

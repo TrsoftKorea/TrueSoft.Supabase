@@ -14,6 +14,7 @@ import { Button } from '../components/ui/Button'
 import { formatDateTime, itemLabels, itemsText } from '../components/ui/format'
 import { Tag, Tags } from '../components/ui/StatusText'
 import { timeZoneName } from '../lib/gameTime'
+import { own } from '../lib/own'
 
 type ScheduleRow = {
   id: string; schedule_type: string; target_mode: string; title: string
@@ -155,7 +156,7 @@ export default function MailSchedules({
           {
             key: 'target', header: '대상', kind: 'name', cell: (r) => (
               <>
-                {r.server_code ? serverTargetLabel(serverName(r.server_code)) : MODE_LABEL[r.target_mode] ?? r.target_mode}
+                {r.server_code ? serverTargetLabel(serverName(r.server_code)) : own(MODE_LABEL, r.target_mode) ?? r.target_mode}
                 {r.open_for_new && r.schedule_type !== 'repeat' && <div className="text-xs text-neutral-500">나중에 들어온 플레이어도</div>}
               </>
             ),
@@ -202,7 +203,7 @@ export default function MailSchedules({
           <div className="rounded-md bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm space-y-2">
             <div className="text-neutral-800">{delTarget.title}</div>
             <InfoList items={[
-              { label: '발송 방식', value: delTarget.schedule_type === 'repeat' ? <><Tag>반복</Tag> {repeatText(delTarget)}</> :SCHED_LABEL[delTarget.schedule_type] ?? delTarget.schedule_type },
+              { label: '발송 방식', value: delTarget.schedule_type === 'repeat' ? <><Tag>반복</Tag> {repeatText(delTarget)}</> :own(SCHED_LABEL, delTarget.schedule_type) ?? delTarget.schedule_type },
               { label: '다음 실행', value: formatDateTime(delTarget.next_run_at) },
             ]} />
           </div>

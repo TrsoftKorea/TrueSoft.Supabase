@@ -7,14 +7,11 @@ import { Tags } from '../components/ui/StatusText'
 import { emailOf, getHubToken } from '../lib/googleAuth'
 import { postOAuth } from '../lib/aiConnect'
 import Login from './Login'
-import { AI_APPROVAL_LABEL } from '../../supabase/functions/admin-api/ai-actions'
+import { AI_APPROVAL_LABEL, changeGroups } from '../../supabase/functions/admin-api/ai-actions'
 
-// 동의 화면에 보이는 범위. 실제로 막는 것은 서버(admin-api/ai-actions.ts)다 — 바로 바꾸는 것(AI_CHANGE)·할 수 없는 것을
-// 바꾸면 이 글도 맞춘다. 승인 대기 목록은 그 파일의 이름표를 그대로 쓴다.
-const CAN_CHANGE = [
-  '우편 설정', '친구 설정', '매치 로비 설정', '원격 설정', '데이터 구조', '아이템 카탈로그',
-  '자주 묻는 질문 순서', '문의 분류', '신고 상태',
-]
+// 동의 화면에 보이는 범위. 실제로 막는 것은 서버(admin-api/ai-actions.ts)다 — 바로 바꾸는 것·승인 대기 목록은 그 파일에서 만든다.
+// 할 수 없는 것을 바꾸면 이 글도 맞춘다.
+const CAN_CHANGE = changeGroups()
 const CAN_APPROVE = Object.values(AI_APPROVAL_LABEL)
 const CANNOT = ['게시', '쿠폰 수정', '차단', '초기화', '되돌리기', '점검', '권한', '서비스 연결 키']
 

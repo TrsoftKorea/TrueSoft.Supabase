@@ -26,6 +26,9 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, SignJWT } from "npm:jose@5";
 import { aiKindOf, needsApproval } from "./ai-actions.ts";
+// 수령 기한 범위는 아래 intInRange 에 숫자로 적는다(AI 인자 목록이 숫자만 읽는다) — mail-rules.ts 와 같은지는 check-ai-actions 가 본다.
+import { MAIL_EXPIRES_DAYS_MAX, mailExpiresAt, openForNewApplies } from "./mail-rules.ts";
+import { addFieldParams, isCollectionType, pgToCsharp, SCALAR_TYPES, defaultValueProblem, updateFieldParams, type FieldType } from "./field-rules.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")!);
@@ -89,6 +92,17 @@ const optStr = (p: Params, k: string): string => {
   return typeof v === "string" ? v : "";
 };
 const bool = (p: Params, k: string): boolean => p[k] === true;
+/** 없앤 인자를 옛 화면이 보내면 거절하려고 볼 때만 쓴다 — AI 인자 목록(gen-ai-params)은 이걸로 읽는 값을 받는 인자로 세지 않는다. */
+const legacyParam = (p: Params, k: string): boolean => typeof p[k] === "string" && p[k] !== "";
+const legacyStr = (p: Params, k: string): string => (typeof p[k] === "string" ? p[k] as string : "");
+
+type FieldCol = { column_name: string; data_type: string; column_default: string | null };
+/** AI 가 준 타입 이름을 콘솔이 고르게 하는 타입으로. 데이터 필드의 JSON 은 리스트·딕셔너리 타입으로만 만든다(콘솔과 같다). */
+const fieldTypeOf = (t: string, allowJson: boolean): FieldType => {
+  if ((SCALAR_TYPES as string[]).includes(t)) return t as FieldType;
+  if (allowJson && t === "JSON") return "JSON";
+  throw new Error(`타입은 ${SCALAR_TYPES.join("·")}${allowJson ? "·JSON" : "·리스트·딕셔너리(AutoList<int> 등)"} 중 하나입니다: ${t}`);
+};
 
 // 제한값 입력은 화면·엣지 함수·DB 세 곳에서 같은 범위를 봐야 한다. DB 만 막으면 운영자가
 // 영문 제약조건 오류를 보고, 상한이 없으면 오타 하나가 기능을 통째로 멈춘다.
@@ -693,6 +707,13 @@ Deno.serve(async (req) => {
   // AI 가 플레이어에게 바로 닿는 변경을 부르면 실행하지 않고 승인 대기로 쌓는다 — 운영자가 「AI 승인 대기」에서 승인하면 그때 실행.
   if (identity.ai && needsApproval(action)) return await queueAiRequest(db, action, params, email);
 
+  // 필드 추가·수정은 콘솔 화면이 null 허용·기본값 꼴을 정한다 — AI 는 같은 규칙을 쓰는 dataFields.*·leaderboardFields.* 로만.
+  if (identity.ai && action === "schema.stage"
+      && ["user_data_field", "leaderboard_field"].includes(optStr(params, "feature"))
+      && ["add", "update"].includes(optStr(params, "action"))) {
+    return fail("필드 추가·수정은 dataFields.add·dataFields.update(리더보드는 leaderboardFields.add·leaderboardFields.update)를 써 주세요.", 400);
+  }
+
   const res = await handleAction(db, action, params, email, isMaster);
 
   // ── 6. 운영 기록 ─────────────────────────────────────────────────────────────
@@ -709,6 +730,55 @@ Deno.serve(async (req) => {
   }
   return res;
 });
+
+/** 필드 추가 담기(AI 연결) — 콘솔 화면의 추가 창과 같은 판정. */
+async function stageFieldAdd(db: SupabaseClient, email: string, lb: boolean, rawName: string, rawType: string, defaultValue: string, rawDesc: string) {
+  const name = rawName.trim();
+  const typeText = rawType.trim();
+  const collection = !lb && isCollectionType(typeText);
+  const type = collection ? "JSON" : fieldTypeOf(typeText, lb);
+  // 콘솔 입력칸과 같은 판정 — 게시 때 DB 가 거절할 값은 담기 전에 거른다.
+  const problem = defaultValueProblem(type, defaultValue);
+  if (problem) throw new Error(problem);
+  const { data, error } = await db.rpc("ts_admin_schema_stage", {
+    p_feature: lb ? "leaderboard_field" : "user_data_field",
+    p_action: "add",
+    p_object_name: name,
+    p_params: addFieldParams(name, type, type === "string" ? defaultValue : defaultValue.trim(), { fieldType: collection ? typeText : null, description: rawDesc.trim() }),
+    p_operator: email,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** 필드 수정 담기(AI 연결) — 콘솔 화면의 수정 창과 같은 판정. defaultValue 가 null 이면 지금 기본값을 그대로 둔다(창이 지금 값에서 시작하는 것과 같다). */
+async function stageFieldUpdate(db: SupabaseClient, email: string, lb: boolean, rawName: string, defaultValue: string | null, rawFieldType: string) {
+  const name = rawName.trim();
+  const fieldType = rawFieldType.trim();
+  const res = lb ? await db.rpc("ts_admin_leaderboard_columns", { p_code: "" }) : await db.rpc("ts_admin_user_data_columns");
+  if (res.error) throw new Error(res.error.message);
+  const cols = (lb ? (res.data as { all?: FieldCol[] } | null)?.all : (res.data as FieldCol[] | null)) ?? [];
+  const col = cols.find((c) => c.column_name === name);
+  if (!col) throw new Error(`필드를 찾을 수 없습니다: ${name}`);
+  const type = pgToCsharp(col.data_type);
+  if (!type) throw new Error(`이 타입(${col.data_type})은 수정할 수 없습니다.`);
+  if (type === "JSON" && defaultValue !== null) throw new Error("리스트·딕셔너리·JSON 필드는 기본값을 받지 않습니다.");
+  if (type !== "JSON" && fieldType) throw new Error("리스트·딕셔너리 타입은 JSON 필드만 바꿀 수 있습니다.");
+  if (defaultValue === null && !fieldType) throw new Error("바꿀 값(defaultValue 또는 fieldType)이 없습니다.");
+  const problem = defaultValue === null ? null : defaultValueProblem(type, defaultValue);
+  if (problem) throw new Error(problem);
+  const p = updateFieldParams(name, type, col.column_default, defaultValue === null ? "" : type === "string" ? defaultValue : defaultValue.trim(), fieldType || undefined);
+  if (defaultValue === null) p.default_sql = col.column_default;
+  const { data, error } = await db.rpc("ts_admin_schema_stage", {
+    p_feature: lb ? "leaderboard_field" : "user_data_field",
+    p_action: "update",
+    p_object_name: name,
+    p_params: p,
+    p_operator: email,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
 
 /** 플레이어 데이터 수정 요청이 볼 칸의 지금 값 — 승인 때 다시 읽어 달라졌으면 실행하지 않는다. */
 async function userDataBefore(db: SupabaseClient, params: Record<string, unknown>): Promise<{ accountId: string; before: Record<string, unknown> } | null> {
@@ -895,6 +965,10 @@ async function handleAction(
         const page = typeof params["page"] === "number" ? params["page"] : 1;
         const pageSize = 30;
         const status = optStr(params, "status").trim();
+        // 승인 실행 중 admin-api 가 끊기면 「실행 중」으로 남는다 — 10분 넘은 것은 「실패(결과 모름)」로 돌려 둔다.
+        // 함수가 아직 없는 DB(배포 전)에서도 목록은 그대로 보이게 실패를 무시한다.
+        const { error: expireError } = await db.rpc("ts_admin_ai_pending_expire_running", { p_minutes: 10 });
+        if (expireError) console.error(`[admin-api] 오래된 실행 중 정리 실패: ${expireError.message}`);
         const { data, error } = await db.rpc("ts_admin_ai_pending_list", {
           p_status: ["pending", "approved", "rejected", "failed", "running"].includes(status) ? status : null,
           p_offset: (page - 1) * pageSize, p_limit: pageSize,
@@ -1174,6 +1248,21 @@ async function handleAction(
         const { data, error } = await db.rpc("ts_admin_legal_consents", { p_user_id: userId, p_account_id: accountId });
         if (error) throw new Error(error.message);
         return json({ ok: true, data: { userId, rows: data ?? [] } });
+      }
+
+      // 계정 여럿의 닉네임 — 승인 대기·운영 기록이 받는 플레이어 목록을 이름으로 보인다. 탈퇴로 지워진 계정은 프로필에 계정 번호가 남지 않아 exists=false.
+      case "players.getNames": {
+        const raw = params["accountIds"];
+        if (!Array.isArray(raw)) throw new Error("accountIds 가 목록이 아닙니다.");
+        const ids = [...new Set(raw.map(String).filter((s) => UUID_RE.test(s)))].slice(0, 1000);
+        const rows = await withDisplayNames(db, ids.map((account_id) => ({ account_id })));
+        const exists = new Set<string>();
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data, error } = await db.from("user_profiles").select("account_id").in("account_id", ids.slice(i, i + 200));
+          if (error) throw new Error(error.message);
+          for (const p of data ?? []) exists.add(p.account_id as string);
+        }
+        return json({ ok: true, data: rows.map((r) => ({ account_id: r.account_id, display_name: r.display_name, exists: exists.has(r.account_id) })) });
       }
 
       case "players.banInfo": {
@@ -2762,13 +2851,25 @@ async function handleAction(
       }
 
       case "mails.send": {
-        if (optStr(params, "platform")) {
+        if (legacyParam(params, "platform")) {
           throw new Error("우편 플랫폼 지정이 없어졌습니다. 화면을 새로고침한 뒤 다시 보내 주세요.");
         }
+        // 수령 기한은 콘솔처럼 일수로 받아 보내는 순간부터 센다. 게시 전 옛 화면·옛 승인 대기 요청은 시각(expiresAt)을 보낸다.
+        const legacyExpiresAt = params["expiresDays"] === undefined ? legacyStr(params, "expiresAt") : "";
+        const expiresDays = legacyExpiresAt ? 0 : intInRange(params, "expiresDays", "수령 기한", 1, 3650);
+        if (legacyExpiresAt) {
+          // 옛 꼴도 같은 범위 — 지금부터 1분 뒤 ~ 최대 일수 안의 시각만.
+          const ms = Date.parse(legacyExpiresAt) - Date.now();
+          if (!Number.isFinite(ms) || ms <= 60_000 || ms > MAIL_EXPIRES_DAYS_MAX * 86_400_000) {
+            throw new Error(`수령 기한은 지금부터 ${MAIL_EXPIRES_DAYS_MAX}일 안의 시각이어야 합니다.`);
+          }
+        }
+        const sendMode = str(params, "mode");
+        const sendOpenForNew = bool(params, "openForNew");
         const { data, error } = await db.rpc("ts_admin_send_mail", {
-          p_target_mode: str(params, "mode"),
+          p_target_mode: sendMode,
           p_title: str(params, "title"),
-          p_expires_at: str(params, "expiresAt"),
+          p_expires_at: legacyExpiresAt || mailExpiresAt(expiresDays),
           p_account_ids: params["accountIds"] ?? null,
           p_server_id: params["serverId"] ?? null,
           p_content: optStr(params, "content"),
@@ -2778,7 +2879,7 @@ async function handleAction(
           p_skip_item_validation: false,
           p_category: optStr(params, "category") || "default",
           p_localized: params["localized"] ?? null,
-          p_open_for_new: params["openForNew"] === true,
+          p_open_for_new: sendOpenForNew && openForNewApplies(sendMode, "immediate"),
         });
         if (error) throw new Error(error.message);
         // "푸시도 함께" — 우편은 이미 나갔다. 푸시를 못 넣어도 발송을 실패로 돌리지 않고 결과에 넣은 수만 붙인다.
@@ -2793,14 +2894,22 @@ async function handleAction(
       }
 
       case "mails.createSchedule": {
-        if (optStr(params, "platform")) {
+        if (legacyParam(params, "platform")) {
           throw new Error("우편 플랫폼 지정이 없어졌습니다. 화면을 새로고침한 뒤 다시 보내 주세요.");
         }
+        const scheduleType = str(params, "scheduleType");
+        // 예약 시각은 시간대(Z·+09:00)가 붙은 값만 — 없으면 DB 가 자기 시간대(UTC)로 읽어 운영자가 본 시각과 어긋난다.
+        const scheduledAt = optStr(params, "scheduledAt");
+        if (scheduledAt && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(scheduledAt)) {
+          throw new Error("예약 시각에 시간대가 없습니다. 예: 2026-12-24T00:00:00+09:00");
+        }
+        const scheduleMode = str(params, "mode");
+        const scheduleOpenForNew = bool(params, "openForNew");
         const { data, error } = await db.rpc("ts_admin_create_mail_schedule", {
-          p_schedule_type: str(params, "scheduleType"),
-          p_target_mode: str(params, "mode"),
+          p_schedule_type: scheduleType,
+          p_target_mode: scheduleMode,
           p_title: str(params, "title"),
-          p_expires_days: typeof params["expiresDays"] === "number" ? params["expiresDays"] : 7,
+          p_expires_days: params["expiresDays"] === undefined ? 7 : intInRange(params, "expiresDays", "수령 기한", 1, 3650),
           p_account_ids: params["accountIds"] ?? null,
           p_server_id: params["serverId"] ?? null,
           p_content: optStr(params, "content"),
@@ -2813,7 +2922,7 @@ async function handleAction(
           p_repeat_dow: params["repeatDow"] ?? null,
           p_repeat_dom: params["repeatDom"] ?? null,
           p_created_by: email,
-          p_open_for_new: params["openForNew"] === true,
+          p_open_for_new: scheduleOpenForNew && openForNewApplies(scheduleMode, scheduleType === "repeat" ? "repeat" : "scheduled"),
         });
         if (error) throw new Error(error.message);
         if (params["push"] === true && typeof data === "string") {
@@ -3008,6 +3117,20 @@ async function handleAction(
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
       }
+
+      // AI 연결용 필드 추가·수정 — 콘솔 화면처럼 타입·기본값·설명만 받고 null 허용·기본값 꼴은 field-rules.ts 가 정한다.
+      // 담는 곳은 콘솔과 같은 ts_admin_schema_stage(게시는 운영자가 콘솔에서).
+      case "dataFields.add":
+        return json({ ok: true, data: await stageFieldAdd(db, email, false, str(params, "name"), str(params, "type"), optStr(params, "defaultValue"), optStr(params, "description")) });
+
+      case "leaderboardFields.add":
+        return json({ ok: true, data: await stageFieldAdd(db, email, true, str(params, "name"), str(params, "type"), optStr(params, "defaultValue"), "") });
+
+      case "dataFields.update":
+        return json({ ok: true, data: await stageFieldUpdate(db, email, false, str(params, "name"), typeof params["defaultValue"] === "string" ? optStr(params, "defaultValue") : null, optStr(params, "fieldType")) });
+
+      case "leaderboardFields.update":
+        return json({ ok: true, data: await stageFieldUpdate(db, email, true, str(params, "name"), typeof params["defaultValue"] === "string" ? optStr(params, "defaultValue") : null, "") });
 
       case "leaderboard.list": {
         const { data, error } = await db.rpc("ts_admin_list_leaderboards");

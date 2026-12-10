@@ -13,6 +13,7 @@ import { StatusText, Tags } from '../components/ui/StatusText'
 import { areaCls, inputCls } from '../components/ui/Input'
 import { formatCount, formatDateTime } from '../components/ui/format'
 import { defaultLangField, langLabel, pickableLangs, useDefaultLanguage } from '../lib/languages'
+import { own } from '../lib/own'
 
 type Tab = 'triggers' | 'ad' | 'results'
 type Text = { title: string; body: string }
@@ -205,7 +206,7 @@ export default function PushSettings({ target, report, onUnauthenticated }: {
           <div className="overflow-hidden border border-neutral-200 rounded-md">
             <DataTable
               columns={[
-                { key: 'code', header: '상황', kind: 'name', cell: (t) => TRIGGER_LABEL[t.code] ?? t.code },
+                { key: 'code', header: '상황', kind: 'name', cell: (t) => own(TRIGGER_LABEL, t.code) ?? t.code },
                 {
                   key: 'text', header: '문구', kind: 'text',
                   full: (t) => `${t.title}\n${t.body}`,
@@ -243,7 +244,7 @@ export default function PushSettings({ target, report, onUnauthenticated }: {
       {editing && (
         <EditDialog
           title="알림 문구"
-          description={TRIGGER_LABEL[editing.code] ?? editing.code}
+          description={own(TRIGGER_LABEL, editing.code) ?? editing.code}
           size="lg"
           busy={saving}
           error={saveError || undefined}
@@ -258,7 +259,7 @@ export default function PushSettings({ target, report, onUnauthenticated }: {
           )}
         >
           <LocalizedFields fields={[['title', '제목', false], ['body', '본문', true]]}
-            base={base} onBase={setBase} rows={rows} onRows={setRows} hint={TRIGGER_VARS[editing.code]} defaultLang={defaultLang} />
+            base={base} onBase={setBase} rows={rows} onRows={setRows} hint={own(TRIGGER_VARS, editing.code)} defaultLang={defaultLang} />
         </EditDialog>
       )}
     </WhiteCard>
@@ -376,10 +377,10 @@ function Results({ target, report }: { target: ProjectTarget; report: (e: unknow
         <DataTable
           columns={[
             { key: 'at', header: '시각', kind: 'datetime', cell: (p) => formatDateTime(p.created_at) },
-            { key: 'trigger', header: '상황', kind: 'name', cell: (p) => TRIGGER_LABEL[p.trigger] ?? p.trigger },
+            { key: 'trigger', header: '상황', kind: 'name', cell: (p) => own(TRIGGER_LABEL, p.trigger) ?? p.trigger },
             {
               key: 'status', header: '결과', kind: 'status',
-              cell: (p) => <StatusText tone={p.status === 'failed' ? 'bad' : 'plain'}>{STATUS_LABEL[p.status] ?? p.status}</StatusText>,
+              cell: (p) => <StatusText tone={p.status === 'failed' ? 'bad' : 'plain'}>{own(STATUS_LABEL, p.status) ?? p.status}</StatusText>,
             },
             { key: 'result', header: '사유', kind: 'text', cell: (p) => p.result },
           ]}

@@ -31,6 +31,7 @@ import ResetAllPlayersCard from './ResetAllPlayers'
 import { TableCard } from '../components/ui/DataTable'
 import { areaCls, inputCls } from '../components/ui/Input'
 import { RefreshButton } from '../components/ui/FilterBar'
+import { own } from '../lib/own'
 
 export type StoreKeyStatus = {
   key: string
@@ -542,7 +543,7 @@ function StoreStatusCard({
             <GroupTable status>
                 {STORE_KEYS.filter((k) => k.group === g.id || k.alsoIn?.includes(g.id)).flatMap((k, i, list) => {
                   const row = byKey.get(k.key)
-                  const view = !row ? null : row.status === 'missing' && !k.required ? OPTIONAL_MISSING_VIEW : STATUS_VIEW[row.status]
+                  const view = !row ? null : row.status === 'missing' && !k.required ? OPTIONAL_MISSING_VIEW : own(STATUS_VIEW, row.status) ?? null
                   // 한 키에서 나오는 값들은 묶음 제목 한 줄 아래에 들여 써서 함께 보인다.
                   const startsSet = !!k.set && list[i - 1]?.set !== k.set
                   const set = k.set ? KEY_SETS[k.set] : null
@@ -1449,7 +1450,7 @@ export default function Settings({
   const [generalSub, setGeneralSub] = useSubTab(isMaster ? GENERAL_SUBS : GENERAL_SUBS.filter(([s]) => s !== 'reset'))
   const [accessSub, setAccessSub] = useSubTab(ACCESS_SUBS)
   const [playerSub, setPlayerSub] = useSubTab(PLAYER_SUBS)
-  const alias = TAB_ALIASES[params.get('tab') ?? '']
+  const alias = own(TAB_ALIASES, params.get('tab'))
   useEffect(() => {
     if (alias) setTab(alias.tab, alias.sub)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 옛 주소로 들어왔을 때 한 번만 바꾼다

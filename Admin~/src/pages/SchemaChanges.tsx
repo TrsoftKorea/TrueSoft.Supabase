@@ -19,6 +19,7 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EditDialog } from '../components/ui/EditDialog'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { Button } from '../components/ui/Button'
+import { own } from '../lib/own'
 
 type VersionRow = {
   id: number
@@ -82,9 +83,9 @@ function fieldSummary(params: Record<string, unknown>, action: string): string[]
 function tableSummary(params: Record<string, unknown>): string[] {
   const parts: string[] = []
   if (params['display_name']) parts.push(str(params['display_name']))
-  if (params['scope']) parts.push(SCOPE_TEXT[str(params['scope'])] ?? str(params['scope']))
-  if (params['record_type']) parts.push(RECORD_TEXT[str(params['record_type'])] ?? str(params['record_type']))
-  if (params['rotation']) parts.push(ROTATION_TEXT[str(params['rotation'])] ?? str(params['rotation']))
+  if (params['scope']) parts.push(own(SCOPE_TEXT, str(params['scope'])) ?? str(params['scope']))
+  if (params['record_type']) parts.push(own(RECORD_TEXT, str(params['record_type'])) ?? str(params['record_type']))
+  if (params['rotation']) parts.push(own(ROTATION_TEXT, str(params['rotation'])) ?? str(params['rotation']))
   if (params['is_active'] === false) parts.push('사용 중지')
   return parts
 }

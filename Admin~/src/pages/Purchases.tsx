@@ -19,6 +19,7 @@ import { Button } from '../components/ui/Button'
 import { Segmented } from '../components/ui/Segmented'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../components/ui/FilterBar'
 import { AccountIdCell, PlayerFilterChip, PlayerLink, useFilterPlayer, useOnChange } from '../components/ui/PlayerLink'
+import { own } from '../lib/own'
 
 type PurchaseRow = {
   id: string
@@ -166,7 +167,7 @@ const COLUMNS: Column<PurchaseRow>[] = [
       </>
     ),
   },
-  { key: 'store', header: '스토어', kind: 'name', cell: (r) => STORE_LABEL[r.store] ?? r.store },
+  { key: 'store', header: '스토어', kind: 'name', cell: (r) => own(STORE_LABEL, r.store) ?? r.store },
   {
     key: 'price', header: '금액', kind: 'number', cell: (r) => {
       const text = r.price_amount_krw != null
@@ -298,7 +299,7 @@ export default function Purchases({
         ['결제 확인 시각', '스토어', '상품 ID', '주문번호', '닉네임', '유저 ID', '계정 ID', '금액', '통화', '원화 환산', '환불일', '시험 결제', '무료'],
         res.rows.map((r) => [
           formatDateTime(r.verified_at),
-          STORE_LABEL[r.store] ?? r.store,
+          own(STORE_LABEL, r.store) ?? r.store,
           r.product_id,
           r.order_id,
           r.display_name,
