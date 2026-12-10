@@ -97,6 +97,29 @@ const legacyParam = (p: Params, k: string): boolean => typeof p[k] === "string" 
 const legacyStr = (p: Params, k: string): string => (typeof p[k] === "string" ? p[k] as string : "");
 
 type FieldCol = { column_name: string; data_type: string; column_default: string | null };
+
+/** `'-1'::integer`·`'1.5'::numeric` 처럼 따옴표 붙은 숫자 기본값을 PostgREST OpenAPI 가 빠뜨린다 — user_data 칸의 기본값으로 채운다. 식(now() 등)은 넣지 않는다. */
+async function fillOpenApiDefaults(db: SupabaseClient, text: string): Promise<string> {
+  let doc: { definitions?: Record<string, { properties?: Record<string, Record<string, unknown>> }> };
+  try { doc = JSON.parse(text); } catch { return text; }
+  const props = doc.definitions?.["user_data"]?.properties;
+  if (!props) return text;
+  const { data, error } = await db.rpc("ts_admin_user_data_columns");
+  if (error) throw new Error(error.message);
+  let changed = false;
+  for (const c of (data as FieldCol[] | null) ?? []) {
+    const p = props[c.column_name];
+    if (!p || "default" in p || c.column_default == null) continue;
+    const lit = c.column_default.trim().replace(/::[\w\s."]+(\[\])?$/, "").replace(/^\((.*)\)$/, "$1").replace(/^'(.*)'$/, "$1").trim();
+    let v: number | boolean | null = null;
+    if (c.data_type === "boolean") v = lit === "true" ? true : lit === "false" ? false : null;
+    else if (/^(smallint|integer|bigint|numeric|real|double precision)$/.test(c.data_type) && /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(lit)) v = Number(lit);
+    if (v === null) continue;
+    p["default"] = v;
+    changed = true;
+  }
+  return changed ? JSON.stringify(doc) : text;
+}
 /** AI 가 준 타입 이름을 콘솔이 고르게 하는 타입으로. 데이터 필드의 JSON 은 리스트·딕셔너리 타입으로만 만든다(콘솔과 같다). */
 const fieldTypeOf = (t: string, allowJson: boolean): FieldType => {
   if ((SCALAR_TYPES as string[]).includes(t)) return t as FieldType;
@@ -2183,7 +2206,7 @@ async function handleAction(
         });
         const text = await res.text();
         if (!res.ok) throw new Error(`테이블 구조를 읽지 못했습니다(HTTP ${res.status}).`);
-        return json({ ok: true, data: { openApi: text } });
+        return json({ ok: true, data: { openApi: await fillOpenApiDefaults(db, text) } });
       }
 
       // 원격 설정 생성기 — 키·값·설명.
