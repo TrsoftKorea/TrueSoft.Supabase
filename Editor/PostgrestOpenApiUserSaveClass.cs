@@ -469,8 +469,10 @@ namespace TrueBase.Editor
                     return ((JValue)token).ToString(CultureInfo.InvariantCulture);
                 case JTokenType.String:
                 {
+                    var isString = clrType.Trim() == "string";
                     var s = token.Value<string>()?.Trim();
-                    if (string.IsNullOrEmpty(s)) return null;
+                    // PostgREST 는 따옴표를 벗겨 주므로 빈 글자 기본값('')이 빈 문자열로 온다 — 값 없음이 아니다.
+                    if (string.IsNullOrEmpty(s)) return isString ? "\"\"" : null;
 
                     // 캐스트(::type) 제거 — Postgres는 스칼라 리터럴도 캐스트를 붙여 노출한다('guest'::text, 100::numeric(10,2)).
                     // 첫 '::' 앞부분이 리터럴이고, 뒤의 타입명·모디파이어(괄호 포함)는 버린다.
@@ -481,7 +483,10 @@ namespace TrueBase.Editor
                     // 문자열 리터럴('...')은 따옴표를 벗겨 원문만 반환한다(이스케이프된 '' → ' 복원).
                     // 값 안에 괄호가 있어도 리터럴이므로 허용한다.
                     if (s.Length >= 2 && s[0] == '\'' && s[s.Length - 1] == '\'')
-                        return s.Substring(1, s.Length - 2).Replace("''", "'");
+                    {
+                        var inner = s.Substring(1, s.Length - 2).Replace("''", "'");
+                        return inner.Length == 0 && isString ? "\"\"" : inner;
+                    }
 
                     // 따옴표 없는 값: 함수·표현식(now()·gen_random_uuid()·nextval(...))은 리터럴이 아니므로 제외.
                     if (s.IndexOf('(') >= 0) return null;
