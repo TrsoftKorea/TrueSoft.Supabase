@@ -12561,6 +12561,19 @@ grant execute on function public.ts_admin_ai_pending_finish(bigint,text,jsonb,te
 grant execute on function public.ts_admin_ai_pending_reject(bigint,text)            to service_role;
 grant execute on function public.ts_admin_ai_pending_count()                        to service_role;
 
+-- 실행 중 서버 함수가 죽어 running 으로 남은 요청을 실패로 돌린다. 목록을 읽기 전에 admin-api 가 부른다.
+create or replace function public.ts_admin_ai_pending_expire_running(p_minutes int default 10)
+returns int language sql security definer set search_path = public as $$
+  with x as (
+    update public.ai_pending_actions
+       set status = 'failed', error = coalesce(error, '실행 결과를 확인하지 못했습니다(응답 없이 시간이 지남). 실제로 바뀌었는지 해당 화면에서 확인해 주세요.')
+     where status = 'running' and decided_at < now() - make_interval(mins => greatest(p_minutes, 1))
+    returning 1)
+  select count(*)::int from x;
+$$;
+revoke all on function public.ts_admin_ai_pending_expire_running(int) from public, anon, authenticated;
+grant execute on function public.ts_admin_ai_pending_expire_running(int) to service_role;
+
 -- ---------------------------------------------------------------------------
 -- 프로젝트 정보 — 운영 콘솔·고객센터 창에서 이 프로젝트를 나타내는 색·이름·아이콘(콘솔 "설정 › 프로젝트 정보")
 -- ---------------------------------------------------------------------------

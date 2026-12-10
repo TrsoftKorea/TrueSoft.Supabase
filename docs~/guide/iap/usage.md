@@ -168,6 +168,12 @@ Google Play는 결제 시점의 계정도 서버가 대조합니다. 결제는 �
 
 구매창을 열기 전에 가격을 표시하려면 [상품 정보 조회](/guide/iap/product-info)를 참고하세요.
 
+## 에디터에서 구매 {#editor-purchase}
+
+유니티 에디터에서는 Unity IAP의 가짜 상점 창이 뜨고, 구매를 누르면 서버 확인 없이 `onGrant`까지 이어집니다. `alreadyGranted`는 늘 `false`이고 운영 콘솔의 결제 기록에는 남지 않습니다. 운영 콘솔에서 우편으로 받게 정한 상품도 에디터에서는 `onGrant`로 지급됩니다. 우편 지급은 기기에서 확인합니다. 게임 빌드에는 이 처리가 들어가지 않습니다.
+
+창 없이 바로 구매가 끝나게 하려면 Player Settings의 Scripting Define Symbols에 `IAP_FAKE_STORE_DEFAULT`를 더합니다. 자동 시험에 씁니다.
+
 ## 정리 {#cleanup}
 
 `OnDestroy`에서 `Dispose()`를 호출해 이벤트 핸들러를 정리합니다.

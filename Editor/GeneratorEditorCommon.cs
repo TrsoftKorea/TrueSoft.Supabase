@@ -416,11 +416,12 @@ namespace TrueBase.Editor
             if (EditorPrefs.HasKey(scoped))
                 return EditorPrefs.GetString(scoped, defaultValue);
 
-            // 예전 공용 값은 처음 한 번만 이 프로젝트로 가져온다. 다른 프로젝트 폴더를 가리키는 경로는 가져오지 않는다.
+            // 예전 공용 값은 이 프로젝트 안을 가리키는 경로일 때만 가져온다. 토큰·필드 설정·클래스 이름은
+            // 어느 프로젝트 것인지 알 수 없어 가져오지 않는다 — 다른 게임의 토큰·설정이 섞이면 엉뚱한 클래스가 생성된다.
             if (!EditorPrefs.HasKey(key))
                 return defaultValue;
             var legacy = EditorPrefs.GetString(key, defaultValue);
-            if (IsPathOutsideProject(legacy))
+            if (!IsPathInsideProject(legacy))
                 return defaultValue;
             EditorPrefs.SetString(scoped, legacy);
             return legacy;
@@ -428,25 +429,24 @@ namespace TrueBase.Editor
 
         public static void SetString(string key, string value) => EditorPrefs.SetString(key + Suffix, value ?? "");
 
-        private static bool IsPathOutsideProject(string value)
+        private static bool IsPathInsideProject(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
                 return false;
-            // 필드 설정 같은 JSON 값도 이 길로 온다. Mono 의 경로 함수는 따옴표·꺾쇠가 든 글에 예외를 던지므로
-            // 경로로 읽히지 않는 값은 경로가 아닌 것으로 본다(2026-12-09 「Illegal characters in path」).
+            // Mono 의 경로 함수는 따옴표·꺾쇠가 든 글(필드 설정 JSON 등)에 예외를 던진다(2026-12-09 「Illegal characters in path」).
             if (value.IndexOfAny(System.IO.Path.GetInvalidPathChars()) >= 0)
                 return false;
             try
             {
-                if (!System.IO.Path.IsPathRooted(value))
-                    return false;
                 var root = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."))
                     .TrimEnd('\\', '/') + System.IO.Path.DirectorySeparatorChar;
-                return !System.IO.Path.GetFullPath(value).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+                if (!System.IO.Path.IsPathRooted(value))
+                    return value == "Assets" || value.StartsWith("Assets/", StringComparison.Ordinal);
+                return System.IO.Path.GetFullPath(value).StartsWith(root, StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception)
             {
-                return true;
+                return false;
             }
         }
     }

@@ -320,8 +320,23 @@ namespace TrueBase.Unity
             try
             {
                 Raise(OnPurchaseVerifying, productId ?? "unknown");
+#if UNITY_EDITOR
+                // 에디터는 늘 Unity IAP 가짜 상점이라 영수증이 가짜다 — 서버 확인은 반드시 거절되므로 건너뛰고 지급한다.
+                // 결제 기록·누적 결제액은 남지 않는다. 플레이어 빌드에는 이 줄이 컴파일되지 않는다.
+                if (string.IsNullOrEmpty(productId))
+                {
+                    Debug.LogWarning($"{LogTag} 에디터 가짜 상점 결제에서 상품 ID 를 읽지 못했습니다.");
+                    end = IAPPurchaseEndInfo.Of(null, IAPPurchaseStatus.InvalidReceipt, "no_cart");
+                }
+                else
+                {
+                    Debug.Log($"{LogTag} 에디터 가짜 상점 결제 — 서버 확인 없이 지급합니다. product={productId}");
+                    end = await GrantAndConfirmAsync(productId, null, false, pendingOrder);
+                }
+#else
                 end = await ProcessPendingOrderAsync(pendingOrder)
                       ?? IAPPurchaseEndInfo.Of(productId, IAPPurchaseStatus.VerifyFailed, "no_result");
+#endif
             }
             catch (Exception e)
             {

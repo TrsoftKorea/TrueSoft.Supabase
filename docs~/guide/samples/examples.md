@@ -42,6 +42,13 @@ Apple 로그인 키 `B`·연동 키 `H`는 실기기 빌드에서만 동작하�
 
 `StaticUserSave`를 상속해 DB 컬럼을 C# 프로퍼티에 연결하는 최소 예시 클래스로, 별도 파일 없이 `ExampleSupabaseScenarios.cs` 안에 함께 정의돼 있습니다. 실제 프로젝트에서는 [클래스 생성기](/guide/user-data/class-gen)로 만드세요.
 
+샘플을 돌리기 전에 운영 콘솔 **데이터 필드**에서 아래 두 필드를 추가하고 게시합니다. 새 프로젝트에는 이 필드가 없어 그대로 실행하면 불러오기가 실패합니다.
+
+| 필드 | 타입 | 기본값 |
+|------|------|--------|
+| `level` | `int` | 1 |
+| `coins` | `int` | 0 |
+
 ```csharp
 [Serializable]
 [JsonObject(MemberSerialization.Fields)]   // Newtonsoft가 internal 필드 저장/로드
