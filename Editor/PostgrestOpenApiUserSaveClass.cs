@@ -819,9 +819,9 @@ namespace TrueBase.Editor
             var parse = Regex.Match(expr, @"^\w[\w.]*\.Parse\(""(.*)""\)$");
             if (parse.Success) return parse.Groups[1].Value;
 
-            // "문자열" → 따옴표 제거
+            // "문자열" → 따옴표 제거. 빈 글자("")는 값 없음과 구분되게 따옴표째 둔다(ExtractDbDefaultRaw 와 같은 꼴).
             if (expr.Length >= 2 && expr[0] == '"' && expr[expr.Length - 1] == '"')
-                return expr.Substring(1, expr.Length - 2);
+                return expr.Length == 2 ? "\"\"" : expr.Substring(1, expr.Length - 2);
 
             return expr; // 숫자/bool 등 — 멱등 포매터가 재변환
         }

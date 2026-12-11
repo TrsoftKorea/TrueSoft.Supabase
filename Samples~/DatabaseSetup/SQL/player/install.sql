@@ -6713,11 +6713,16 @@ comment on table public.user_ban_messages is
 -- auth.users는 PostgREST에 노출되지 않으므로 SECURITY DEFINER 함수로 감싼다.
 -- ---------------------------------------------------------------------------
 
+-- 콘솔 표의 시각 정렬: p_sort 는 정렬할 칸(null 이면 마지막 활동, 'created' 면 가입 시각), p_asc 는 오래된 순.
+-- 이 꼴(p_sort·p_asc)은 쪽을 나눠 주는 콘솔 목록 함수가 모두 같이 쓴다.
+drop function if exists public.ts_admin_search_players(text, boolean, int, int);
 create or replace function public.ts_admin_search_players(
   p_search      text    default null,
   p_banned_only boolean default false,
   p_page        int     default 1,
-  p_page_size   int     default 20
+  p_page_size   int     default 20,
+  p_sort        text    default null,
+  p_asc         boolean default false
 )
 returns jsonb
 language plpgsql
@@ -6755,7 +6760,9 @@ begin
            or p.account_id::text ilike v_search || '%'
            or p.user_id ilike v_search || '%')
       and (not p_banned_only or (u.banned_until is not null and u.banned_until > now()))
-    order by p.last_activity_at desc nulls last
+    order by case when p_asc is true then (case when p_sort = 'created' then u.created_at else p.last_activity_at end) end asc nulls last,
+             case when p_asc is not true then (case when p_sort = 'created' then u.created_at else p.last_activity_at end) end desc nulls last,
+             p.account_id
     limit v_size offset (v_page - 1) * v_size
   ) t;
 
@@ -6837,14 +6844,14 @@ begin
 end;
 $$;
 
-comment on function public.ts_admin_search_players(text, boolean, int, int) is '플레이어 검색·목록. service_role 전용.';
+comment on function public.ts_admin_search_players(text, boolean, int, int, text, boolean) is '플레이어 검색·목록. service_role 전용.';
 comment on function public.ts_admin_player_profile(uuid) is '플레이어 1명 프로필(auth.users 포함). service_role 전용.';
 comment on function public.ts_admin_player_ban_info(uuid) is '플레이어 1명 차단 정보. service_role 전용.';
 
-revoke all on function public.ts_admin_search_players(text, boolean, int, int) from public, anon, authenticated;
+revoke all on function public.ts_admin_search_players(text, boolean, int, int, text, boolean) from public, anon, authenticated;
 revoke all on function public.ts_admin_player_profile(uuid) from public, anon, authenticated;
 revoke all on function public.ts_admin_player_ban_info(uuid) from public, anon, authenticated;
-grant execute on function public.ts_admin_search_players(text, boolean, int, int) to service_role;
+grant execute on function public.ts_admin_search_players(text, boolean, int, int, text, boolean) to service_role;
 grant execute on function public.ts_admin_player_profile(uuid) to service_role;
 grant execute on function public.ts_admin_player_ban_info(uuid) to service_role;
 
@@ -7828,10 +7835,13 @@ $$;
 
 -- 플레이어 데이터 화면의 목록. 데이터 행이 있는 플레이어만 최근 저장 순. 검색어는 닉네임 일부 또는 계정 ID 앞부분.
 drop function if exists public.ts_admin_search_user_data_players(text, text);
+drop function if exists public.ts_admin_search_user_data_players(text, int, int);
 create or replace function public.ts_admin_search_user_data_players(
-  p_search    text default null,
-  p_page      int  default 1,
-  p_page_size int  default 20
+  p_search    text    default null,
+  p_page      int     default 1,
+  p_page_size int     default 20,
+  p_sort      text    default null,
+  p_asc       boolean default false
 )
 returns jsonb
 language plpgsql
@@ -7854,7 +7864,7 @@ begin
     where v_search is null
        or dn.display_name ilike '%' || v_search || '%'
        or ud.account_id::text ilike v_search || '%'
-    order by ud.updated_at desc
+    order by case when p_asc is true then ud.updated_at end asc, ud.updated_at desc, ud.account_id
     limit v_size offset (v_page - 1) * v_size
   ) t;
 
@@ -7871,12 +7881,12 @@ revoke all on function public.ts_admin_user_data_columns()                      
 revoke all on function public.ts_admin_user_data_get(uuid)                       from public, anon, authenticated;
 revoke all on function public.ts_admin_user_data_logs(uuid, integer)             from public, anon, authenticated;
 revoke all on function public.ts_admin_user_data_update(uuid, jsonb, text)       from public, anon, authenticated;
-revoke all on function public.ts_admin_search_user_data_players(text, int, int)  from public, anon, authenticated;
+revoke all on function public.ts_admin_search_user_data_players(text, int, int, text, boolean)  from public, anon, authenticated;
 grant execute on function public.ts_admin_user_data_columns()                    to service_role;
 grant execute on function public.ts_admin_user_data_get(uuid)                    to service_role;
 grant execute on function public.ts_admin_user_data_logs(uuid, integer)          to service_role;
 grant execute on function public.ts_admin_user_data_update(uuid, jsonb, text)    to service_role;
-grant execute on function public.ts_admin_search_user_data_players(text, int, int) to service_role;
+grant execute on function public.ts_admin_search_user_data_players(text, int, int, text, boolean) to service_role;
 
 -- ── 세이브 되돌리기 — 어떤 변경 직전 상태로 ────────────────────────────────
 -- 로그는 바뀌기 "전" 값만 남긴다. 지금 값에서 최신 로그부터 그 로그까지 거꾸로 덧씌우면 그 변경 직전 상태가 된다.
@@ -7912,6 +7922,7 @@ $$;
 
 -- 콘솔 데이터 로그 — 바뀐 필드로 거르기. diff ?| 로 한 번 훑는다(PostgREST 거르기로는 계획기가 드문 칸에서
 -- 표 전체를 무작위로 읽어 20초 가까이 걸렸다). 계정 조건은 (번호 범위) 또는 (번호 목록) — 둘 다 없으면 전체.
+drop function if exists public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int);
 create or replace function public.ts_admin_data_logs_list(
   p_fields text[],
   p_account_lo uuid default null,
@@ -7920,7 +7931,9 @@ create or replace function public.ts_admin_data_logs_list(
   p_start timestamptz default null,
   p_end timestamptz default null,
   p_offset int default 0,
-  p_limit int default 30)
+  p_limit int default 30,
+  p_sort text default null,
+  p_asc boolean default false)
 returns table(id bigint, account_id uuid, diff jsonb, source text, created_at timestamptz, total bigint)
 language sql
 stable
@@ -7937,12 +7950,12 @@ as $$
     )
     and (p_start is null or l.created_at >= p_start)
     and (p_end is null or l.created_at < p_end)
-  order by l.id desc
+  order by case when p_asc is true then l.id end asc, l.id desc
   offset greatest(p_offset, 0)
   limit least(greatest(p_limit, 1), 100);
 $$;
-revoke all on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int) from public, anon, authenticated;
-grant execute on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int) to service_role;
+revoke all on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int, text, boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_data_logs_list(text[], uuid, uuid, uuid[], timestamptz, timestamptz, int, int, text, boolean) to service_role;
 
 -- 되돌리면 바뀌는 칸만: [{column, current, restored}]
 create or replace function public.ts_admin_user_data_restore_preview(p_account_id uuid, p_log_id bigint)
@@ -8747,11 +8760,14 @@ comment on function public.ts_admin_count_recipients(text,uuid) is
 -- service_role에도 테이블 grant가 없으므로(19_20절 회수) RPC로 감싼다.
 -- ---------------------------------------------------------------------------
 
+drop function if exists public.ts_admin_list_mail_batches(text,text,int,int);
 create or replace function public.ts_admin_list_mail_batches(
-  p_search    text default null,
-  p_category  text default null,
-  p_page      int  default 1,
-  p_page_size int  default 20
+  p_search    text    default null,
+  p_category  text    default null,
+  p_page      int     default 1,
+  p_page_size int     default 20,
+  p_sort      text    default null,
+  p_asc       boolean default false
 )
 returns jsonb
 language plpgsql
@@ -8779,7 +8795,7 @@ begin
     left join public.game_servers gs on gs.id = b.server_id
     where (v_search is null or b.title ilike '%' || v_search || '%')
       and (v_category is null or b.category = v_category)
-    order by b.created_at desc
+    order by case when p_asc is true then b.created_at end asc, b.created_at desc, b.id
     limit v_size offset (v_page - 1) * v_size
   ) t;
 
@@ -8830,6 +8846,7 @@ begin
 end;
 $$;
 
+drop function if exists public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int);
 create or replace function public.ts_admin_search_mails(
   p_search     text        default null,
   p_status     text        default null,
@@ -8838,7 +8855,9 @@ create or replace function public.ts_admin_search_mails(
   p_end_date   date        default null,
   p_batch_id   uuid        default null,
   p_page       int         default 1,
-  p_page_size  int         default 20
+  p_page_size  int         default 20,
+  p_sort       text        default null,
+  p_asc        boolean     default false
 )
 returns jsonb
 language plpgsql
@@ -8876,7 +8895,10 @@ begin
       and (p_start_date is null or m.created_at >= (p_start_date::timestamp at time zone public.ts_game_time_zone()))
       and (p_end_date   is null or m.created_at <  ((p_end_date + 1)::timestamp at time zone public.ts_game_time_zone()))
       and (p_batch_id is null or m.batch_id = p_batch_id)
-    order by m.created_at desc
+    -- p_sort 'expires' 면 수령 기한, 그 밖은 보낸 시각.
+    order by case when p_asc is true then (case when p_sort = 'expires' then m.expires_at else m.created_at end) end asc nulls last,
+             case when p_asc is not true then (case when p_sort = 'expires' then m.expires_at else m.created_at end) end desc nulls last,
+             m.id
     limit v_size offset (v_page - 1) * v_size
   ) t;
 
@@ -8889,9 +8911,9 @@ begin
 end;
 $$;
 
-comment on function public.ts_admin_list_mail_batches(text,text,int,int) is '발송 단위(배치) 목록. service_role 전용.';
+comment on function public.ts_admin_list_mail_batches(text,text,int,int,text,boolean) is '발송 단위(배치) 목록. service_role 전용.';
 comment on function public.ts_admin_mail_batch_detail(uuid) is '배치 1건 + 수령·삭제 통계. service_role 전용.';
-comment on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int) is '개별 우편 검색·목록. service_role 전용.';
+comment on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int,text,boolean) is '개별 우편 검색·목록. service_role 전용.';
 
 -- ---------------------------------------------------------------------------
 -- 어드민 RPC EXECUTE — service_role 전용(클라이언트 금지)
@@ -8908,12 +8930,12 @@ revoke all on function public.ts_admin_list_game_items(text) from public, anon, 
 grant execute on function public.ts_admin_list_game_items(text) to service_role;
 revoke all on function public.ts_admin_count_recipients(text,uuid) from public, anon, authenticated;
 grant execute on function public.ts_admin_count_recipients(text,uuid) to service_role;
-revoke all on function public.ts_admin_list_mail_batches(text,text,int,int) from public, anon, authenticated;
-grant execute on function public.ts_admin_list_mail_batches(text,text,int,int) to service_role;
+revoke all on function public.ts_admin_list_mail_batches(text,text,int,int,text,boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_list_mail_batches(text,text,int,int,text,boolean) to service_role;
 revoke all on function public.ts_admin_mail_batch_detail(uuid) from public, anon, authenticated;
 grant execute on function public.ts_admin_mail_batch_detail(uuid) to service_role;
-revoke all on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int) from public, anon, authenticated;
-grant execute on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int) to service_role;
+revoke all on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int,text,boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_search_mails(text,text,text,date,date,uuid,int,int,text,boolean) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- 우편 설정(6절 mail_settings) — 운영 콘솔 "우편 설정" 전용 조회·수정
@@ -11040,13 +11062,17 @@ as $$
   );
 $$;
 
+-- p_sort 'achieved' 면 점수 달성 시각 순(p_asc 오래된 순), 그 밖은 순위 순.
+drop function if exists public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int);
 create or replace function public.ts_admin_leaderboard_scores(
   p_code           text,
-  p_rotation_count int  default null,
-  p_server_id      uuid default null,
-  p_search         text default null,
-  p_page           int  default 1,
-  p_page_size      int  default 20
+  p_rotation_count int     default null,
+  p_server_id      uuid    default null,
+  p_search         text    default null,
+  p_page           int     default 1,
+  p_page_size      int     default 20,
+  p_sort           text    default null,
+  p_asc            boolean default false
 )
 returns jsonb
 language plpgsql
@@ -11111,13 +11137,20 @@ begin
             'score_achieved_at', r.score_achieved_at, 'score_count', r.score_count,
             'server_code', r.server_code
           ) || r.data)
-          order by r.hidden, r.rnk)
-        from (select * from ranked order by hidden, rnk limit $5 offset (($7 - 1) * $5)) r
+          order by case when $8 and $9 then r.score_achieved_at end asc,
+                   case when $8 and not $9 then r.score_achieved_at end desc,
+                   r.hidden, r.rnk, r.account_id)
+        from (select * from ranked
+              order by case when $8 and $9 then score_achieved_at end asc,
+                       case when $8 and not $9 then score_achieved_at end desc,
+                       hidden, rnk, account_id
+              limit $5 offset (($7 - 1) * $5)) r
       ), '[]'::jsonb)
     )
   $f$, v_data)
   into v_rows
-  using t.code, v_rot, p_server_id, v_search, v_size, v_desc, v_page;
+  using t.code, v_rot, p_server_id, v_search, v_size, v_desc, v_page,
+        coalesce(p_sort = 'achieved', false), coalesce(p_asc, false);
 
   return v_rows || jsonb_build_object(
     'pageSize', v_size, 'rotationCount', v_rot, 'maxRotation', v_max_rot,
@@ -11127,7 +11160,7 @@ $$;
 
 comment on function public.ts_admin_list_leaderboards() is '리더보드 정의 전체 목록(운영용, 종료·비활성 포함). service_role 전용.';
 comment on function public.ts_admin_leaderboard_columns(text) is '리더보드 플레이어 데이터 필드 전체 카탈로그 + 이 리더보드에 등록된 것. service_role 전용.';
-comment on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int) is '리더보드 순위·기록 검색(운영용, 종료된 리더보드도 조회 가능). service_role 전용.';
+comment on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int,text,boolean) is '리더보드 순위·기록 검색(운영용, 종료된 리더보드도 조회 가능). service_role 전용.';
 
 -- =============================================================================
 -- 어드민·cron RPC 권한 — 클라이언트에 열지 않는다
@@ -11150,8 +11183,8 @@ revoke all on function public.ts_admin_list_leaderboards() from public, anon, au
 grant execute on function public.ts_admin_list_leaderboards() to service_role;
 revoke all on function public.ts_admin_leaderboard_columns(text) from public, anon, authenticated;
 grant execute on function public.ts_admin_leaderboard_columns(text) to service_role;
-revoke all on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int) from public, anon, authenticated;
-grant execute on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int) to service_role;
+revoke all on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int,text,boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_leaderboard_scores(text,int,uuid,text,int,int,text,boolean) to service_role;
 
 notify pgrst, 'reload schema';
 
@@ -12388,6 +12421,7 @@ comment on table public.ts_admin_audit_logs is
 -- 인자를 더한 판과 옛 판이 함께 있으면 이름으로 부를 때 어느 쪽인지 정하지 못해 실패한다 — 옛 판을 지운다.
 drop function if exists public.ts_admin_audit_write(text, text, jsonb);
 drop function if exists public.ts_admin_audit_list(text, text, date, date, int, int);
+drop function if exists public.ts_admin_audit_list(text, text, date, date, int, int, text);
 
 create or replace function public.ts_admin_audit_write(
   p_email  text,
@@ -12411,7 +12445,9 @@ create or replace function public.ts_admin_audit_list(
   p_end_date   date default null,
   p_page       int  default 1,
   p_page_size  int  default 50,
-  p_via        text default null
+  p_via        text default null,
+  p_sort       text default null,
+  p_asc        boolean default false
 )
 returns jsonb
 language plpgsql
@@ -12428,7 +12464,9 @@ declare
   v_total    int;
   v_rows     jsonb;
 begin
-  select coalesce(jsonb_agg(to_jsonb(t) - 'total' order by t.created_at desc, t.id desc), '[]'::jsonb),
+  select coalesce(jsonb_agg(to_jsonb(t) - 'total'
+                            order by case when p_asc is true then t.created_at end asc, case when p_asc is true then t.id end asc,
+                                     t.created_at desc, t.id desc), '[]'::jsonb),
          coalesce(max(t.total), 0)
     into v_rows, v_total
   from (
@@ -12443,7 +12481,8 @@ begin
        -- 콘솔의 날짜는 게임 시간대 날짜다(ts_admin_search_mails 와 같은 이유).
        and (p_start_date is null or l.created_at >= (p_start_date::timestamp at time zone public.ts_game_time_zone()))
        and (p_end_date   is null or l.created_at <  ((p_end_date + 1)::timestamp at time zone public.ts_game_time_zone()))
-     order by l.created_at desc, l.id desc
+     order by case when p_asc is true then l.created_at end asc, case when p_asc is true then l.id end asc,
+              l.created_at desc, l.id desc
      limit v_size offset (v_page - 1) * v_size
   ) t;
 
@@ -12458,13 +12497,13 @@ $$;
 
 comment on function public.ts_admin_audit_write(text,text,jsonb,text) is
   '운영 기록 한 줄 추가. p_via 는 운영자가 연결한 AI 가 한 일이면 ''ai'', 콘솔 화면이면 null. admin-api 전용.';
-comment on function public.ts_admin_audit_list(text,text,date,date,int,int,text) is
+comment on function public.ts_admin_audit_list(text,text,date,date,int,int,text,text,boolean) is
   '운영 기록 검색. p_category 는 action 앞부분(mails·players 등), p_via 는 ''ai''·''console''(직접). service_role 전용.';
 
 revoke all on function public.ts_admin_audit_write(text,text,jsonb,text)               from public, anon, authenticated;
-revoke all on function public.ts_admin_audit_list(text,text,date,date,int,int,text)    from public, anon, authenticated;
+revoke all on function public.ts_admin_audit_list(text,text,date,date,int,int,text,text,boolean)    from public, anon, authenticated;
 grant execute on function public.ts_admin_audit_write(text,text,jsonb,text)            to service_role;
-grant execute on function public.ts_admin_audit_list(text,text,date,date,int,int,text) to service_role;
+grant execute on function public.ts_admin_audit_list(text,text,date,date,int,int,text,text,boolean) to service_role;
 
 -- AI 연결 승인 대기 — AI 가 부른 플레이어에게 닿는 변경은 바로 실행하지 않고 여기 쌓였다가 운영자가 콘솔에서 승인하면 admin-api 가 실행한다.
 -- 운영 기록과 같은 성격이라 지우지 않고, 전체 초기화에서도 남긴다. running 은 승인 실행 중(두 사람 동시 승인 방지).
@@ -12493,7 +12532,9 @@ returns bigint language sql security definer set search_path = public as $$
   returning id;
 $$;
 
-create or replace function public.ts_admin_ai_pending_list(p_status text default null, p_offset int default 0, p_limit int default 30)
+drop function if exists public.ts_admin_ai_pending_list(text, int, int);
+create or replace function public.ts_admin_ai_pending_list(p_status text default null, p_offset int default 0, p_limit int default 30,
+                                                           p_sort text default null, p_asc boolean default false)
 returns table(id bigint, action text, params jsonb, snapshot jsonb, requested_by text, requested_at timestamptz,
               status text, decided_by text, decided_at timestamptz, result jsonb, error text, total bigint)
 language sql stable security definer set search_path = public as $$
@@ -12501,7 +12542,7 @@ language sql stable security definer set search_path = public as $$
          a.status, a.decided_by, a.decided_at, a.result, a.error, count(*) over()
   from public.ai_pending_actions a
   where p_status is null or a.status = p_status
-  order by a.id desc
+  order by case when p_asc is true then a.id end asc, a.id desc
   offset greatest(p_offset, 0)
   limit least(greatest(p_limit, 1), 100);
 $$;
@@ -12547,14 +12588,14 @@ returns int language sql stable security definer set search_path = public as $$
 $$;
 
 revoke all on function public.ts_admin_ai_pending_create(text,jsonb,jsonb,text)    from public, anon, authenticated;
-revoke all on function public.ts_admin_ai_pending_list(text,int,int)               from public, anon, authenticated;
+revoke all on function public.ts_admin_ai_pending_list(text,int,int,text,boolean)               from public, anon, authenticated;
 revoke all on function public.ts_admin_ai_pending_get(bigint)                      from public, anon, authenticated;
 revoke all on function public.ts_admin_ai_pending_claim(bigint,text)               from public, anon, authenticated;
 revoke all on function public.ts_admin_ai_pending_finish(bigint,text,jsonb,text)   from public, anon, authenticated;
 revoke all on function public.ts_admin_ai_pending_reject(bigint,text)              from public, anon, authenticated;
 revoke all on function public.ts_admin_ai_pending_count()                          from public, anon, authenticated;
 grant execute on function public.ts_admin_ai_pending_create(text,jsonb,jsonb,text)  to service_role;
-grant execute on function public.ts_admin_ai_pending_list(text,int,int)             to service_role;
+grant execute on function public.ts_admin_ai_pending_list(text,int,int,text,boolean)             to service_role;
 grant execute on function public.ts_admin_ai_pending_get(bigint)                    to service_role;
 grant execute on function public.ts_admin_ai_pending_claim(bigint,text)             to service_role;
 grant execute on function public.ts_admin_ai_pending_finish(bigint,text,jsonb,text) to service_role;
@@ -14702,11 +14743,14 @@ grant execute on function public.ts_admin_match_reward_config_delete(text) to se
 
 -- ts_admin_match_player_records — 플레이어 한 명의 대전 기록. 요약은 게임 코드·확인 단계별(무효 포함),
 -- 목록은 최근 순으로 p_offset 부터 p_limit 개(1~100). p_game_code 가 비면 모든 코드.
+drop function if exists public.ts_admin_match_player_records(uuid, text, int, int);
 create or replace function public.ts_admin_match_player_records(
   p_account_id uuid,
-  p_game_code  text default null,
-  p_limit      int  default 20,
-  p_offset     int  default 0
+  p_game_code  text    default null,
+  p_limit      int     default 20,
+  p_offset     int     default 0,
+  p_sort       text    default null,
+  p_asc        boolean default false
 )
 returns jsonb
 language plpgsql
@@ -14754,11 +14798,11 @@ begin
                'opponent_name',       coalesce(d.display_name, ''),
                'reported_at',         t.reported_at,
                'resolved_at',         t.resolved_at)
-             order by t.reported_at desc)
+             order by case when p_asc is true then t.reported_at end asc, t.reported_at desc, t.session_id)
       from (
         select r.* from public.match_results r
         where r.account_id = p_account_id and (v_code is null or r.game_code = v_code)
-        order by r.reported_at desc
+        order by case when p_asc is true then r.reported_at end asc, r.reported_at desc, r.session_id
         limit v_limit offset v_offset
       ) t
       left join public.display_names d on d.account_id = t.opponent_account_id
@@ -14767,11 +14811,11 @@ begin
 end;
 $$;
 
-comment on function public.ts_admin_match_player_records(uuid, text, int, int) is
+comment on function public.ts_admin_match_player_records(uuid, text, int, int, text, boolean) is
   '플레이어 대전 기록(게임 코드·확인 단계별 요약 + 최근 순 목록). service_role 전용.';
 
-revoke all on function public.ts_admin_match_player_records(uuid, text, int, int) from public, anon, authenticated;
-grant execute on function public.ts_admin_match_player_records(uuid, text, int, int) to service_role;
+revoke all on function public.ts_admin_match_player_records(uuid, text, int, int, text, boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_match_player_records(uuid, text, int, int, text, boolean) to service_role;
 
 notify pgrst, 'reload schema';
 
@@ -16229,12 +16273,15 @@ grant execute on function public.ts_player_report(uuid, text[], text, bigint) to
 
 -- ts_admin_player_reports_list — 신고 목록(최근 순). p_status 가 null 이면 전부.
 --   p_target·p_reporter 는 계정 번호나 유저 ID — 플레이어 상세에서 그 사람 것만 볼 때 쓴다.
+drop function if exists public.ts_admin_player_reports_list(text, text, text, int, int);
 create or replace function public.ts_admin_player_reports_list(
-  p_status   text default 'open',
-  p_target   text default null,
-  p_reporter text default null,
-  p_limit    int  default 50,
-  p_offset   int  default 0
+  p_status   text    default 'open',
+  p_target   text    default null,
+  p_reporter text    default null,
+  p_limit    int     default 50,
+  p_offset   int     default 0,
+  p_sort     text    default null,
+  p_asc      boolean default false
 )
 returns jsonb
 language plpgsql
@@ -16270,8 +16317,9 @@ begin
                  'reporter_account_id', x.reporter_account_id, 'reporter_user_id', x.reporter_user_id,
                  'reporter_display_name', coalesce(dr.display_name, ''),
                  'handled_at', x.handled_at, 'handled_by', x.handled_by, 'handled_note', x.handled_note)
-               order by x.created_at desc)
-          from (select * from f order by created_at desc limit v_limit offset v_offset) x
+               order by case when p_asc is true then x.created_at end asc, x.created_at desc, x.id)
+          from (select * from f order by case when p_asc is true then created_at end asc, created_at desc, id
+                limit v_limit offset v_offset) x
           left join public.display_names dt on dt.account_id = x.target_account_id
           left join public.display_names dr on dr.account_id = x.reporter_account_id
       ), '[]'::jsonb)
@@ -16280,11 +16328,11 @@ begin
 end;
 $$;
 
-comment on function public.ts_admin_player_reports_list(text, text, text, int, int) is
+comment on function public.ts_admin_player_reports_list(text, text, text, int, int, text, boolean) is
   '신고 목록(최근 순). 상태·대상·신고자로 거른다. service_role 전용.';
 
-revoke all on function public.ts_admin_player_reports_list(text, text, text, int, int) from public, anon, authenticated;
-grant execute on function public.ts_admin_player_reports_list(text, text, text, int, int) to service_role;
+revoke all on function public.ts_admin_player_reports_list(text, text, text, int, int, text, boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_player_reports_list(text, text, text, int, int, text, boolean) to service_role;
 
 -- ts_admin_player_report_targets — 최근 p_days 일 동안 신고받은 플레이어별 모음. 사유별 횟수·처리 안 된 수·
 --   신고한 사람 수(같은 사람이 여러 번 낸 것은 한 명). 처리 안 된 신고가 많은 순.
@@ -17197,10 +17245,13 @@ revoke all on function public.ts_match_lobby_cleanup() from public, anon, authen
 -- ts_admin_match_lobby_list — 로비 현황. 끝난 로비까지 보이므로 "그때 누가 있었는지"를
 --   사후에 확인할 수 있다. p_status 를 주면 그 상태만, 없으면 전부.
 -- ---------------------------------------------------------------------------
+drop function if exists public.ts_admin_match_lobby_list(text, int, int);
 create or replace function public.ts_admin_match_lobby_list(
-  p_status text default null,
-  p_limit  int  default 50,
-  p_offset int  default 0
+  p_status text    default null,
+  p_limit  int     default 50,
+  p_offset int     default 0,
+  p_sort   text    default null,
+  p_asc    boolean default false
 )
 returns jsonb
 language sql
@@ -17214,7 +17265,8 @@ as $$
      where p_status is null or status = p_status
      -- id 보조 정렬이 없으면 created_at 이 같은 로비들의 순서가 조회마다 달라져,
      -- 페이지를 넘길 때 같은 로비가 두 번 보이거나 한 개가 통째로 빠진다.
-     order by created_at desc, id desc
+     order by case when p_asc is true then created_at end asc, case when p_asc is true then id end asc,
+              created_at desc, id desc
      limit  least(greatest(coalesce(p_limit, 50), 1), 200)
     offset greatest(coalesce(p_offset, 0), 0)
   )
@@ -17236,17 +17288,18 @@ as $$
                    left join public.display_names d on d.account_id = m.account_id
                   where m.lobby_id = l.id
                ))
-             order by l.created_at desc, l.id desc)
+             order by case when p_asc is true then l.created_at end asc, case when p_asc is true then l.id end asc,
+                      l.created_at desc, l.id desc)
         from page l
     ), '[]'::jsonb)
   );
 $$;
 
-comment on function public.ts_admin_match_lobby_list(text, int, int) is
+comment on function public.ts_admin_match_lobby_list(text, int, int, text, boolean) is
   '매치 로비 현황(멤버 포함). 끝난 로비도 조회된다. service_role 전용.';
 
-revoke all on function public.ts_admin_match_lobby_list(text, int, int) from public, anon, authenticated;
-grant execute on function public.ts_admin_match_lobby_list(text, int, int) to service_role;
+revoke all on function public.ts_admin_match_lobby_list(text, int, int, text, boolean) from public, anon, authenticated;
+grant execute on function public.ts_admin_match_lobby_list(text, int, int, text, boolean) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- ts_admin_match_lobby_settings_get / _update — 초대 제한값 조회·수정.
@@ -17974,8 +18027,10 @@ $$;
 -- 운영 콘솔 "고객센터"
 -- ---------------------------------------------------------------------------
 -- 목록. p_status null = 전부. p_search 는 닉네임·user_id·계정 ID 일부.
+drop function if exists public.ts_admin_support_tickets(text, int, text, int, int);
 create or replace function public.ts_admin_support_tickets(
-  p_status text, p_category int, p_search text, p_limit int, p_offset int
+  p_status text, p_category int, p_search text, p_limit int, p_offset int,
+  p_sort text default null, p_asc boolean default false
 )
 returns jsonb
 language sql
@@ -18008,8 +18063,8 @@ as $$
                'category', b.category, 'status', b.status, 'was_banned', b.was_banned, 'via_web', b.via_web,
                'preview', left((select m.body from public.support_messages m where m.ticket_id = b.id order by m.id limit 1), 80),
                'created_at', b.created_at, 'last_message_at', b.last_message_at)
-               order by b.last_message_at desc)
-        from (select * from base order by last_message_at desc
+               order by case when p_asc is true then b.last_message_at end asc, b.last_message_at desc, b.id)
+        from (select * from base order by case when p_asc is true then last_message_at end asc, last_message_at desc, id
               limit greatest(1, least(coalesce(p_limit, 50), 200)) offset greatest(coalesce(p_offset, 0), 0)) b),
       '[]'::jsonb));
 $$;
@@ -18144,7 +18199,7 @@ comment on function public.ts_support_guard_rate(uuid) is '한 시간 20개 메�
 comment on function public.ts_support_create(uuid, int, text, jsonb, jsonb, boolean) is '문의 열기. service_role 전용.';
 comment on function public.ts_support_reply(uuid, uuid, text, jsonb) is '플레이어 덧붙이기. service_role 전용.';
 comment on function public.ts_support_unread_count() is '새 답변이 있는 내 문의 수. 게임이 직접 부른다.';
-comment on function public.ts_admin_support_tickets(text, int, text, int, int) is '콘솔 고객센터 목록. service_role 전용.';
+comment on function public.ts_admin_support_tickets(text, int, text, int, int, text, boolean) is '콘솔 고객센터 목록. service_role 전용.';
 comment on function public.ts_admin_support_ticket(uuid) is '콘솔 고객센터 문의 하나. service_role 전용.';
 comment on function public.ts_admin_support_reply(uuid, text, text) is '운영자 답변. service_role 전용.';
 comment on function public.ts_admin_support_set_status(uuid, text) is '문의 상태 바꾸기. service_role 전용.';
@@ -18162,7 +18217,7 @@ revoke all on function public.ts_support_guard_rate(uuid)                       
 revoke all on function public.ts_support_create(uuid, int, text, jsonb, jsonb, boolean)      from public, anon, authenticated;
 revoke all on function public.ts_support_reply(uuid, uuid, text, jsonb)                      from public, anon, authenticated;
 revoke all on function public.ts_support_unread_count()                                      from public, anon, authenticated;
-revoke all on function public.ts_admin_support_tickets(text, int, text, int, int)            from public, anon, authenticated;
+revoke all on function public.ts_admin_support_tickets(text, int, text, int, int, text, boolean)            from public, anon, authenticated;
 revoke all on function public.ts_admin_support_ticket(uuid)                                  from public, anon, authenticated;
 revoke all on function public.ts_admin_support_reply(uuid, text, text)                       from public, anon, authenticated;
 revoke all on function public.ts_admin_support_set_status(uuid, text)                        from public, anon, authenticated;
@@ -18178,7 +18233,7 @@ grant execute on function public.ts_support_ticket(uuid, uuid, text)            
 grant execute on function public.ts_support_create(uuid, int, text, jsonb, jsonb, boolean)   to service_role;
 grant execute on function public.ts_support_reply(uuid, uuid, text, jsonb)                   to service_role;
 grant execute on function public.ts_support_unread_count()                                   to authenticated;
-grant execute on function public.ts_admin_support_tickets(text, int, text, int, int)         to service_role;
+grant execute on function public.ts_admin_support_tickets(text, int, text, int, int, text, boolean)         to service_role;
 grant execute on function public.ts_admin_support_ticket(uuid)                               to service_role;
 grant execute on function public.ts_admin_support_reply(uuid, text, text)                    to service_role;
 grant execute on function public.ts_admin_support_set_status(uuid, text)                     to service_role;
