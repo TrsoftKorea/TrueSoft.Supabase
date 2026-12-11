@@ -294,6 +294,7 @@ namespace TrueBase.Editor
                         CustomType      = fromConsole ? col.ClrType : isAmbiguous ? "Dictionary<string, object>" : "",
                         IsAmbiguous     = isAmbiguous,
                         TypeFromConsole = fromConsole,
+                        DbScalarType    = fromConsole || isAmbiguous ? null : col.ClrType,
                         ConsoleType     = fromConsole ? col.ClrType : null,
                         TypeCategory    = isAmbiguous || fromConsole ? FieldTypeCategory.Json : GC.ResolveTypeCategory(col.ClrType)
                     });
@@ -306,6 +307,7 @@ namespace TrueBase.Editor
                 foreach (var kv in fileTypes) existing[kv.Key] = kv.Value;
                 foreach (var kv in prefsTypes) existing[kv.Key] = kv.Value;
 
+                var fetchTypeKept = new List<string>();
                 if (existing.Count > 0)
                 {
                     foreach (var col in _editableColumns)
@@ -315,6 +317,11 @@ namespace TrueBase.Editor
                         {
                             // 콘솔 타입이 기준. 열거형·클래스 자리 이름만 기존 클래스 파일·지난 설정에서 가져온다.
                             col.CustomType = GeneratorTypeCatalog.FillNameSlots(col.ConsoleType, existingType, out _);
+                            continue;
+                        }
+                        if (IsBuiltinScalarMismatch(col, existingType))
+                        {
+                            fetchTypeKept.Add(col.Name + ": 이전 설정 " + existingType + " → 콘솔 " + col.DbScalarType);
                             continue;
                         }
                         var idx = Array.IndexOf(GeneratorTypeCatalog.TypeOptions, existingType);
@@ -364,6 +371,15 @@ namespace TrueBase.Editor
                         col.DefaultValue = leafDefault;
                 }
 
+                if (fetchTypeKept.Count > 0)
+                {
+                    var message = "다음 필드는 이전에 정한 타입이 운영 콘솔 데이터 필드의 타입과 달라 콘솔 타입을 씁니다. "
+                        + "CSV를 쓰고 있다면 'CSV로 저장하기'로 다시 저장하세요.\n\n• " + string.Join("\n• ", fetchTypeKept);
+                    Debug.LogWarning("[Supabase] " + message);
+                    EditorUtility.ClearProgressBar();
+                    EditorUtility.DisplayDialog(DialogTitle, message, "확인");
+                }
+
                 ValidateColumnTypes();
                 _columnsFetched = true;
             }
@@ -384,6 +400,12 @@ namespace TrueBase.Editor
             try { return GeneratorTypeCatalog.ExtractAttributedFieldTypes(File.ReadAllText(assetPath, System.Text.Encoding.UTF8), "DataColumn"); }
             catch { return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
         }
+
+        // 숫자·글자 같은 기본 타입은 DB 칸 타입(콘솔이 정함)이 기준이다. 열거형 이름처럼 기본 타입이 아닌 값만 덮을 수 있다.
+        private static bool IsBuiltinScalarMismatch(EditableColumn col, string type)
+            => col.DbScalarType != null
+               && Array.IndexOf(GeneratorTypeCatalog.TypeOptions, type) >= 0
+               && !string.Equals(type, col.DbScalarType, StringComparison.Ordinal);
 
         private static string ResolveColumnClrType(EditableColumn ec)
             => ec.TypeIndex == GeneratorTypeCatalog.CustomTypeIndex
@@ -480,7 +502,13 @@ namespace TrueBase.Editor
                 if (cells.Count > 2 && !string.IsNullOrWhiteSpace(cells[2]))
                 {
                     if (!col.TypeFromConsole)
-                        ApplyClrTypeToColumn(col, cells[2].Trim());
+                    {
+                        var csvType = cells[2].Trim();
+                        if (IsBuiltinScalarMismatch(col, csvType))
+                            consoleTypeKept.Add(col.Name + ": CSV " + csvType + " → 콘솔 " + col.DbScalarType);
+                        else
+                            ApplyClrTypeToColumn(col, csvType);
+                    }
                     else
                     {
                         var merged = GeneratorTypeCatalog.FillNameSlots(col.ConsoleType, cells[2].Trim(), out var conflict);
@@ -510,7 +538,7 @@ namespace TrueBase.Editor
             {
                 var message = "다음 필드는 CSV 타입이 운영 콘솔 데이터 필드에서 정한 타입과 다릅니다. "
                     + "CSV에서는 열거형·클래스 이름만 가져오고 나머지는 콘솔 타입을 씁니다. "
-                    + "구조나 원소 타입을 바꾸려면 운영 콘솔에서 필드를 수정하세요.\n\n• " + string.Join("\n• ", consoleTypeKept);
+                    + "타입을 바꾸려면 운영 콘솔에서 필드를 수정하세요.\n\n• " + string.Join("\n• ", consoleTypeKept);
                 Debug.LogWarning("[Supabase] " + message);
                 EditorUtility.DisplayDialog(DialogTitle, message, "확인");
             }
@@ -846,6 +874,8 @@ namespace TrueBase.Editor
             public bool              IsAmbiguous;
             /// <summary>운영 콘솔이 정한 리스트·딕셔너리 타입 — 기존 클래스 파일·CSV 의 타입으로 덮지 않는다.</summary>
             public bool              TypeFromConsole;
+            /// <summary>DB 칸의 기본 타입(int·double 등). 리스트·딕셔너리·모호한 칸이면 null.</summary>
+            public string            DbScalarType;
             /// <summary>운영 콘솔이 정한 타입 원문(열거형·클래스 자리는 enum·class). CustomType 은 여기에 이름을 채운 값.</summary>
             public string            ConsoleType;
             public string            CustomType   = "";
