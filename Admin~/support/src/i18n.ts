@@ -48,6 +48,7 @@ export const KO = {
   loading: '불러오는 중…',
   sessionExpired: '접속 시간이 지났습니다. 창을 닫고 다시 열어 주세요.',
   badLink: '고객센터 주소가 올바르지 않습니다. 게임 안에서 고객센터를 열어 주세요.',
+  games: '게임',
   sent: '문의를 보냈습니다. 답변이 오면 알려 드립니다.',
   imageOnly: '(이미지)',
   faqForCategory: '문의하기 전에 확인해 보세요',

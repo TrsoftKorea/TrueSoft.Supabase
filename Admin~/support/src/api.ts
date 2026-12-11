@@ -92,6 +92,30 @@ function readToken(): string | null {
   try { return session()?.getItem(TOKEN_KEY) ?? null } catch { return null }
 }
 
+export type Game = { ref: string; name: string; color: string | null; icon: string | null; href: string }
+
+/**
+ * 주소에 ?p= 가 없을 때(스토어 「웹사이트」로 들어온 사람) 보일 게임 목록. 이름이 없는 프로젝트(대기 중)는 뺀다.
+ * 하나도 못 받았는데 실패한 곳이 있으면 "게임 없음"이 아니라 통신 오류로 던진다.
+ */
+export async function listGames(): Promise<Game[]> {
+  let failed = false
+  const games = await Promise.all([...ALLOWED_REFS].map(async (ref): Promise<Game | null> => {
+    try {
+      const res = await fetch(`https://${ref}.supabase.co/functions/v1/support-api`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'look' }),
+      })
+      const json = await res.json() as { ok?: boolean; data?: Look }
+      if (!json.ok) { failed = true; return null }
+      const look = json.data
+      return look?.name ? { ref, name: look.name, color: look.color, icon: look.icon, href: `?p=${ref}` } : null
+    } catch { failed = true; return null }
+  }))
+  const shown = games.filter((g): g is Game => !!g)
+  if (shown.length === 0 && failed) throw new ApiError('network_error')
+  return shown
+}
+
 export function createApi(): SupportApi | null {
   const params = new URLSearchParams(location.search)
   const ref = params.get('p') ?? ''

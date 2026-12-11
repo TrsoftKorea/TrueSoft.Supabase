@@ -3,7 +3,7 @@
 // 게임 밖 로그인은 가짜 단추로 바로 된다. ?unlinked=1 이면 연결 안 된 계정, ?nologin=1 이면 로그인 ID 를 안 넣은 게임.
 // 쿠폰은 WELCOME 이 성공, USED 가 이미 사용, 그 밖은 틀린 번호.
 // 계정 삭제(&view=delete): ?noapple=1 이면 구글 단추만, ?scheduled=1 이면 이미 예약됨, ?guestdays=0 이면 게스트 자동 삭제 없음.
-import type { Attachment, Category, Message, SupportApi, Ticket, TicketSummary } from './api'
+import type { Attachment, Category, Game, Message, SupportApi, Ticket, TicketSummary } from './api'
 import { ApiError } from './api'
 
 export function createMockApi(): SupportApi {
@@ -184,4 +184,16 @@ export function createMockApi(): SupportApi {
       scheduledAt = null
     },
   }
+}
+
+// ?games=1 이면 게임을 고르지 않고 들어온 화면(게임 목록). &gamesfail=1 이면 목록을 못 받음.
+export function mockGames(): Promise<Game[]> {
+  const params = new URLSearchParams(location.search)
+  return new Promise((resolve, reject) => setTimeout(() => {
+    if (params.get('gamesfail') === '1') reject(new ApiError('network_error'))
+    else resolve([
+      { ref: 'mock-a', name: '데빌 슬레이어', color: '#c2410c', icon: null, href: '?mock=1&web=1' },
+      { ref: 'mock-b', name: 'DefenceR', color: '#7c3aed', icon: null, href: '?mock=1&web=1' },
+    ])
+  }, 250))
 }

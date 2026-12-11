@@ -3,3 +3,8 @@
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+
+# 애드몹이 스토어 「개발자 웹사이트」 맨 위에서 읽는 광고 판매자 목록. 글자 파일로 내보낸다.
+/app-ads.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600

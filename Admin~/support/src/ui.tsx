@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronUp, Loader2, X } from 'lucide-react'
 
 /**
@@ -13,12 +13,18 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   return <div className={`rounded-lg border border-neutral-200 bg-white ${className}`}>{children}</div>
 }
 
+const CARD_BUTTON_CLS = 'w-full text-left rounded-lg border border-neutral-200 bg-white active:bg-neutral-50'
+
 /** 눌러서 들어가는 카드 — 메뉴 칸·문의 목록 한 줄. */
 export function CardButton({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button type="button" className={`w-full text-left rounded-lg border border-neutral-200 bg-white active:bg-neutral-50 ${className}`} {...rest} />
-  )
+  return <button type="button" className={`${CARD_BUTTON_CLS} ${className}`} {...rest} />
 }
+
+/** CardButton 과 같은 꼴로 다른 주소를 여는 카드(게임 목록 한 줄). */
+export function CardLink({ className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement>) {
+  return <a className={`block ${CARD_BUTTON_CLS} ${className}`} {...rest} />
+}
+
 
 const BUTTON_CLS = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-11 text-sm font-medium disabled:opacity-40'
 

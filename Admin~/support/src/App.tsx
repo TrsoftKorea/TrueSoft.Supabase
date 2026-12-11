@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Gift, ImagePlus, Inbox, Loader2, MessageSquarePlus, Search, Send, Trash2, X } from 'lucide-react'
-import { ApiError, CLOSE_URL, type Attachment, type Category, type Faq, type Look, type Provider, type Status, type SupportApi, type Ticket, type TicketSummary, type Legal, type LegalKind } from './api'
+import { ApiError, CLOSE_URL, type Attachment, type Category, type Faq, type Look, type Provider, type Status, type SupportApi, type Game, type Ticket, type TicketSummary, type Legal, type LegalKind } from './api'
 import { formatLegalDate } from './legalLocales'
 import { Markdown } from '../../src/components/ui/Markdown'
 import { formatFullTime, formatTime, LANG_NAME, LANGS, pickLang, reasonText, t, type Key, type Lang } from './i18n'
 import { shrinkImage } from './image'
 import { dayPhrase } from './deleteLocales'
 import { prepareApple, renderGoogleButton, type AppleLogin } from './login'
-import { AccentButton, Banner, Field, Spinner, inputCls } from './ui'
+import { AccentButton, Banner, CardLink, Field, Spinner, inputCls } from './ui'
 
 type View =
   | { kind: 'home' } | { kind: 'new' } | { kind: 'coupon' } | { kind: 'tickets' } | { kind: 'ticket'; id: string }
@@ -77,7 +77,7 @@ function matches(f: Faq, category: string | undefined, query: string): boolean {
   return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w))
 }
 
-export function App({ api }: { api: SupportApi | null }) {
+export function App({ api, games }: { api: SupportApi | null; games?: (() => Promise<Game[]>) | undefined }) {
   const [lang, setLangState] = useState<Lang>(initialLang)
   // null 은 받는 중, undefined 는 받지 못함(로그인 화면이 "불러오는 중"에 멈추지 않게 가른다).
   const [look, setLook] = useState<Look | null | undefined>(null)
@@ -186,7 +186,7 @@ export function App({ api }: { api: SupportApi | null }) {
 
   let body: ReactNode
   if (!api) {
-    body = <p className="py-16 text-center text-sm text-neutral-600">{t(lang, 'badLink')}</p>
+    body = games ? <GamesView lang={lang} load={games} /> : <p className="py-16 text-center text-sm text-neutral-600">{t(lang, 'badLink')}</p>
   } else if (!ready) {
     body = <Spinner label={t(lang, 'loading')} />
   } else if (view.kind === 'home') {
@@ -233,6 +233,49 @@ export function App({ api }: { api: SupportApi | null }) {
         ]).filter((l) => !(l.view.kind === view.kind && (l.view.kind !== 'legal' || (view.kind === 'legal' && l.view.doc === view.doc))))
           .map((l) => ({ key: l.key, onClick: () => go(l.view) })) : []} />
     </div>
+  )
+}
+
+// 주소에 게임이 없을 때(스토어 「웹사이트」 링크 등) — 게임을 골라 그 게임의 고객센터로 간다.
+function GamesView({ lang, load }: { lang: Lang; load: () => Promise<Game[]> }) {
+  const [games, setGames] = useState<Game[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    load().then(setGames).catch((e: unknown) => setError(e instanceof ApiError ? e.reason : 'server_error'))
+  }, [load])
+
+  return (
+    <>
+      <header className="hero-bg text-white safe-x">
+        <div className="max-w-2xl mx-auto px-4 pt-10 pb-9 text-center">
+          <h1 className="text-2xl font-semibold">{t(lang, 'title')}</h1>
+        </div>
+      </header>
+      <div className="flex-1 safe-x"><main className="w-full max-w-2xl mx-auto px-4 py-6">
+        {error ? <p className="py-10 text-center text-sm text-neutral-600">{reasonText(lang, error)}</p>
+          : !games ? <Spinner label={t(lang, 'loading')} />
+          : games.length === 0 ? <p className="py-10 text-center text-sm text-neutral-600">{t(lang, 'badLink')}</p>
+          : (
+            <section className="space-y-2.5">
+              <h2 className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{t(lang, 'games')}</h2>
+              <ul className="grid gap-2.5">
+                {games.map((g) => (
+                  <li key={g.ref}>
+                    <CardLink href={g.href} className="flex items-center gap-3 px-3.5 py-3.5">
+                      {g.icon
+                        ? <img src={g.icon} alt="" className="w-9 h-9 shrink-0 rounded-md object-cover" />
+                        : <span aria-hidden className="w-9 h-9 shrink-0 rounded-md flex items-center justify-center text-body font-semibold text-white"
+                            style={{ backgroundColor: g.color ?? 'var(--accent)' }}>{[...g.name][0]}</span>}
+                      <span className="flex-1 min-w-0 truncate text-body font-medium text-neutral-900">{g.name}</span>
+                      <ChevronRight className="w-4 h-4 shrink-0 text-neutral-400" />
+                    </CardLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+      </main></div>
+    </>
   )
 }
 
@@ -372,11 +415,7 @@ function HomeView({ api, lang, signedIn, email, onLogin, onLogout, faqs, categor
 
   return (
     <>
-      <header className="relative text-white safe-x"
-        style={{
-          backgroundColor: 'var(--accent)',
-          backgroundImage: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, #000) 0%, color-mix(in srgb, var(--accent) 45%, #0f172a) 100%)',
-        }}>
+      <header className="relative hero-bg text-white safe-x">
         {/* 자리 잡기는 머리 띠의 안쪽 여백을 무시하므로 안전 영역만큼 따로 비킨다. */}
         <CloseButton lang={lang} className="absolute top-2 right-[calc(0.5rem+env(safe-area-inset-right,0px))] text-white/80" />
         {(look?.name || email || onLogout) && (

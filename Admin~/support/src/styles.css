@@ -9,6 +9,12 @@
   --accent: rgb(var(--brand));
 }
 
+/* 머리 띠 배경 — 프로젝트 색에서 어둡게 내려가는 기울기. */
+.hero-bg {
+  background-color: var(--accent);
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, rgb(var(--hero-shade))) 0%, color-mix(in srgb, var(--accent) 45%, rgb(var(--hero-deep))) 100%);
+}
+
 html.dark {
   color-scheme: dark;
 }
