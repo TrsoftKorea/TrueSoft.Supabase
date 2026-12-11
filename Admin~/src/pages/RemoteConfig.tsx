@@ -694,7 +694,7 @@ export default function RemoteConfig({
             actions={
               <>
                 {liveKeys.includes(selectedKey) && (
-                  <Button size="compact" onClick={() => { setDescError(''); setDescDraft({ key: selectedKey, text: descriptionOf(selectedKey) ?? '' }) }}>
+                  <Button variant="edit" size="compact" onClick={() => { setDescError(''); setDescDraft({ key: selectedKey, text: descriptionOf(selectedKey) ?? '' }) }}>
                     <Pencil className="w-3.5 h-3.5" />설명 바꾸기
                   </Button>
                 )}

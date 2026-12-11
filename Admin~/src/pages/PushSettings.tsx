@@ -224,7 +224,7 @@ export default function PushSettings({ target, report, onUnauthenticated }: {
                 { key: 'off', header: '끈 플레이어', kind: 'number', cell: (t) => `${formatCount(t.off_count)}명` },
                 {
                   key: 'actions', header: '', kind: 'actions', cell: (t) => (
-                    <Button variant="outline" size="sm" onClick={() => openEdit(t)}><Pencil className="w-3 h-3" />수정</Button>
+                    <Button variant="edit" size="sm" onClick={() => openEdit(t)}><Pencil className="w-3 h-3" />수정</Button>
                   ),
                 },
               ]}

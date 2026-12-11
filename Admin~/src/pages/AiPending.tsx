@@ -4,8 +4,8 @@ import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard } from '../components/ui/DataTable'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableCard, type TableSort } from '../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { FilterBar, FilterField, RefreshButton } from '../components/ui/FilterBar'
 import { Segmented } from '../components/ui/Segmented'
@@ -193,6 +193,8 @@ function requestBrief(r: PendingRow, names: RequestNames): ReactNode[] {
 export default function AiPending({ target, onUnauthenticated }: { target: ProjectTarget; onUnauthenticated: () => void }) {
   const [status, setStatus] = useState<'pending' | 'all'>('pending')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('aiPending')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [data, setData] = useState<ListData | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -226,7 +228,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
     setLoading(true)
     setFailed(false)
     try {
-      const res = await callAdmin<ListData>(target, 'aiPending.list', { status: status === 'pending' ? 'pending' : null, page })
+      const res = await callAdmin<ListData>(target, 'aiPending.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, status: status === 'pending' ? 'pending' : null, page })
       if (req === loadReq.current) setData(res)
     } catch (e) {
       if (req !== loadReq.current) return
@@ -237,7 +239,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, status, page, onUnauthenticated])
+  }, [target, status, page, timeSort, rowsPerPage, onUnauthenticated])
   useEffect(() => { void load() }, [load])
   // 다른 페이지·상태로 가면 고른 것을 비운다 — 보이지 않는 줄이 함께 처리되지 않게.
   useEffect(() => { setPicked(new Set()) }, [status, page])
@@ -295,7 +297,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
     void load()
   }
   const total = data?.total ?? 0
-  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? 30)))
+  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? rowsPerPage)))
 
   return (
     <AccountNamesProvider names={accountNames}>
@@ -334,7 +336,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
       <TableCard
         wide
         columns={[
-          { key: 'at', header: '요청 시각', kind: 'datetime', cell: (r) => formatDateTime(r.requested_at) },
+          { key: 'at', header: '요청 시각', kind: 'datetime', sortValue: (r) => r.requested_at, cell: (r) => formatDateTime(r.requested_at) },
           { key: 'action', header: '요청', kind: 'name', cardTitle: true, cell: (r) => own(ACTION_NAME, r.action) ?? r.action },
           {
             key: 'detail', header: '내용', kind: 'text',
@@ -366,6 +368,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
         ]}
         rows={rows}
         rowKey={(r) => String(r.id)}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         select={{ picked, onChange: setPicked, can: (r) => r.status === 'pending', blockedTitle: '처리된 요청' }}
         actions={
           <>
@@ -378,7 +381,7 @@ export default function AiPending({ target, onUnauthenticated }: { target: Proje
         loading={loading}
         failed={failed}
         emptyText={status === 'pending' ? '승인을 기다리는 요청이 없습니다.' : 'AI 가 올린 요청이 없습니다.'}
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
 
       {bulk && (

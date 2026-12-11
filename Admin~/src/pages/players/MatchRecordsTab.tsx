@@ -2,8 +2,8 @@ import { Select } from '../../components/ui/Select'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
-import { TableFooter } from '../../components/ui/TableFooter'
-import { CardStack, TableCard, type Column } from '../../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
+import { CardStack, TableCard, type Column, type TableSort } from '../../components/ui/DataTable'
 import { StatusText, type Tone } from '../../components/ui/StatusText'
 import { PlayerLink } from '../../components/ui/PlayerLink'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
@@ -46,6 +46,8 @@ export default function MatchRecordsTab({
   const [failed, setFailed] = useState(false)
   const [gameCode, setGameCode] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('player.matchRecords')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   // 선택지는 마지막으로 성공한 요약에서 만든다 — 불러오기가 실패해도 고른 코드가 드롭다운에서 사라지지 않게.
   const [codes, setCodes] = useState<string[]>([])
 
@@ -56,7 +58,7 @@ export default function MatchRecordsTab({
     setLoading(true)
     setFailed(false)
     try {
-      const d = await callAdmin<Data>(target, 'matchRecords.player', { accountId, gameCode, page })
+      const d = await callAdmin<Data>(target, 'matchRecords.player', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, accountId, gameCode, page })
       if (req !== loadReq.current) return
       setData(d)
       setCodes(Array.from(new Set(d.summary.map((s) => s.game_code))))
@@ -69,14 +71,14 @@ export default function MatchRecordsTab({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, accountId, gameCode, page, onUnauthenticated])
+  }, [target, accountId, gameCode, page, timeSort, rowsPerPage, onUnauthenticated])
 
   useEffect(() => { void load() }, [load])
 
   const summary = data?.summary ?? []
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 20
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const codeOptions = gameCode && !codes.includes(gameCode) ? [...codes, gameCode] : codes
   const shownSummary = gameCode ? summary.filter((s) => s.game_code === gameCode) : summary
@@ -115,10 +117,11 @@ export default function MatchRecordsTab({
           columns={RECORD_COLUMNS}
           rows={rows}
           rowKey={(r) => r.session_id}
+          sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
           loading={loading}
           failed={failed}
           emptyText="대전 기록이 없습니다."
-          footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+          footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
         />
       </CardStack>
     </div>
@@ -139,7 +142,7 @@ const SUMMARY_COLUMNS: Column<SummaryRow>[] = [
 
 const RECORD_COLUMNS: Column<RecordRow>[] = [
   // 세션 ID 는 시각에 마우스를 올리면 보인다.
-  { key: 'at', header: '신고 시각', kind: 'datetime', cell: (r) => <span title={`세션 ${r.session_id}`}>{formatDateTime(r.reported_at)}</span> },
+  { key: 'at', header: '신고 시각', kind: 'datetime', sortValue: (r) => r.reported_at, cell: (r) => <span title={`세션 ${r.session_id}`}>{formatDateTime(r.reported_at)}</span> },
   { key: 'code', header: '게임 코드', kind: 'mono', cell: (r) => r.game_code },
   { key: 'win', header: '결과', kind: 'status', cell: (r) => <span className={r.is_win ? 'text-[#1677ff]' : 'text-neutral-500'}>{r.is_win ? '승' : '패'}</span> },
   { key: 'score', header: '점수', kind: 'number', cell: (r) => score(r.score) },

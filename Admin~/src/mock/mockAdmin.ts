@@ -502,7 +502,7 @@ function matchRecords(p: Record<string, unknown>) {
   }
   const summary = [...groups.values()].sort((a, b) => a.game_code.localeCompare(b.game_code) || a.status.localeCompare(b.status))
   const filtered = code ? all.filter((m) => m.game_code === code) : all
-  const pageSize = 20
+  const pageSize = Number(p['pageSize'] ?? 20)
   const page = Math.max(1, Number(p['page'] ?? 1))
   return { summary, rows: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, pageSize }
 }
@@ -617,9 +617,10 @@ function purchaseList(p: Record<string, unknown>) {
   if (p['refundedOnly']) rows = rows.filter((r) => r.refunded_at)
   if (p['test'] === 'only') rows = rows.filter((r) => r.is_test === true)
   else if (p['test'] === 'exclude') rows = rows.filter((r) => r.is_test !== true)
+  if (p['order'] === 'asc') rows = [...rows].reverse()
   if (p['all']) return { rows, total: rows.length, pageSize: rows.length, truncated: false }
   // 쪽을 실제로 나눠 돌려준다 — 표 바닥 줄의 쪽 넘김을 가짜 데이터로도 눌러 볼 수 있게.
-  const pageSize = 4
+  const pageSize = Number(p['pageSize'] ?? 4)
   const page = Math.max(1, Number(p['page'] ?? 1))
   return { rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, pageSize, truncated: false }
 }
@@ -1274,7 +1275,7 @@ const HANDLERS: Record<string, Handler> = {
       .map((pl) => ({ account_id: pl.account_id, display_name: pl.display_name, updated_at: pl.last_activity_at }))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     // 쪽을 실제로 나눠 돌려준다 — 표 바닥 줄의 쪽 넘김을 가짜 데이터로도 눌러 볼 수 있게.
-    const pageSize = 4
+    const pageSize = Number(p['pageSize'] ?? 4)
     const page = Math.max(1, Number(p['page'] ?? 1))
     return { rows: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, pageSize }
   },
@@ -1317,12 +1318,17 @@ const HANDLERS: Record<string, Handler> = {
       .filter((m) => !p['channelId'] || m.channel_id === p['channelId'])
       .filter((m) => !p['accountId'] || m.account_id === p['accountId'])
       .filter((m) => !search || m.display_name.includes(search) || m.content.includes(search))
+    if (p['order'] === 'asc') rows.reverse()
     return { rows, total: rows.length, pageSize: 30 }
   },
-  'chat.mutes': () => {
+  'chat.mutes': (_t, p) => {
     const rows = [
       { id: 1, account_id: 'a6', channel_id: null, until: addDays(kstToday(), 3) + 'T00:00:00+09:00', reason: '도배', created_by: MOCK_EMAIL, created_at: addDays(kstToday(), -1) + 'T09:00:00+09:00' },
+      { id: 2, account_id: 'a8', channel_id: 'c1', until: addDays(kstToday(), 1) + 'T12:00:00+09:00', reason: '욕설', created_by: MOCK_EMAIL, created_at: addDays(kstToday(), -2) + 'T15:00:00+09:00' },
     ].map((r) => ({ ...r, display_name: playerNameOf(r.account_id) }))
+    // 서버처럼 정렬을 고르면 해제 시각 순, 아니면 등록한 순(최신 먼저).
+    const order = p['order']
+    if (order === 'asc' || order === 'desc') rows.sort((a, b) => (a.until < b.until ? -1 : 1) * (order === 'asc' ? 1 : -1))
     return { rows, total: rows.length, pageSize: 30 }
   },
   'mails.getRecords': () => {
@@ -1766,7 +1772,7 @@ const HANDLERS: Record<string, Handler> = {
     const acc = String(p['accountId'] ?? '')
     const asReporter = p['role'] === 'reporter'
     const page = typeof p['page'] === 'number' && p['page'] > 0 ? p['page'] : 1
-    const pageSize = 30
+    const pageSize = Number(p['pageSize'] ?? 30)
     const all = playerReports
       .filter((x) => status === 'all' || x.status === status)
       .filter((x) => !acc || (asReporter ? x.reporter_account_id === acc : x.target_account_id === acc))
@@ -1972,13 +1978,53 @@ const HANDLERS: Record<string, Handler> = {
 const mockFail = new Set<string>()
 ;(globalThis as { __mockFail?: Set<string> }).__mockFail = mockFail
 
+// 서버가 시각 정렬(order·sortKey)을 받는 목록 — 정렬할 칸. 가짜 목록은 한 쪽 안에서만 정렬한다(실제 서버는 전체 기준).
+const MOCK_SORT: Record<string, (p: Record<string, unknown>) => string | null> = {
+  'aiPending.list': () => 'requested_at',
+  'audit.list': () => 'created_at',
+  'dataLogs.list': () => 'created_at',
+  'matchLobby.list': () => 'created_at',
+  'mails.getBatches': () => 'created_at',
+  'mails.getRecords': (p) => (p['sortKey'] === 'expires' ? 'expires_at' : 'created_at'),
+  'reports.list': () => 'created_at',
+  'support.list': () => 'last_message_at',
+  'dataManagement.searchPlayers': () => 'updated_at',
+  'leaderboard.scores': (p) => (p['sortKey'] === 'achieved' ? 'score_achieved_at' : null),
+  'matchRecords.player': () => 'reported_at',
+  'players.list': (p) => (p['sortKey'] === 'created' ? 'created_at' : 'last_activity_at'),
+}
+
+function sortMockRows(action: string, p: Record<string, unknown>, res: unknown): unknown {
+  const field = (p['order'] === 'asc' || p['order'] === 'desc') ? MOCK_SORT[action]?.(p) : null
+  const rows = (res as { rows?: unknown } | null)?.rows
+  if (!field || !Array.isArray(rows)) return res
+  const sign = p['order'] === 'asc' ? 1 : -1
+  const val = (r: unknown) => (r as Record<string, unknown>)[field] as string | null | undefined
+  const sorted = [...rows].sort((a, b) => {
+    const x = val(a), y = val(b)
+    if (!x || !y) return !x ? (!y ? 0 : 1) : -1
+    return (x < y ? -1 : x > y ? 1 : 0) * sign
+  })
+  return { ...(res as object), rows: sorted }
+}
+
+// 화면이 고른 줄 수(pageSize)대로 한 쪽을 잘라 준다 — 핸들러가 이미 잘랐으면(rows < total) 건드리지 않는다.
+function pageMockRows(p: Record<string, unknown>, res: unknown): unknown {
+  const size = p['pageSize']
+  const r = res as { rows?: unknown; total?: unknown; pageSize?: unknown } | null
+  if (typeof size !== 'number' || !r || !Array.isArray(r.rows) || typeof r.total !== 'number' || !('pageSize' in r)) return res
+  if (r.rows.length !== r.total) return { ...r, pageSize: size }
+  const page = Math.max(1, Number(p['page'] ?? 1))
+  return { ...r, rows: r.rows.slice((page - 1) * size, page * size), pageSize: size }
+}
+
 export async function mockAdmin<T>(target: ProjectTarget, action: string, params: Record<string, unknown>): Promise<T> {
   // 실제 요청처럼 아주 잠깐 기다린다 — 불러오는 중 표시가 깜빡이는지도 볼 수 있게.
   await new Promise((r) => setTimeout(r, 150))
   // 불러오기 실패 화면을 볼 때 — 브라우저 콘솔에서 __mockFail.add('operatorAccounts.list').
   if (mockFail.has(action)) throw new Error('가짜 실패')
   const handler = HANDLERS[action]
-  if (handler) return handler(target, params) as T
+  if (handler) return pageMockRows(params, sortMockRows(action, params, handler(target, params))) as T
   // 모르는 조회는 빈 목록, 변경 요청은 성공으로 답한다. 화면이 깨지지 않고 "비어 있음"으로 보이게 하려는 것.
   return { rows: [], total: 0, pageSize: 50 } as T
 }

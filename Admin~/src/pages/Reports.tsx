@@ -7,8 +7,8 @@ import { WhiteCard } from '../components/ui/Card'
 import { areaCls, inputCls } from '../components/ui/Input'
 import { DEFAULT_REASON_LABELS, REASON_LABELS_FAILED, UnnamedReason, useReasonLabels, type ReasonRow } from '../lib/reportReasons'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard, type Column } from '../components/ui/DataTable'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableCard, type Column, type TableSort } from '../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EditDialog } from '../components/ui/EditDialog'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
@@ -221,6 +221,8 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
 
   // ── 신고 목록
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('reports')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   useOnChange(`${filter.accountId}|${statusFilter}|${asReporter}`, () => setPage(1))
   const [data, setData] = useState<ReportData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -237,7 +239,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
     const n = ++req.current
     setLoading(true)
     try {
-      const res = await callAdmin<ReportData>(target, 'reports.list', {
+      const res = await callAdmin<ReportData>(target, 'reports.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null,
         status: statusFilter, accountId: filter.accountId || null, role: asReporter ? 'reporter' : 'target', page,
       })
       if (n !== req.current) return
@@ -252,12 +254,12 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
     } finally {
       if (n === req.current) setLoading(false)
     }
-  }, [target, statusFilter, filter.accountId, asReporter, page, report])
+  }, [target, statusFilter, filter.accountId, asReporter, page, timeSort, rowsPerPage, report])
   useEffect(() => { if (tab === 'list') void loadList() }, [tab, loadList])
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? 30)))
+  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? rowsPerPage)))
   const pickedRows = rows.filter((r) => picked.has(r.id))
 
   const openList = (accountId: string, name: string) => navigate(reportsPath(accountId, name))
@@ -344,7 +346,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
           </WhiteCard>
           <TableCard
             columns={[
-              { key: 'time', header: '신고 시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
+              { key: 'time', header: '신고 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
               { key: 'target', header: '신고 대상', kind: 'name', cell: (r) => <PlayerLink accountId={r.target_account_id} name={r.target_display_name} userId={r.target_user_id} /> },
               { key: 'reporter', header: '신고자', kind: 'name', cell: (r) => <PlayerLink accountId={r.reporter_account_id} name={r.reporter_display_name} userId={r.reporter_user_id} /> },
               { key: 'reasons', header: '사유', kind: 'name', cell: (r) => <Tags items={r.reasons.map(reasons.labelOf)} /> },
@@ -364,6 +366,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
             ] satisfies Column<ReportRow>[]}
             rows={rows}
             rowKey={(r) => r.id}
+            sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
             select={{ picked, onChange: setPicked, can: (r) => r.status === 'open', blockedTitle: '처리된 신고는 되돌린 뒤 다시 처리합니다.' }}
             expand={(r) => (
               <InfoList items={[
@@ -379,7 +382,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
             loading={loading}
             failed={failed}
             emptyText="신고가 없습니다."
-            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
           />
         </>
       )}
@@ -393,7 +396,7 @@ export default function Reports({ target, onUnauthenticated }: { target: Project
             { key: 'count', header: '받은 신고', kind: 'number', cell: (r) => formatCount(r.count) },
             {
               key: 'actions', header: '', kind: 'actions', cell: (r) => (
-                <Button variant="outline" size="sm" onClick={() => setNaming(r)}><Pencil className="w-3.5 h-3.5" />이름 수정</Button>
+                <Button variant="edit" size="sm" onClick={() => setNaming(r)}><Pencil className="w-3.5 h-3.5" />이름 수정</Button>
               ),
             },
           ] satisfies Column<ReasonRow>[]}

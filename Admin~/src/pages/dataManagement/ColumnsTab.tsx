@@ -6,7 +6,7 @@ import type { ProjectTarget } from '../../lib/projectTarget'
 import { SYSTEM_COLS } from '../../lib/userData'
 import { usePendingChanges } from '../../lib/pendingChanges'
 import { TableCard } from '../../components/ui/DataTable'
-import { TableFooter } from '../../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
 import { PendingChanges, type PendingItem } from '../../components/ui/PendingChanges'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
 import { opLabel, fieldTypeLabel, pgTypeLabel } from '../../lib/schemaLabels'
@@ -42,7 +42,6 @@ function dataFieldDescriptionProblem(d: string): string | null {
 const descriptionError = (msg: string) =>
   msg.includes('field_description_invalid') ? `설명은 한 줄, ${DATA_FIELD_DESCRIPTION_MAX}자 이내로 적어 주세요.` : msg
 
-const PAGE_SIZE = 10
 // schema.stage 의 feature 값 — 문자열을 곳곳에 흩어 적으면 오타 하나가 조용히 변경 목록에서
 // 빠지는 draft 를 만든다(스테이징은 되지만 대기 패널 필터엔 안 걸림).
 const USER_DATA_FIELD = 'user_data_field'
@@ -515,6 +514,7 @@ export default function ColumnsTab({
   const { drafts: allDrafts, error: draftsError, reload: reloadDrafts } = usePendingChanges()
   const drafts = useMemo(() => (allDrafts ?? []).filter((d) => d.feature === USER_DATA_FIELD), [allDrafts])
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('dataManagement.columns')
   const [search, setSearch] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [editCol, setEditCol] = useState<Col | null>(null)
@@ -604,10 +604,10 @@ export default function ColumnsTab({
   useEffect(() => { setPage(1) }, [q])
 
   const total = filtered.length
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const pageRows = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page])
-  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
-  const end = Math.min(page * PAGE_SIZE, total)
+  const totalPages = Math.max(1, Math.ceil(total / rowsPerPage))
+  const pageRows = useMemo(() => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage), [filtered, page, rowsPerPage])
+  const start = total === 0 ? 0 : (page - 1) * rowsPerPage + 1
+  const end = Math.min(page * rowsPerPage, total)
 
   return (
     <div className="space-y-4">
@@ -674,7 +674,7 @@ export default function ColumnsTab({
         failed={failed}
         emptyText={cols.length === 0 ? '필드가 없습니다.' : '검색 결과가 없습니다.'}
         footer={total > 0 && (
-          <TableFooter summary={<>{start}–{end} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} />
+          <TableFooter summary={<>{start}–{end} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />
         )}
       />
 

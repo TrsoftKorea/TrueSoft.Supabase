@@ -259,7 +259,7 @@ export default function MatchRewards({
           },
           { key: 'records', header: '기록', kind: 'number', cell: (r) => r.record_count.toLocaleString() },
           { key: 'players', header: '플레이어', kind: 'number', cell: (r) => r.player_count.toLocaleString() },
-          { key: 'last', header: '최근 신고', kind: 'datetime', cell: (r) => r.last_reported_at ? formatDateTime(r.last_reported_at) : null },
+          { key: 'last', header: '최근 신고', kind: 'datetime', sortValue: (r) => r.last_reported_at, cell: (r) => r.last_reported_at ? formatDateTime(r.last_reported_at) : null },
           {
             key: 'actions', header: '', kind: 'actions', cell: (r) => (
               <span className="inline-flex gap-1.5">

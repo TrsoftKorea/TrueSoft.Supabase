@@ -7,9 +7,9 @@ import { projectName } from '../lib/projectLook'
 import { downloadCsv, todayStamp } from '../lib/csv'
 import { WhiteCard } from '../components/ui/Card'
 import { inputCls } from '../components/ui/Input'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard, type Column } from '../components/ui/DataTable'
+import { TableCard, type Column, type TableSort } from '../components/ui/DataTable'
 import { StatusRows, type StatusFact, type StatusRowItem } from '../components/ui/StatusRows'
 import { StatusText, Tag } from '../components/ui/StatusText'
 import { DateRangePicker } from '../components/ui/DateRangePicker'
@@ -154,7 +154,7 @@ const priceFromMicros = (v: string | number | null) => (v != null ? Number(v) / 
 
 // 환불·테스트·무료 표시는 상품 ID 앞에 둔다 — 뒤에 두면 ID 길이에 따라 줄마다 자리가 달라진다.
 const COLUMNS: Column<PurchaseRow>[] = [
-  { key: 'at', header: '결제 확인 시각', kind: 'datetime', cell: (r) => formatDateTime(r.verified_at) },
+  { key: 'at', header: '결제 확인 시각', kind: 'datetime', sortValue: (r) => r.verified_at, cell: (r) => formatDateTime(r.verified_at) },
   { key: 'player', header: '플레이어', kind: 'name', cell: (r) => <PlayerLink accountId={r.account_id} name={r.display_name} userId={r.user_id} /> },
   { key: 'account', header: '계정 ID', kind: 'name', cell: (r) => r.account_id && <AccountIdCell accountId={r.account_id} /> },
   {
@@ -200,6 +200,8 @@ export default function Purchases({
   // 둘을 섞어 보는 "전체"는 두지 않는다 — 테스트 결제는 따로 보는 것이 의도다(2026-10-29 사용자 결정).
   const [test, setTest] = useState<'exclude' | 'only'>('exclude')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('purchases')
+  const [sort, setSort] = useState<TableSort | null>(null)
   useOnChange(filter.accountId, () => setPage(1))
   const [data, setData] = useState<PurchaseData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -230,7 +232,7 @@ export default function Purchases({
     setLoadFailed(false)
     try {
       const res = await callAdmin<PurchaseData>(target, 'purchases.list', {
-        search, accountId: filter.accountId || null, startDate: dateFrom || null, endDate: dateTo || null, page, refundedOnly, test,
+        pageSize: rowsPerPage, search, accountId: filter.accountId || null, startDate: dateFrom || null, endDate: dateTo || null, page, refundedOnly, test, order: sort?.dir ?? null,
       })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
@@ -241,7 +243,7 @@ export default function Purchases({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, search, filter.accountId, dateFrom, dateTo, page, refundedOnly, test, report])
+  }, [target, search, filter.accountId, dateFrom, dateTo, page, refundedOnly, test, sort, rowsPerPage, report])
 
   const loadRefundStatus = useCallback(async () => {
     try {
@@ -259,7 +261,7 @@ export default function Purchases({
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 20
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const submitSearch = () => { setSearch(searchInput); setPage(1) }
@@ -293,6 +295,7 @@ export default function Purchases({
     try {
       const res = await callAdmin<{ rows: PurchaseRow[]; truncated: boolean; nameSearchTruncated?: boolean }>(target, 'purchases.list', {
         search, accountId: filter.accountId || null, startDate: dateFrom || null, endDate: dateTo || null, refundedOnly, test, all: true,
+        order: sort?.dir ?? null,
       })
       downloadCsv(
         `구매내역_${projectName(target)}_${todayStamp()}.csv`,
@@ -418,10 +421,11 @@ export default function Purchases({
         columns={COLUMNS}
         rows={rows}
         rowKey={(r) => r.id}
+        sort={{ value: sort, onChange: (s) => { setSort(s); setPage(1) } }}
         loading={loading}
         failed={loadFailed}
         emptyText="구매 내역이 없습니다."
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
     </div>
   )

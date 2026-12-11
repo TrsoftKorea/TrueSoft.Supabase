@@ -110,10 +110,10 @@ export default function GameServers({
           { key: 'name', header: '이름', kind: 'name', cell: (s) => s.display_name },
           { key: 'players', header: '플레이어', kind: 'number', cell: (s) => s.player_count.toLocaleString('ko-KR') },
           { key: 'transfer', header: '이전 받기', kind: 'status', cell: (s) => <StatusText tone={s.allow_transfers ? 'ok' : 'muted'}>{s.allow_transfers ? '허용' : '막음'}</StatusText> },
-          { key: 'created', header: '등록 시각', kind: 'datetime', cell: (s) => formatDateTime(s.created_at) },
+          { key: 'created', header: '등록 시각', kind: 'datetime', sortValue: (s) => s.created_at, cell: (s) => formatDateTime(s.created_at) },
           {
             key: 'actions', header: '', kind: 'actions', cell: (s) => (
-              <Button size="sm" onClick={() => setDraft({ id: s.id, serverCode: s.server_code, displayName: s.display_name, allowTransfers: s.allow_transfers })}>
+              <Button variant="edit" size="sm" onClick={() => setDraft({ id: s.id, serverCode: s.server_code, displayName: s.display_name, allowTransfers: s.allow_transfers })}>
                 <Pencil className="w-3 h-3" />수정
               </Button>
             ),

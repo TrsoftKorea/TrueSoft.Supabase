@@ -134,7 +134,7 @@ export default function Operators({
     { key: 'email', header: '이메일', kind: 'name', cell: (op) => op.email },
     { key: 'name', header: '이름', kind: 'name', cell: (op) => op.display_name },
     { key: 'state', header: '상태', kind: 'status', cell: (op) => (op.disabled_at ? <StatusText tone="muted">비활성</StatusText> : <StatusText tone="ok">활성</StatusText>) },
-    { key: 'created', header: '등록 시각', kind: 'datetime', cell: (op) => formatDateTime(op.created_at) },
+    { key: 'created', header: '등록 시각', kind: 'datetime', sortValue: (op) => op.created_at, cell: (op) => formatDateTime(op.created_at) },
   ]
   // 빼기(비활성화·삭제)는 마스터만 — 아니면 버튼 칸을 아예 두지 않는다.
   if (isMaster) {

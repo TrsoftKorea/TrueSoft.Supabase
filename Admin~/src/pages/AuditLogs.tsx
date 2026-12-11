@@ -5,9 +5,9 @@ import { AccountNameList, AccountNamesProvider, collectAccountIds, useAccountNam
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { inputCls } from '../components/ui/Input'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard } from '../components/ui/DataTable'
+import { TableCard, type TableSort } from '../components/ui/DataTable'
 import { Pairs } from '../components/ui/Pairs'
 import { Segmented } from '../components/ui/Segmented'
 import { Tag, Tags } from '../components/ui/StatusText'
@@ -177,7 +177,7 @@ const LOCALIZED_KEYS = new Set(['localized', 'maintenanceLocalized'])
 /** 「한 일」 — 이름표가 없는 옛 작업은 「그 밖의 작업」 옆에 작업 이름을 작게 붙여 알아볼 수 있게. */
 function ActionName({ action }: { action: string }) {
   const label = own(ACTION_LABELS, action)
-  if (label) return <>{label}</>
+  if (label) return <span title={action}>{label}</span>
   return <span className="inline-flex items-baseline gap-1.5">그 밖의 작업<span className="font-mono text-xs text-neutral-500">{action}</span></span>
 }
 
@@ -202,6 +202,8 @@ function ParamValue({ k, v, action, sibling = '' }: { k: string; v: unknown; act
   // AI 요청 기록의 「작업」은 action 이름 — 운영 기록과 같은 이름표로.
   if (action === 'ai.request' && k === 'action' && typeof v === 'string') return <ActionName action={v} />
   if (Array.isArray(v)) {
+    // 빈 목록도 칸이 비어 보이지 않게 — 「없음」인지 「못 그림」인지 갈리게 개수로.
+    if (v.length === 0) return <>0개</>
     if (v.every((x) => x !== null && typeof x === 'object' && 'key' in (x as object))) {
       return <Tags wrap items={(v as { key?: unknown; count?: unknown }[]).map((x) => `${String(x.key)} ×${String(x.count ?? 1)}`)} />
     }
@@ -243,6 +245,8 @@ export default function AuditLogs({
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('audit')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [data, setData] = useState<AuditData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -263,7 +267,7 @@ export default function AuditLogs({
     setLoading(true)
     setFailed(false)
     try {
-      const res = await callAdmin<AuditData>(target, 'audit.list', {
+      const res = await callAdmin<AuditData>(target, 'audit.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null,
         search, category, startDate: dateFrom || null, endDate: dateTo || null, page, ...(via ? { via } : {}),
       })
       if (req === loadReq.current) setData(res)
@@ -275,14 +279,14 @@ export default function AuditLogs({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, search, category, via, dateFrom, dateTo, page, report])
+  }, [target, search, category, via, dateFrom, dateTo, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
   const rows = data?.rows ?? []
   const accountNames = useAccountNames(target, collectAccountIds(rows.map((r) => r.params)))
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 50
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const submitSearch = () => { setSearch(searchInput.trim()); setPage(1) }
@@ -327,7 +331,7 @@ export default function AuditLogs({
       <TableCard
         wide
         columns={[
-          { key: 'at', header: '시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
+          { key: 'at', header: '시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
           {
             key: 'email', header: '운영자', kind: 'name',
             cell: (r) => r.via === 'ai'
@@ -343,11 +347,12 @@ export default function AuditLogs({
         ]}
         rows={rows}
         rowKey={(r) => String(r.id)}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={loading}
         failed={failed}
         emptyText="운영 기록이 없습니다."
         expand={(r) => Object.keys(r.params).length === 0 ? null : <ParamList params={r.params} action={r.action} />}
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
     </div>
     </AccountNamesProvider>

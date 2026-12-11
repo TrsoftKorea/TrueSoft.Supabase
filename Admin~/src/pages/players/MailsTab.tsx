@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
-import { TableFooter } from '../../components/ui/TableFooter'
-import { TableCard, type Column } from '../../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
+import { TableCard, type Column, type TableSort } from '../../components/ui/DataTable'
 import { StatusText, Tags, type Tone } from '../../components/ui/StatusText'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
 import { formatDateTime, formatTotal, itemLabels } from '../../components/ui/format'
@@ -43,6 +43,8 @@ export default function MailsTab({
   accountId: string
 }) {
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('player.mails')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [data, setData] = useState<MailData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -63,7 +65,7 @@ export default function MailsTab({
     setFailed(false)
     try {
       // 검색어 칸이 계정 ID 도 찾는다. 전체 ID 를 넣으므로 이 사람 것만 걸린다.
-      const res = await callAdmin<MailData>(target, 'mails.getRecords', { search: accountId, page })
+      const res = await callAdmin<MailData>(target, 'mails.getRecords', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, sortKey: timeSort?.key === 'expires' ? 'expires' : null, search: accountId, page })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
       if (req !== loadReq.current) return
@@ -73,7 +75,7 @@ export default function MailsTab({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, accountId, page, report])
+  }, [target, accountId, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
@@ -84,17 +86,17 @@ export default function MailsTab({
   }, [target, report])
 
   const columns: Column<MailRow>[] = [
-    { key: 'at', header: '받은 시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
+    { key: 'at', header: '받은 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
     // 본문·언어별 글은 줄을 펼쳐서 본다. 보상은 짧아 내용 폭만 쓴다.
     { key: 'title', header: '제목', kind: 'text', cardTitle: true, cell: (r) => r.title || null },
     { key: 'items', header: '보상', kind: 'name', cell: (r) => (r.items?.length ? <Tags items={itemLabels(r.items, catalog)} /> : null) },
     { key: 'status', header: '상태', kind: 'status', cell: (r) => { const st = statusOf(r); return <StatusText tone={st.tone}>{st.label}</StatusText> } },
-    { key: 'expires', header: '수령 기한', kind: 'datetime', cell: (r) => formatDateTime(r.expires_at) },
+    { key: 'expires', header: '수령 기한', kind: 'datetime', sortValue: (r) => r.expires_at, cell: (r) => formatDateTime(r.expires_at) },
   ]
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? 20)))
+  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? rowsPerPage)))
 
   return (
     <div className="space-y-4">
@@ -103,11 +105,12 @@ export default function MailsTab({
         columns={columns}
         rows={rows}
         rowKey={(r) => r.id}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={loading}
         failed={failed}
         emptyText="받은 우편이 없습니다."
         expand={(r) => <MailContent title={r.title} content={r.content} localized={r.localized} items={r.items} catalog={catalog} defaultLang={defaultLang} />}
-        footer={<TableFooter summary={<><span className="block">{formatTotal(total)}</span><span className="block">보관 기간이 지난 우편은 빠집니다</span></>} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={<><span className="block">{formatTotal(total)}</span><span className="block">보관 기간이 지난 우편은 빠집니다</span></>} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
     </div>
   )

@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard, type Column } from '../components/ui/DataTable'
+import { TableCard, type Column, type TableSort } from '../components/ui/DataTable'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { formatDateTime, formatCount, formatTotal } from '../components/ui/format'
 import { FilterBar, FilterField, RefreshButton } from '../components/ui/FilterBar'
@@ -124,6 +124,8 @@ function LobbyList({
   const [failed, setFailed] = useState(false)
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('lobbies')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
 
   // 쪽을 빠르게 넘기면 늦게 온 앞 쪽 응답이 지금 쪽을 덮는다. 마지막 요청만 반영한다.
   const loadReq = useRef(0)
@@ -131,7 +133,7 @@ function LobbyList({
     const req = ++loadReq.current
     setLoading(true)
     try {
-      const res = await callAdmin<LobbyData>(target, 'matchLobby.list', { status, page })
+      const res = await callAdmin<LobbyData>(target, 'matchLobby.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, status, page })
       if (req !== loadReq.current) return
       setData(res)
       setFailed(false)
@@ -143,13 +145,13 @@ function LobbyList({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, status, page, report])
+  }, [target, status, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 20
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   return (
@@ -176,7 +178,7 @@ function LobbyList({
       <TableCard
         wide
         columns={[
-          { key: 'created', header: '만든 시각', kind: 'datetime', cell: (l) => formatDateTime(l.created_at) },
+          { key: 'created', header: '만든 시각', kind: 'datetime', sortValue: (l) => l.created_at, cell: (l) => formatDateTime(l.created_at) },
           { key: 'name', header: '방', kind: 'name', cell: (l) => l.name },
           { key: 'game', header: '게임 코드', kind: 'mono', cell: (l) => l.game_code },
           { key: 'status', header: '상태', kind: 'status', cell: (l) => own(LOBBY_STATUS_LABEL, l.status) ?? l.status },
@@ -188,6 +190,7 @@ function LobbyList({
         ] satisfies Column<LobbyRow>[]}
         rows={rows}
         rowKey={(l) => l.lobby_id}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={loading}
         failed={failed}
         emptyText="로비가 없습니다."
@@ -204,7 +207,7 @@ function LobbyList({
             <MetaText meta={l.metadata} label="방 정보" />
           </div>
         ))}
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
     </>
   )

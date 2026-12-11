@@ -69,8 +69,8 @@ export default function AiConnectDialog({ onClose }: { onClose: () => void }) {
         <DataTable
           columns={[
             { key: 'name', header: '앱', kind: 'name', cell: (r) => r.client_name || 'AI 앱' },
-            { key: 'created', header: '연결한 시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
-            { key: 'used', header: '마지막 사용', kind: 'datetime', cell: (r) => (r.last_used_at ? formatDateTime(r.last_used_at) : null) },
+            { key: 'created', header: '연결한 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
+            { key: 'used', header: '마지막 사용', kind: 'datetime', sortValue: (r) => r.last_used_at, cell: (r) => (r.last_used_at ? formatDateTime(r.last_used_at) : null) },
             {
               key: 'actions', header: '', kind: 'actions',
               cell: (r) => <IconButton icon={Unplug} label="연결 끊기" tone="danger" onClick={() => { setError(''); setTarget(r) }} />,

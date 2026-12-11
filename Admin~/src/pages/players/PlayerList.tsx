@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import { callAdmin, NotAuthenticatedError } from '../../lib/api'
@@ -6,10 +6,10 @@ import type { ProjectTarget } from '../../lib/projectTarget'
 import { platformLabel } from '../../lib/platforms'
 import { WhiteCard } from '../../components/ui/Card'
 import { inputCls } from '../../components/ui/Input'
-import { TableFooter } from '../../components/ui/TableFooter'
+import { TableFooter, toPageSize, usePageSize, type PageSize } from '../../components/ui/TableFooter'
 import { formatDateTime, formatKRW, formatTotal } from '../../components/ui/format'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
-import { TableCard, type Column } from '../../components/ui/DataTable'
+import { TableCard, type Column, type TableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../../components/ui/FilterBar'
 import { AccountIdCell } from '../../components/ui/PlayerLink'
@@ -31,6 +31,12 @@ type ListResult = { rows: PlayerRow[]; total: number; pageSize: number }
 type Tab = 'all' | 'banned' | 'withdrawals'
 const TABS: [Tab, string][] = [['all', '전체 플레이어'], ['banned', '차단 플레이어'], ['withdrawals', '탈퇴 신청']]
 
+/** 주소의 sort=칸.방향 — 모르는 값이면 정렬 없음. */
+const parseSort = (v: string): TableSort | null => {
+  const [key, dir] = v.split('.')
+  return (key === 'active' || key === 'created') && (dir === 'asc' || dir === 'desc') ? { key, dir } : null
+}
+
 export default function PlayerList({
   target,
   onUnauthenticated,
@@ -45,19 +51,31 @@ export default function PlayerList({
   const search = params.get('q') ?? ''
   const page = Math.max(1, Number(params.get('page')) || 1)
   const [input, setInput] = useState(search)
+  // 정렬도 주소에 둔다 — 상세에서 뒤로 오면 쪽 번호는 주소에서 돌아오는데 정렬만 기본이면 다른 줄이 보인다.
+  const sortParam = params.get('sort') ?? ''
+  const timeSort = useMemo(() => parseSort(sortParam), [sortParam])
+  // 줄 수도 같은 까닭으로 주소에 — 주소에 없으면 이 브라우저에 기억한 값.
+  const [storedRows, setStoredRows] = usePageSize('players')
+  const rowsPerPage = toPageSize(params.get('size')) ?? storedRows
 
-  const setListState = (next: { tab?: Tab; search?: string; page?: number }) =>
+  const setListState = (next: { tab?: Tab; search?: string; page?: number; sort?: TableSort | null; size?: PageSize }) =>
     setParams(
       (p) => {
         const t = next.tab ?? tab
         const q = next.search ?? search
         const pg = next.page ?? page
+        const s = next.sort !== undefined ? next.sort : timeSort
+        const n = next.size ?? toPageSize(p.get('size'))
+        if (n) p.set('size', String(n))
+        else p.delete('size')
         if (t !== 'all') p.set('tab', t)
         else p.delete('tab')
         if (q) p.set('q', q)
         else p.delete('q')
         if (pg > 1) p.set('page', String(pg))
         else p.delete('page')
+        if (s) p.set('sort', `${s.key}.${s.dir}`)
+        else p.delete('sort')
         return p
       },
       { replace: true },
@@ -89,7 +107,7 @@ export default function PlayerList({
     setError('')
     setFailed(false)
     try {
-      const res = await callAdmin<ListResult>(target, 'players.list', {
+      const res = await callAdmin<ListResult>(target, 'players.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, sortKey: timeSort?.key === 'created' ? 'created' : null,
         search,
         page,
         bannedOnly: tab === 'banned',
@@ -103,7 +121,7 @@ export default function PlayerList({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, search, page, tab, report])
+  }, [target, search, page, tab, timeSort, rowsPerPage, report])
 
   useEffect(() => {
     void load()
@@ -111,7 +129,7 @@ export default function PlayerList({
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 20
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   // 주소로 끝 쪽을 넘겨 들어오면(저장한 링크 등) 빈 표 대신 마지막 쪽을 보인다.
   useEffect(() => {
@@ -121,7 +139,7 @@ export default function PlayerList({
 
   // 플레이어 메뉴의 표는 같은 순서다 — 정렬 기준 시각 · 플레이어 · 계정 ID · 나머지(이 목록은 마지막 활동 순).
   const columns: Column<PlayerRow>[] = [
-    { key: 'active', header: '마지막 활동', kind: 'datetime', cell: (r) => r.last_activity_at && formatDateTime(r.last_activity_at) },
+    { key: 'active', header: '마지막 활동', kind: 'datetime', sortValue: (r) => r.last_activity_at, cell: (r) => r.last_activity_at && formatDateTime(r.last_activity_at) },
     {
       key: 'name', header: '플레이어', kind: 'name', cell: (r) => r.account_id && (
         <button onClick={() => onSelect(r.account_id, r.display_name ?? '')} className="text-[#1677ff] hover:underline">
@@ -134,7 +152,7 @@ export default function PlayerList({
     { key: 'platform', header: '플랫폼', kind: 'name', cell: (r) => platformLabel(r.platform) },
     { key: 'country', header: '국가', kind: 'name', cell: (r) => r.country_code },
     { key: 'paid', header: '총 결제금액', kind: 'number', cell: (r) => formatKRW(r.total_paid_krw) },
-    { key: 'created', header: '가입 시각', kind: 'datetime', cell: (r) => r.created_at && formatDateTime(r.created_at) },
+    { key: 'created', header: '가입 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => r.created_at && formatDateTime(r.created_at) },
   ]
 
   const submitSearch = () => setListState({ search: input, page: 1 })
@@ -186,10 +204,11 @@ export default function PlayerList({
         columns={columns}
         rows={rows}
         rowKey={(r, i) => r.account_id ?? `row-${i}`}
+        sort={{ value: timeSort, onChange: (s) => setListState({ sort: s, page: 1 }) }}
         loading={loading}
         failed={failed}
         emptyText="결과가 없습니다."
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setStoredRows(s); setListState({ size: s, page: 1 }) }} />}
       />
       </>)}
     </div>

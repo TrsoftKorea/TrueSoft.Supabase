@@ -84,7 +84,7 @@ const RULES = [
     good: 'className="w-7 h-7 inline-flex items-center justify-center rounded hover:bg-neutral-100"',
   },
   {
-    id: 'U6', name: '파란·흰 테두리 버튼을 직접 짬', fix: '공용 Button(variant primary·outline·dangerOutline)을 쓴다',
+    id: 'U6', name: '파란·흰 테두리 버튼을 직접 짬', fix: '공용 Button(variant primary·edit·outline·dangerOutline)을 쓴다',
     // 아이콘만 있는 작은 버튼·글자 링크·닫기(X)는 공용 Button 꼴이 아니라 대상이 아니다 — 꼴이 Button 과 겹치는 것만 본다.
     // 화면 이동 링크(<Link>·<a>)를 버튼 모양으로 짠 것도 같다 — <button> 만 보던 때 플레이어 상세의 "데이터에서 열기"가 빠져나갔다.
     find: (t) => matchAll(t, /<(button|Link|a)\b/g).filter((m) => {
@@ -315,6 +315,40 @@ const RULES = [
     good: '<Select value={v} onChange={setV}><option value="a">A</option></Select><MultiSelect values={vs} onChange={setVs} options={opts} />',
   },
   {
+    id: 'U32', name: '쪽 넘김 표의 정렬을 화면에서만 함', fix: '서버 정렬로 넘긴다 — 표에 sort={{ value, onChange }} 를 달고 목록 요청에 order·sortKey 를 실어 보낸다. 최근 몇 건만 받는 목록이면 sortValue 를 뺀다',
+    // 서버가 쪽을 나눠 주는 표에 sortValue 만 달면 지금 쪽 안에서만 줄이 바뀌어 「가장 이른 것」이 거짓이 된다(2026-12-10 리뷰).
+    // 같은 파일에 정렬 값이 있고, 쪽 넘김(TableFooter)이 정렬을 밖으로 넘기는 sort={{ 보다 많으면 잡는다 —
+    // 표 둘 중 하나만 서버 정렬을 단 파일(채팅 메시지·차단 목록 꼴)도 걸리게 개수로 본다.
+    find: (t) => {
+      const m = maskComments(t)
+      const footers = matchAll(m, /<TableFooter\b/g).length
+      const sorts = matchAll(m, /\bsort=\{\{/g).length
+      return footers > sorts ? matchAll(m, /\bsortValue\s*:/g) : []
+    },
+    bad: "const cols = [{ key: 'at', kind: 'datetime', sortValue: (r) => r.at, cell: (r) => r.at }]\n<TableCard columns={cols} sort={{ value: a, onChange: setA }} footer={<TableFooter page={page} />} />\n<TableCard columns={cols} footer={<TableFooter page={page2} />} />",
+    good: "const cols = [{ key: 'at', kind: 'datetime', sortValue: (r) => r.at, cell: (r) => r.at }]\n<TableCard columns={cols} sort={{ value: sort, onChange: setSort }} footer={<TableFooter page={page} />} />",
+  },
+  {
+    id: 'U33', name: '연필(바꾸기) 버튼이 수정 꼴이 아님', fix: '바꾸기 버튼은 Button variant="edit"(옅은 주 색). 보조 동작이면 연필 아이콘을 빼거나 다른 아이콘을 쓴다',
+    // 바꾸기는 옅은 주 색, 보조(취소·새로고침)는 흰·회색으로 갈랐다(2026-12-11 사용자 결정) — 연필이 든 버튼은 edit 여야 한다.
+    find: (t) => {
+      const m = maskComments(t)
+      const out = []
+      for (const b of m.matchAll(/<Button\b/g)) {
+        const end = jsxTagEnd(m, b.index + b[0].length)
+        if (end < 0) continue
+        const attrs = m.slice(b.index, end)
+        if (attrs.trimEnd().endsWith('/')) continue
+        const close = m.indexOf('</Button>', end)
+        if (close < 0 || !/<(Pencil|PenLine)\b/.test(m.slice(end, close))) continue
+        if (!/variant=(?:"edit"|\{[^}]*'edit'[^}]*\})/.test(attrs)) out.push(b)
+      }
+      return out
+    },
+    bad: '<Button size="sm" onClick={open}><Pencil className="w-3.5 h-3.5" /> 수정</Button>',
+    good: '<Button variant="edit" size="sm" onClick={() => open()}><Pencil className="w-3.5 h-3.5" /> 수정</Button>\n<Button variant={has ? \'edit\' : \'primary\'}>{has ? <Pencil /> : <Plus />}</Button>\n<Button onClick={() => cancel()}>취소</Button>',
+  },
+  {
     id: 'U8', name: '브라우저 기본 알림·확인 창', fix: 'ConfirmDialog·ErrorBanner 를 쓴다',
     find: (t) => matchAll(t, /\bwindow\.(alert|confirm|prompt)\s*\(|(?<![.\w])alert\s*\(/g),
     bad: "if (window.confirm('지울까요?')) remove()", good: '<ConfirmDialog open={asking} title="지울까요?" />',
@@ -440,6 +474,20 @@ function stringAround(t, index) {
   const before = Math.max(t.lastIndexOf('"', index), t.lastIndexOf("'", index), t.lastIndexOf('`', index))
   const ends = ['"', "'", '`'].map((q) => t.indexOf(q, index)).filter((i) => i >= 0)
   return t.slice(before + 1, ends.length ? Math.min(...ends) : t.length)
+}
+
+/** JSX 여는 태그의 끝 '>' 위치 — 중괄호·따옴표 안의 '>'(화살표 함수 등)는 건너뛴다. 못 찾으면 -1. */
+function jsxTagEnd(t, i) {
+  let depth = 0, q = null
+  for (; i < t.length; i++) {
+    const c = t[i]
+    if (q) { if (c === q && t[i - 1] !== '\\') q = null; continue }
+    if (c === '"' || c === "'" || c === '`') { q = c; continue }
+    if (c === '{') depth++
+    else if (c === '}') depth--
+    else if (c === '>' && depth === 0) return i
+  }
+  return -1
 }
 
 function matchAll(text, re) {

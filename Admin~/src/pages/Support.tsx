@@ -11,9 +11,9 @@ import { CardHeader, WhiteCard } from '../components/ui/Card'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Tabs } from '../components/ui/Tabs'
 import { Segmented } from '../components/ui/Segmented'
-import { DataTable, TableCard, type Column } from '../components/ui/DataTable'
+import { DataTable, TableCard, type Column, type TableSort } from '../components/ui/DataTable'
 import { Tag } from '../components/ui/StatusText'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { EditDialog } from '../components/ui/EditDialog'
 import { Spaced } from '../components/ui/Spaced'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -72,7 +72,6 @@ function playerLanguages(messages: Message[], deviceLang: string | undefined): {
 
 const langName = (code: string | null) => (code ? own(LANG_NAME, code) ?? code : '알 수 없음')
 
-const PAGE_SIZE = 50
 
 type TicketRow = {
   id: string
@@ -165,6 +164,8 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('support.tickets')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   // 플레이어로 거를 때는 그 사람의 문의 전체, 전체 목록은 답변 대기부터 — 처음 열 때와 같게.
   useOnChange(filter.accountId, () => { setPage(1); setStatus(filter.accountId ? 'all' : 'open') })
   const [data, setData] = useState<ListResponse | null>(null)
@@ -178,13 +179,13 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
     setData(null)
     setFailed(false)
     try {
-      const res = await callAdmin<ListResponse>(target, 'support.list', {
+      const res = await callAdmin<ListResponse>(target, 'support.list', { order: timeSort?.dir ?? null,
         status: status === 'all' ? null : status,
         categoryId: categoryId ? Number(categoryId) : null,
         accountId: filter.accountId || null,
         search,
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        limit: rowsPerPage,
+        offset: (page - 1) * rowsPerPage,
       })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
@@ -192,7 +193,7 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
       setFailed(true)
       report(e, '문의를 불러오지 못했습니다.')
     }
-  }, [target, status, categoryId, search, filter.accountId, page, report])
+  }, [target, status, categoryId, search, filter.accountId, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
@@ -218,7 +219,7 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
     { v: 'all', label: '전체' },
   ]
   const rows = data?.rows ?? []
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / rowsPerPage))
 
   return (
     <WhiteCard>
@@ -270,16 +271,17 @@ function TicketsTab({ target, report }: { target: ProjectTarget; report: (e: unk
             ),
           },
           { key: 'preview', header: '내용', kind: 'text', cell: (r) => r.preview || '(이미지만 보냄)' },
-          { key: 'last', header: '마지막 대화', kind: 'datetime', cell: (r) => formatDateTime(r.last_message_at) },
+          { key: 'last', header: '마지막 대화', kind: 'datetime', sortValue: (r) => r.last_message_at, cell: (r) => formatDateTime(r.last_message_at) },
         ] satisfies Column<TicketRow>[]}
         rows={rows}
         rowKey={(r) => r.id}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={data === null && !failed}
         failed={failed}
         emptyText="문의가 없습니다."
         onRowClick={(r) => setOpenId(r.id)}
       />
-      <TableFooter summary={`${formatCount(data?.total ?? 0)}건`} page={page} totalPages={totalPages} onPageChange={setPage} />
+      <TableFooter summary={`${formatCount(data?.total ?? 0)}건`} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />
       {openId && (
         <TicketDialog target={target} ticketId={openId} report={report} onClose={closeDialog} onChanged={reloadList} />
       )}
@@ -587,7 +589,7 @@ function FaqsTab({ target, report }: { target: ProjectTarget; report: (e: unknow
           {
             key: 'actions', header: '', kind: 'actions', cell: (f) => (
               <span className="inline-flex gap-1.5">
-                <Button size="sm" onClick={() => {
+                <Button variant="edit" size="sm" onClick={() => {
                   setSaveError('')
                   setDraft({
                     id: f.id, categoryId: f.category_id ? String(f.category_id) : '', question: f.question, answer: f.answer,
@@ -771,7 +773,7 @@ function CategoriesTab({ target, report }: { target: ProjectTarget; report: (e: 
           },
           {
             key: 'actions', header: '', kind: 'actions', cell: (c) => (
-              <Button size="sm" onClick={() => { setSaveError(''); setDraft({ id: c.id, name: c.name, en: c.localized?.['en'] ?? '', sortOrder: String(c.sort_order) }) }}>
+              <Button variant="edit" size="sm" onClick={() => { setSaveError(''); setDraft({ id: c.id, name: c.name, en: c.localized?.['en'] ?? '', sortOrder: String(c.sort_order) }) }}>
                 <Pencil className="w-3 h-3" />바꾸기
               </Button>
             ),

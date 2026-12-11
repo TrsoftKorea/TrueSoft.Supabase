@@ -22,7 +22,7 @@ import { LastEdited } from '../components/ui/LastEdited'
 import { StatusText, Tag, Tags, type Tone } from '../components/ui/StatusText'
 import { StatusRows } from '../components/ui/StatusRows'
 import { CardStack, TableCard, type Column } from '../components/ui/DataTable'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { AccountIdCell, PlayerLink } from '../components/ui/PlayerLink'
 import { EditDialog } from '../components/ui/EditDialog'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -60,7 +60,7 @@ const ROWS: Row[] = [
 ]
 
 const COLUMNS: Column<Row>[] = [
-  { key: 'at', header: '보낸 시각', kind: 'datetime', cell: (r) => formatDateTime(r.at) },
+  { key: 'at', header: '보낸 시각', kind: 'datetime', sortValue: (r) => r.at, cell: (r) => formatDateTime(r.at) },
   { key: 'player', header: '플레이어', kind: 'name', cell: (r) => <PlayerLink accountId={r.account} name={r.name || null} /> },
   { key: 'account', header: '계정 ID', kind: 'mono', cell: (r) => <AccountIdCell accountId={r.account} /> },
   { key: 'title', header: '제목', kind: 'text', cell: (r) => r.title },
@@ -104,6 +104,7 @@ export default function DesignSample() {
   const [picks, setPicks] = useState<string[]>(['gold', 'level'])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('designSample')
   const [edit, setEdit] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState<string | null>('예시 오류 — 서버에 연결하지 못했습니다.')
@@ -163,12 +164,12 @@ export default function DesignSample() {
           </WhiteCard>
 
           <WhiteCard className="p-5 space-y-5">
-            <CardHeader title="버튼" description="입력·추가·저장은 primary, 바꾸기는 outline, 지우기는 dangerOutline." />
+            <CardHeader title="버튼" description="입력·추가·저장은 primary, 바꾸기는 edit, 지우기는 dangerOutline, 그 밖의 보조는 outline." />
             {(['md', 'compact', 'sm'] as const).map((size) => (
               <Sample key={size} name={`Button size="${size}"`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size={size} variant="primary"><Plus className="w-3.5 h-3.5" />추가</Button>
-                  <Button size={size}><Pencil className="w-3.5 h-3.5" />수정</Button>
+                  <Button variant="edit" size={size}><Pencil className="w-3.5 h-3.5" />수정</Button>
                   <Button size={size} variant="danger">취소</Button>
                   <Button size={size} variant="dangerOutline"><Trash2 className="w-3.5 h-3.5" />삭제</Button>
                   <Button size={size} variant="primary" disabled>저장</Button>
@@ -267,7 +268,7 @@ export default function DesignSample() {
                           <td className="py-2 pr-3 text-right"><StatusText tone={set ? 'ok' : 'bad'}>{set ? '있음' : '없음'}</StatusText></td>
                           <td className="py-2 pr-4 text-right whitespace-nowrap">
                             {set
-                              ? <Button size="sm"><Pencil className="w-3 h-3" />바꾸기</Button>
+                              ? <Button variant="edit" size="sm"><Pencil className="w-3 h-3" />바꾸기</Button>
                               : <Button size="sm" variant="primary"><Plus className="w-3 h-3" />입력</Button>}
                           </td>
                         </tr>
@@ -330,7 +331,7 @@ export default function DesignSample() {
               rows={ROWS}
               rowKey={(r) => r.id}
               select={{ picked, onChange: setPicked, can: (r) => r.tone !== 'bad', blockedTitle: '실패한 우편은 고를 수 없습니다.' }}
-              footer={<TableFooter summary={`${ROWS.length}건`} page={page} totalPages={3} onPageChange={setPage} />}
+              footer={<TableFooter summary={`${ROWS.length}건`} page={page} totalPages={3} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
             />
             <TableCard title="빈 목록" columns={COLUMNS} rows={[]} rowKey={(r) => r.id} emptyText="우편이 없습니다." />
             <TableCard title="불러오기 실패" columns={COLUMNS} rows={[]} rowKey={(r) => r.id} failed />
@@ -338,7 +339,7 @@ export default function DesignSample() {
           <WhiteCard className="p-5 space-y-3">
             <CardHeader title="창" />
             <div className="flex gap-2">
-              <Button onClick={() => setEdit(true)}><Pencil className="w-4 h-4" />EditDialog</Button>
+              <Button variant="edit" onClick={() => setEdit(true)}><Pencil className="w-4 h-4" />EditDialog</Button>
               <Button variant="dangerOutline" onClick={() => setConfirm(true)}><Trash2 className="w-4 h-4" />ConfirmDialog</Button>
             </div>
           </WhiteCard>

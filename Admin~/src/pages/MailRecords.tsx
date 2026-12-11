@@ -6,9 +6,9 @@ import type { ProjectTarget } from '../lib/projectTarget'
 import { serverTargetLabel, useServerName } from '../lib/serverNames'
 import { CardHeader, WhiteCard } from '../components/ui/Card'
 import { inputCls } from '../components/ui/Input'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard } from '../components/ui/DataTable'
+import { TableCard, type TableSort } from '../components/ui/DataTable'
 import { StatusText, Tag, Tags, type Tone } from '../components/ui/StatusText'
 import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { formatDateTime, formatCount, formatTotal, itemLabels } from '../components/ui/format'
@@ -82,6 +82,8 @@ export default function MailRecords({
   const [batchSearch, setBatchSearch] = useState('')
   const [batchCategory, setBatchCategory] = useState('')
   const [batchPage, setBatchPage] = useState(1)
+  const [batchRowsPerPage, setBatchRowsPerPage] = usePageSize('mail.batches')
+  const [batchSort, setBatchSort] = useState<TableSort | null>(null)
   const [batchData, setBatchData] = useState<BatchData | null>(null)
   const [batchLoading, setBatchLoading] = useState(false)
   const [batchFailed, setBatchFailed] = useState(false)
@@ -94,6 +96,8 @@ export default function MailRecords({
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('mail.records')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [recData, setRecData] = useState<MailData | null>(null)
   const [recLoading, setRecLoading] = useState(false)
   const [recFailed, setRecFailed] = useState(false)
@@ -153,7 +157,7 @@ export default function MailRecords({
     // 시작할 때 지운다 — 성공했을 때 지우면 함께 나간 분류·아이템 조회의 실패 표시까지 사라진다.
     setError('')
     try {
-      const res = await callAdmin<BatchData>(target, 'mails.getBatches', { page: batchPage, search: batchSearch, category: batchCategory })
+      const res = await callAdmin<BatchData>(target, 'mails.getBatches', { pageSize: batchRowsPerPage, order: batchSort?.dir ?? null, page: batchPage, search: batchSearch, category: batchCategory })
       if (req !== batchReq.current) return
       setBatchData(res)
       setBatchFailed(false)
@@ -165,7 +169,7 @@ export default function MailRecords({
     } finally {
       if (req === batchReq.current) setBatchLoading(false)
     }
-  }, [target, batchPage, batchSearch, batchCategory, report])
+  }, [target, batchPage, batchSearch, batchCategory, batchSort, batchRowsPerPage, report])
   useEffect(() => { if (tab === 'batches') void loadBatches() }, [tab, loadBatches])
 
   const loadRecords = useCallback(async () => {
@@ -173,7 +177,7 @@ export default function MailRecords({
     setRecLoading(true)
     setError('')
     try {
-      const res = await callAdmin<MailData>(target, 'mails.getRecords', {
+      const res = await callAdmin<MailData>(target, 'mails.getRecords', { pageSize: rowsPerPage, order: timeSort?.dir ?? null,
         search, status, category, startDate: dateFrom || null, endDate: dateTo || null, batchId: selectedBatch?.id ?? null, page,
       })
       if (req !== recReq.current) return
@@ -187,7 +191,7 @@ export default function MailRecords({
     } finally {
       if (req === recReq.current) setRecLoading(false)
     }
-  }, [target, search, status, category, dateFrom, dateTo, selectedBatch, page, report])
+  }, [target, search, status, category, dateFrom, dateTo, selectedBatch, page, timeSort, rowsPerPage, report])
   useEffect(() => { if (tab === 'records') void loadRecords() }, [tab, loadRecords])
   useEffect(() => { setPicked(new Set()) }, [recData])
 
@@ -256,12 +260,12 @@ export default function MailRecords({
 
   const batches = batchData?.rows ?? []
   const batchTotal = batchData?.total ?? 0
-  const batchPageSize = batchData?.pageSize ?? 20
+  const batchPageSize = batchData?.pageSize ?? batchRowsPerPage
   const batchTotalPages = Math.max(1, Math.ceil(batchTotal / batchPageSize))
 
   const rows = recData?.rows ?? []
   const total = recData?.total ?? 0
-  const pageSize = recData?.pageSize ?? 20
+  const pageSize = recData?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   // 분류는 코드 대신 등록된 표시명으로 노출. 미등록 분류는 코드를 그대로 보여준다.
@@ -343,7 +347,7 @@ export default function MailRecords({
               { key: 'recipients', header: '수신자', kind: 'number', cell: (b) => formatCount(b.recipient_count) },
               {
                 // 운영자는 보낸 시각 아래 둘째 줄로 — 따로 칸을 두면 제목·보상 칸과 함께 1280px 에서 표가 넘친다.
-                key: 'at', header: '보낸 시각', kind: 'datetime', cell: (b) => (
+                key: 'at', header: '보낸 시각', kind: 'datetime', sortValue: (b) => b.created_at, cell: (b) => (
                   <>
                     <div>{formatDateTime(b.created_at)}</div>
                     {b.created_by && <div className="text-xs text-neutral-500">{b.created_by}</div>}
@@ -353,11 +357,12 @@ export default function MailRecords({
             ]}
             rows={batches}
             rowKey={(b) => b.id}
+            sort={{ value: batchSort, onChange: (s) => { setBatchSort(s); setBatchPage(1) } }}
             loading={batchLoading}
             failed={batchFailed}
             emptyText="발송 이력이 없습니다."
             onRowClick={openBatch}
-            footer={<TableFooter summary={formatTotal(batchTotal)} page={batchPage} totalPages={batchTotalPages} onPageChange={setBatchPage} />}
+            footer={<TableFooter summary={formatTotal(batchTotal)} page={batchPage} totalPages={batchTotalPages} onPageChange={setBatchPage} pageSize={batchRowsPerPage} onPageSizeChange={(s) => { setBatchRowsPerPage(s); setBatchPage(1) }} />}
           />
         </>
       )}
@@ -493,7 +498,7 @@ export default function MailRecords({
               { key: 'items', header: '보상', kind: 'name', cell: (r) => (r.items?.length ? <Tags items={itemLabels(r.items, catalog)} /> : null) },
               {
                 // 만료 시각은 둘째 줄로 — 따로 칸을 두면 고르기 칸과 함께 1280px 에서 표가 넘친다.
-                key: 'created', header: '등록 시각', kind: 'datetime', cell: (r) => (
+                key: 'created', header: '등록 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => (
                   <>
                     <div>{formatDateTime(r.created_at)}</div>
                     <div className="text-xs text-neutral-500">만료 {formatDateTime(r.expires_at)}</div>
@@ -503,6 +508,7 @@ export default function MailRecords({
             ]}
             rows={rows}
             rowKey={(r) => r.id}
+            sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
             loading={recLoading}
             failed={recFailed}
             emptyText="우편 내역이 없습니다."
@@ -517,7 +523,7 @@ export default function MailRecords({
               </>
             }
             expand={(r) => <MailContent title={r.title} content={r.content} localized={r.localized} items={r.items} catalog={catalog} defaultLang={defaultLang} />}
-            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
           />
         </>
       )}

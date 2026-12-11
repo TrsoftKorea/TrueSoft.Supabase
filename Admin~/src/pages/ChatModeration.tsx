@@ -5,9 +5,9 @@ import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { areaCls, inputCls } from '../components/ui/Input'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard, type Column } from '../components/ui/DataTable'
+import { TableCard, type Column, type TableSort } from '../components/ui/DataTable'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EditDialog } from '../components/ui/EditDialog'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
@@ -300,6 +300,7 @@ export default function ChatModeration({
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('chat.messages')
   useOnChange(filter.accountId, () => setPage(1))
   const [msgData, setMsgData] = useState<MessageData | null>(null)
   const [msgLoading, setMsgLoading] = useState(false)
@@ -308,7 +309,10 @@ export default function ChatModeration({
   const [deleting, setDeleting] = useState(false)
   const [delError, setDelError] = useState('')
 
+  const [msgSort, setMsgSort] = useState<TableSort | null>(null)
+  const [muteSort, setMuteSort] = useState<TableSort | null>(null)
   const [mutePage, setMutePage] = useState(1)
+  const [muteRowsPerPage, setMuteRowsPerPage] = usePageSize('chat.mutes')
   const [muteData, setMuteData] = useState<MuteData | null>(null)
   const [mutesLoading, setMutesLoading] = useState(false)
   const [mutesFailed, setMutesFailed] = useState(false)
@@ -344,7 +348,7 @@ export default function ChatModeration({
     const req = ++msgReq.current
     setMsgLoading(true)
     try {
-      const res = await callAdmin<MessageData>(target, 'chat.messages', { channelId, includeDeleted, search, page, accountId: filter.accountId || null })
+      const res = await callAdmin<MessageData>(target, 'chat.messages', { pageSize: rowsPerPage, channelId, includeDeleted, search, page, accountId: filter.accountId || null, order: msgSort?.dir ?? null })
       if (req !== msgReq.current) return
       setMsgData(res)
       setMsgFailed(false)
@@ -356,32 +360,37 @@ export default function ChatModeration({
     } finally {
       if (req === msgReq.current) setMsgLoading(false)
     }
-  }, [target, channelId, includeDeleted, search, page, filter.accountId, report])
+  }, [target, channelId, includeDeleted, search, page, filter.accountId, msgSort, rowsPerPage, report])
   useEffect(() => { if (tab === 'messages') void loadMessages() }, [tab, loadMessages])
 
+  const muteReq = useRef(0)
   const loadMutes = useCallback(async (pageOverride?: number) => {
+    const req = ++muteReq.current
     setMutesLoading(true)
     try {
-      setMuteData(await callAdmin<MuteData>(target, 'chat.mutes', { page: pageOverride ?? mutePage }))
+      const res = await callAdmin<MuteData>(target, 'chat.mutes', { pageSize: muteRowsPerPage, page: pageOverride ?? mutePage, order: muteSort?.dir ?? null })
+      if (req !== muteReq.current) return
+      setMuteData(res)
       setMutesFailed(false)
     } catch (e: unknown) {
+      if (req !== muteReq.current) return
       report(e, '차단 목록을 불러오지 못했습니다.')
       setMuteData(null)
       setMutesFailed(true)
     } finally {
-      setMutesLoading(false)
+      if (req === muteReq.current) setMutesLoading(false)
     }
-  }, [target, mutePage, report])
+  }, [target, mutePage, muteSort, muteRowsPerPage, report])
   useEffect(() => { if (tab === 'mutes') void loadMutes() }, [tab, loadMutes])
 
   const rows = msgData?.rows ?? []
   const total = msgData?.total ?? 0
-  const pageSize = msgData?.pageSize ?? 30
+  const pageSize = msgData?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const mutes = muteData?.rows ?? []
   const muteTotal = muteData?.total ?? 0
-  const mutePageSize = muteData?.pageSize ?? 30
+  const mutePageSize = muteData?.pageSize ?? muteRowsPerPage
   const muteTotalPages = Math.max(1, Math.ceil(muteTotal / mutePageSize))
 
   const submitSearch = () => { setSearch(searchInput); setPage(1) }
@@ -484,7 +493,7 @@ export default function ChatModeration({
 
           <TableCard
             columns={[
-              { key: 'time', header: '시각', kind: 'datetime', cell: (m) => formatDateTime(m.created_at) },
+              { key: 'time', header: '시각', kind: 'datetime', sortValue: (m) => m.created_at, cell: (m) => formatDateTime(m.created_at) },
               { key: 'channel', header: '채널', kind: 'name', cell: (m) => channelLabel(m.channel_id) },
               {
                 key: 'player', header: '플레이어', kind: 'name', cell: (m) => m.is_notice
@@ -517,10 +526,11 @@ export default function ChatModeration({
             rows={rows}
             rowKey={(m) => String(m.id)}
             rowClassName={(m) => (m.deleted_at ? 'bg-neutral-50' : undefined)}
+            sort={{ value: msgSort, onChange: (s) => { setMsgSort(s); setPage(1) } }}
             loading={msgLoading}
             failed={msgFailed}
             emptyText="메시지가 없습니다."
-            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+            footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
           />
         </>
       )}
@@ -537,7 +547,7 @@ export default function ChatModeration({
             columns={[
               { key: 'player', header: '플레이어', kind: 'name', cell: (m) => <PlayerLink accountId={m.account_id} name={m.display_name} /> },
               { key: 'channel', header: '채널', kind: 'name', cell: (m) => dimIfEnded(m, m.channel_id ? channelLabel(m.channel_id) : '전체') },
-              { key: 'until', header: '해제 시각', kind: 'datetime', cell: (m) => dimIfEnded(m, formatDateTime(m.until)) },
+              { key: 'until', header: '해제 시각', kind: 'datetime', sortValue: (m) => m.until, cell: (m) => dimIfEnded(m, formatDateTime(m.until)) },
               { key: 'reason', header: '사유', kind: 'text', full: (m) => m.reason, cell: (m) => m.reason && dimIfEnded(m, m.reason) },
               { key: 'by', header: '등록자', kind: 'name', cell: (m) => m.created_by && dimIfEnded(m, m.created_by) },
               {
@@ -548,10 +558,11 @@ export default function ChatModeration({
             ] satisfies Column<MuteRow>[]}
             rows={mutes}
             rowKey={(m) => String(m.id)}
+            sort={{ value: muteSort, onChange: (s) => { setMuteSort(s); setMutePage(1) } }}
             loading={mutesLoading}
             failed={mutesFailed}
             emptyText="차단된 플레이어가 없습니다."
-            footer={<TableFooter summary={formatTotal(muteTotal)} page={mutePage} totalPages={muteTotalPages} onPageChange={setMutePage} />}
+            footer={<TableFooter summary={formatTotal(muteTotal)} page={mutePage} totalPages={muteTotalPages} onPageChange={setMutePage} pageSize={muteRowsPerPage} onPageSizeChange={(s) => { setMuteRowsPerPage(s); setMutePage(1) }} />}
           />
         </>
       )}

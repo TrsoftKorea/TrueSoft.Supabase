@@ -14,8 +14,8 @@ import { formatDateTime, formatTotal } from '../../components/ui/format'
 import { pgTypeLabel } from '../../lib/schemaLabels'
 import { TypedValueInput, parseTypedValue } from '../../components/ui/TypedValueField'
 import { Button } from '../../components/ui/Button'
-import { TableFooter } from '../../components/ui/TableFooter'
-import { DataTable, TableCard, type Column } from '../../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
+import { DataTable, TableCard, type Column, type TableSort } from '../../components/ui/DataTable'
 import { FilterBar, FilterField, RefreshButton, SearchActions } from '../../components/ui/FilterBar'
 import { AccountIdCell, PlayerLink, playerLabel, withPlayer } from '../../components/ui/PlayerLink'
 import { ResetSaveDialog } from '../players/UserDataTab'
@@ -337,6 +337,8 @@ export default function PlayersTab({
   const [searchInput, setSearchInput] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('dataManagement.players')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [data, setData] = useState<ListData | null>(null)
   const [notice, setNotice] = useState<{ text: string; accountId: string; name: string | null } | null>(null)
   const [loading, setLoading] = useState(true)
@@ -373,7 +375,7 @@ export default function PlayersTab({
     setLoading(true)
     setFailed(false)
     try {
-      const res = await callAdmin<ListData>(target, 'dataManagement.searchPlayers', { search: query, page })
+      const res = await callAdmin<ListData>(target, 'dataManagement.searchPlayers', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, search: query, page })
       if (req === loadReq.current) setData(res)
     } catch (e: unknown) {
       if (req !== loadReq.current) return
@@ -383,13 +385,13 @@ export default function PlayersTab({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, query, page, report])
+  }, [target, query, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? 20)))
+  const totalPages = Math.max(1, Math.ceil(total / (data?.pageSize ?? rowsPerPage)))
   const submitSearch = () => { setQuery(searchInput.trim()); setPage(1) }
   const resetSearch = () => { setSearchInput(''); setQuery(''); setPage(1) }
 
@@ -528,7 +530,7 @@ export default function PlayersTab({
         wide
         columns={[
           // 플레이어 메뉴의 표는 같은 순서다 — 정렬 기준 시각 · 플레이어 · 계정 ID · 나머지(이 목록은 마지막 저장 순).
-          { key: 'saved', header: '마지막 저장', kind: 'datetime', cell: (r) => formatDateTime(r.updated_at) },
+          { key: 'saved', header: '마지막 저장', kind: 'datetime', sortValue: (r) => r.updated_at, cell: (r) => formatDateTime(r.updated_at) },
           { key: 'name', header: '플레이어', kind: 'name', cell: (r) => <PlayerLink accountId={r.account_id} name={r.display_name} /> },
           { key: 'account', header: '계정 ID', kind: 'name', cell: (r) => <AccountIdCell accountId={r.account_id} /> },
           {
@@ -585,10 +587,11 @@ export default function PlayersTab({
         ] satisfies Column<Row>[]}
         rows={rows}
         rowKey={(r) => r.account_id}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={loading}
         failed={failed}
         emptyText="결과가 없습니다."
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
 
       {selected && (

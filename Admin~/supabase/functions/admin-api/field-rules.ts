@@ -45,7 +45,7 @@ export const PG_TO_CSHARP: Partial<Record<string, FieldType>> = {
 export const pgToCsharp = (pg: string): FieldType | undefined => (Object.hasOwn(PG_TO_CSHARP, pg) ? PG_TO_CSHARP[pg] : undefined)
 
 export const isIntegerType =(t: FieldType) => t === 'short' || t === 'int' || t === 'long'
-export const isDecimalType = (t: FieldType) => t === 'float' || t === 'double' || t === 'decimal'
+export const isDecimalType =(t: FieldType) => t === 'float' || t === 'double' || t === 'decimal'
 export const isDateTimeType = (t: FieldType) => t === 'DateTimeOffset' || t === 'DateTime'
 
 /** 화면 입력값(글자)을 DB 기본값 글로. 비우면 글자 타입만 빈 글자, 나머지는 없음. */
@@ -90,7 +90,19 @@ export function defaultValueProblem(type: FieldType, value: string): string | nu
     const n = BigInt(v)
     return n < range[0] || n > range[1] ? `기본값이 ${type} 범위(${range[0]}~${range[1]})를 벗어났습니다.` : null
   }
-  if (isDecimalType(type)) return /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(v) && Number.isFinite(Number(v)) ? null : '실수 필드의 기본값은 숫자입니다.'
+  if (isDecimalType(type)) {
+    if (!/^-?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(v)) return '실수 필드의 기본값은 숫자입니다.'
+    const n = Number(v)
+    // double 은 JS 숫자와 같은 범위라 유한하면 된다. float(DB real)은 32비트로 줄인 값이 유한해야 한다 —
+    // 3.4028235E+38 처럼 경계를 살짝 넘게 적은 값도 32비트로는 최댓값이 되어 DB 가 받는다.
+    if (!Number.isFinite(n) || (type === 'float' && !Number.isFinite(Math.fround(n)))) return `기본값이 ${type} 범위를 벗어났습니다.`
+    // 너무 작아 그 타입에서 0 이 되는 값(double 의 1e-400·float 의 1e-50)은 적은 값과 저장되는 값이 달라 거절한다.
+    // decimal(DB numeric)은 자릿수 제한이 없어 그대로 저장되므로 보지 않는다.
+    if (type === 'decimal') return null
+    const nonZeroWritten = /[1-9]/.test(v.split(/[eE]/)[0]!)
+    if (nonZeroWritten && (type === 'float' ? Math.fround(n) : n) === 0) return `기본값이 ${type} 에서 0 이 되는 너무 작은 값입니다.`
+    return null
+  }
   if (isDateTimeType(type)) {
     if (v === 'now()') return null
     const m = DATETIME_RE.exec(v)

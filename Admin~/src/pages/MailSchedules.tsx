@@ -146,7 +146,7 @@ export default function MailSchedules({
           {
             // 주 내용 한 줄 + 조건은 작은 글씨로 아래 — 한 줄에 이으면 칸이 쓸데없이 넓어진다.
             // 반복 규칙("매일 …")이 아래에 붙으면 반복 발송이고 없으면 한 번 보내는 예약이라 종류 칸을 따로 두지 않는다.
-            key: 'next', header: '다음 발송', kind: 'datetime', cell: (r) => (
+            key: 'next', header: '다음 발송', kind: 'datetime', sortValue: (r) => r.next_run_at, cell: (r) => (
               <>
                 {formatDateTime(r.next_run_at)}
                 {r.schedule_type === 'repeat' && <div className="text-xs text-neutral-500">{repeatText(r)}</div>}

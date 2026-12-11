@@ -6,7 +6,7 @@ import type { ProjectTarget } from '../../lib/projectTarget'
 import { fetchUserDataFields, isIntegerPgType, pgTypeToValueType, type UserDataField } from '../../lib/userData'
 import { dangerInputCls, inputCls } from '../../components/ui/Input'
 import { TableCard, type Column } from '../../components/ui/DataTable'
-import { TableFooter } from '../../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
 import { formatDateTime, diffPairs, diffSummary, formatTotal } from '../../components/ui/format'
 import { Pairs } from '../../components/ui/Pairs'
 import { pgTypeLabel } from '../../lib/schemaLabels'
@@ -22,7 +22,6 @@ import { RefreshButton } from '../../components/ui/FilterBar'
 
 type LogRow = { id: number; diff: Record<string, unknown>; source: string | null; created_at: string }
 
-const PAGE_SIZE = 15
 
 function formatValue(v: unknown, dataType: string): string {
   if (v === null || v === undefined) return ''
@@ -199,6 +198,7 @@ export default function UserDataTab({
   const [logsLoading, setLogsLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('player.userData')
   const [editField, setEditField] = useState<UserDataField | null>(null)
   const [restoreLog, setRestoreLog] = useState<LogRow | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
@@ -261,10 +261,10 @@ export default function UserDataTab({
   useEffect(() => { setPage(1) }, [q])
 
   const total = filtered.length
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const pageRows = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page])
-  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
-  const end = Math.min(page * PAGE_SIZE, total)
+  const totalPages = Math.max(1, Math.ceil(total / rowsPerPage))
+  const pageRows = useMemo(() => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage), [filtered, page, rowsPerPage])
+  const start = total === 0 ? 0 : (page - 1) * rowsPerPage + 1
+  const end = Math.min(page * rowsPerPage, total)
 
   return (
     <div className="space-y-4">
@@ -351,7 +351,7 @@ export default function UserDataTab({
         failed={failed}
         emptyText={q ? '검색 결과가 없습니다.' : '필드가 없습니다.'}
         footer={total > 0 && (
-          <TableFooter summary={<>{start}–{end} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} />
+          <TableFooter summary={<>{start}–{end} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />
         )}
       />
 

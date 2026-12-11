@@ -23,6 +23,15 @@ const MAIL_COMMON = {
   pushIsAd: 'true 면 광고성 푸시(광고 수신 동의한 플레이어만)',
 }
 
+// 목록의 시각 정렬 — order 는 모든 정렬 목록, sortKey 는 정렬할 시각 칸이 둘 이상인 목록만 값이 있다.
+const LIST_ORDER = {
+  order: '시각 정렬 방향 — "desc"(늦은 시각 먼저)·"asc"(이른 시각 먼저). 생략하면 목록의 원래 순서. 그 밖의 값은 거절된다',
+}
+const LIST_SORT = {
+  order: '시각 정렬 방향 — "desc"(늦은 시각 먼저)·"asc"(이른 시각 먼저). 생략하면 목록의 원래 순서. 그 밖의 값은 거절된다',
+  sortKey: '정렬할 시각 칸 — 이 목록은 시각 칸이 하나라 생략한다',
+}
+
 export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
   'mails.send': {
     ...MAIL_COMMON,
@@ -133,6 +142,7 @@ export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
     source: 'save(데이터 필드 — 같은 이름의 숫자 데이터 필드에 서버가 더해 지급)·manual(직접 등록 — 게임 처리기가 지급). 생략하면 그대로 둔다',
   },
   'reports.list': {
+    ...LIST_SORT,
     status: 'open(처리 대기)·resolved(처리 완료)·dismissed(기각)·all(전체). 생략하면 open',
   },
   'reports.setStatus': {
@@ -141,5 +151,50 @@ export const AI_ACTION_NOTES: Record<string, Record<string, string>> = {
   },
   'userData.update': {
     patch: '바꿀 칸과 새 값. {"gold":500,"level":10} — 칸 이름은 userData.columns 로 본다',
+  },
+  'aiPending.list': {
+    ...LIST_SORT,
+  },
+  'audit.list': {
+    ...LIST_SORT,
+  },
+  'dataLogs.list': {
+    ...LIST_SORT,
+  },
+  'matchLobby.list': {
+    ...LIST_SORT,
+  },
+  'mails.getBatches': {
+    ...LIST_SORT,
+  },
+  'support.list': {
+    ...LIST_SORT,
+  },
+  'dataManagement.searchPlayers': {
+    ...LIST_SORT,
+  },
+  'matchRecords.player': {
+    ...LIST_SORT,
+  },
+  'players.list': {
+    ...LIST_SORT,
+    sortKey: '정렬할 시각 칸 — "created"(가입 시각). 생략하면 마지막 활동 시각',
+  },
+  'mails.getRecords': {
+    ...LIST_SORT,
+    sortKey: '정렬할 시각 칸 — "expires"(수령 기한). 생략하면 보낸 시각',
+  },
+  'leaderboard.scores': {
+    ...LIST_SORT,
+    sortKey: '"achieved" 면 점수 달성 시각으로 정렬(방향은 order). 생략하면 순위 순이고 order 는 무시된다',
+  },
+  'chat.messages': {
+    ...LIST_ORDER,
+  },
+  'chat.mutes': {
+    order: '해제 시각 정렬 방향 — "desc"(늦은 시각 먼저)·"asc"(이른 시각 먼저). 생략하면 등록한 순서(최신 먼저). 그 밖의 값은 거절된다',
+  },
+  'purchases.list': {
+    ...LIST_ORDER,
   },
 }

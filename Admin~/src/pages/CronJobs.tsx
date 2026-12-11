@@ -104,8 +104,8 @@ export default function CronJobs({
           },
           { key: 'schedule', header: '일정', kind: 'datetime', cell: ({ s }) => s.text },
           { key: 'health', header: '상태', kind: 'status', cell: ({ h }) => <StatusText tone={h.tone}>{h.label}</StatusText> },
-          { key: 'last_start', header: '마지막 실행', kind: 'datetime', cell: ({ j }) => j.last_start ? formatDateTime(j.last_start) : null },
-          { key: 'last_success', header: '마지막 성공', kind: 'datetime', cell: ({ j }) => j.last_success ? formatDateTime(j.last_success) : null },
+          { key: 'last_start', header: '마지막 실행', kind: 'datetime', sortValue: ({ j }) => j.last_start, cell: ({ j }) => j.last_start ? formatDateTime(j.last_start) : null },
+          { key: 'last_success', header: '마지막 성공', kind: 'datetime', sortValue: ({ j }) => j.last_success, cell: ({ j }) => j.last_success ? formatDateTime(j.last_success) : null },
           {
             key: 'failures', header: '24시간 실패', kind: 'number', cell: ({ j }) => (
               <span className={j.failures_24h > 0 ? 'text-red-600 font-medium' : 'text-neutral-500'}>

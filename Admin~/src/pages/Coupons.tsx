@@ -466,7 +466,7 @@ export default function Coupons({
           { key: 'kind', header: '종류', kind: 'name', cell: (c) => own(KIND_NAME, c.kind) },
           { key: 'usage', header: '사용', kind: 'number', cell: (c) => usageText(c) },
           { key: 'status', header: '상태', kind: 'status', cell: (c) => <StatusText tone={c.is_active ? 'ok' : 'muted'}>{c.is_active ? '활성' : '비활성'}</StatusText> },
-          { key: 'expires', header: '사용 마감', kind: 'datetime', cell: (c) => (c.expires_at ? formatDateTime(c.expires_at) : '무기한') },
+          { key: 'expires', header: '사용 마감', kind: 'datetime', sortValue: (c) => c.expires_at, cell: (c) => (c.expires_at ? formatDateTime(c.expires_at) : '무기한') },
           {
             key: 'actions', header: '', kind: 'actions', cell: (c) => (
               <span className="inline-flex gap-1.5">

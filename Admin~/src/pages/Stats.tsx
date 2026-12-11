@@ -290,7 +290,7 @@ function RetentionTable({ offsets, cohorts }: { offsets: number[]; cohorts: Coho
   return (
     <DataTable
       columns={[
-        { key: 'day', header: '가입일', kind: 'datetime', cell: (c: Cohort) => c.day },
+        { key: 'day', header: '가입일', kind: 'datetime', sortValue: (c: Cohort) => c.day, cell: (c: Cohort) => c.day },
         { key: 'size', header: '가입', kind: 'number', cell: (c: Cohort) => n(c.size) },
         // 주요 날만 칸으로 둔다 — 서버가 주는 경과일 전부를 펼치면 노트북 폭을 넘는다.
         ...offsets.map((o, i) => ({ o, i })).filter(({ o }) => KEY_DAYS.includes(o)).map(({ o, i }) => ({
@@ -314,7 +314,7 @@ function DailyTable({ days }: { days: Day[] }) {
       description="날마다 접속한 사용자 수를 표로 봅니다."
       maxHeight="max-h-96"
       columns={[
-        { key: 'day', header: '날짜', kind: 'datetime', cell: (d) => d.day },
+        { key: 'day', header: '날짜', kind: 'datetime', sortValue: (d) => d.day, cell: (d) => d.day },
         { key: 'total', header: '전체', kind: 'number', cell: (d) => n(d.total) },
         { key: 'new', header: '신규', kind: 'number', cell: (d) => n(d.new) },
         { key: 'returning', header: '재방문', kind: 'number', cell: (d) => n(d.returning) },

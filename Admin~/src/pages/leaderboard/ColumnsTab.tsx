@@ -5,7 +5,7 @@ import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
 import { usePendingChanges } from '../../lib/pendingChanges'
 import { dangerInputCls, inputCls } from '../../components/ui/Input'
-import { TableFooter } from '../../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
 import { PendingChanges, type PendingItem } from '../../components/ui/PendingChanges'
 import { ErrorBanner } from '../../components/ui/ErrorBanner'
 import { fieldTypeLabel, opLabel, pgTypeLabel } from '../../lib/schemaLabels'
@@ -29,7 +29,6 @@ type Col = {
 type AttachedRow = { column_name: string; sort_order: number }
 type ColsData = { all?: Col[]; attached?: AttachedRow[] }
 
-const PAGE_SIZE = 10
 
 // 타입 목록·null 허용·기본값 꼴은 AI 연결과 함께 쓰는 field-rules.ts 가 정한다.
 type CSharpType = FieldType
@@ -420,6 +419,7 @@ export default function ColumnsTab({
   onSelect: (code: string) => void
 }) {
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('leaderboard.columns')
   const [search, setSearch] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [editCol, setEditCol] = useState<Col | null>(null)
@@ -595,10 +595,10 @@ export default function ColumnsTab({
   useEffect(() => { setPage(1) }, [q])
 
   const total = filtered.length
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const pageRows = useMemo(() => filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [filtered, page])
-  const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
-  const end = Math.min(page * PAGE_SIZE, total)
+  const totalPages = Math.max(1, Math.ceil(total / rowsPerPage))
+  const pageRows = useMemo(() => filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage), [filtered, page, rowsPerPage])
+  const start = total === 0 ? 0 : (page - 1) * rowsPerPage + 1
+  const end = Math.min(page * rowsPerPage, total)
 
   return (
     <div className="space-y-4">
@@ -735,7 +735,7 @@ export default function ColumnsTab({
         emptyText={!selectedCode
           ? '리더보드 미선택'
           : all.length === 0 ? '필드가 없습니다.' : '검색 결과가 없습니다.'}
-        footer={<TableFooter summary={<>{formatCount(start)}–{formatCount(end)} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={<>{formatCount(start)}–{formatCount(end)} / {formatTotal(total)}</>} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
 
       <p className="text-xs text-neutral-500">

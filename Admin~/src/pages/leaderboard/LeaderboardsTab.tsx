@@ -373,7 +373,7 @@ export default function LeaderboardsTab({
           { key: 'rotation', header: '주기', kind: 'name', cell: (r) => own(ROTATION_LABEL, r.rotation) ?? r.rotation },
           { key: 'count', header: '회차', kind: 'number', cell: (r) => formatCount(r.rotation_count) },
           { key: 'entries', header: '참여', kind: 'number', cell: (r) => formatCount(r.current_entries) },
-          { key: 'next', header: '다음 초기화', kind: 'datetime', cell: (r) => (r.next_rotation_at ? formatDateTime(r.next_rotation_at) : null) },
+          { key: 'next', header: '다음 초기화', kind: 'datetime', sortValue: (r) => r.next_rotation_at, cell: (r) => (r.next_rotation_at ? formatDateTime(r.next_rotation_at) : null) },
           {
             key: 'actions', header: '', kind: 'actions', cell: (r) => {
               const noCycle = r.rotation === 'none'

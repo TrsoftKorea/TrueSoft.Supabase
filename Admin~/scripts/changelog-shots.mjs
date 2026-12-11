@@ -47,6 +47,16 @@ const COVER_CHECK = `
  * 요소는 화면 안 글자로 찾는다 — 클래스가 바뀌어도 덜 깨지게.
  */
 const SHOTS = [
+  { name: '2026-12-11-buttons', go: '/settings?tab=access&sub=operators', pick: `__card('추가 시각')` },
+  {
+    name: '2026-12-11-page-size', go: '/purchases',
+    pick: `__card('결제 확인 시각')`,
+  },
+  {
+    name: '2026-12-10-time-sort', go: '/purchases',
+    setup: `document.querySelector('button[title^="정렬 안 함"]').click(); await __w(400);`,
+    pick: `__card('결제 확인 시각')`,
+  },
   {
     name: '2026-12-10-ai-pending-bulk', go: '/ai-pending',
     setup: `const b = document.querySelectorAll('input[aria-label="고르기"]'); b[0].click(); b[1].click(); await __w(300);`,

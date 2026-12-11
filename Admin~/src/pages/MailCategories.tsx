@@ -219,7 +219,7 @@ export default function MailCategories({
               />
             ) : c.display_name,
           },
-          { key: 'created', header: '등록 시각', kind: 'datetime', cell: (c) => formatDateTime(c.created_at) },
+          { key: 'created', header: '등록 시각', kind: 'datetime', sortValue: (c) => c.created_at, cell: (c) => formatDateTime(c.created_at) },
           {
             key: 'actions', header: '', kind: 'actions', cell: (c) => editingKey === c.key ? (
               <span className="inline-flex gap-1.5">

@@ -80,7 +80,7 @@ export default function LegalConsentsCard({ target, accountId, onUnauthenticated
             <div className="rounded-md border border-neutral-200 overflow-hidden">
               <DataTable
                 columns={[
-                  { key: 'agreed_at', header: '동의 시각', kind: 'datetime', cell: (r) => formatDateTime(r.agreed_at) },
+                  { key: 'agreed_at', header: '동의 시각', kind: 'datetime', sortValue: (r) => r.agreed_at, cell: (r) => formatDateTime(r.agreed_at) },
                   { key: 'terms', header: '이용약관', kind: 'name', cell: (r) => version(r.terms_version) },
                   { key: 'privacy', header: '개인정보처리방침', kind: 'name', cell: (r) => version(r.privacy_version) },
                   { key: 'age', header: '만 14세 이상', kind: 'name', cell: (r) => age(r.age_confirmed) },

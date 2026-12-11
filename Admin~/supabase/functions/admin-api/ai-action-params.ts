@@ -32,7 +32,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "aiPending.list": {
     "params": {
       "status": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "aiPending.reject": {
@@ -59,9 +62,11 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "category": "string?",
       "startDate": "string?",
       "endDate": "string?",
+      "pageSize": "integer 1~100",
       "page": "any",
-      "pageSize": "any",
-      "via": "any"
+      "via": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "auth.activateProject": {
@@ -131,7 +136,9 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "accountId": "string?",
       "search": "string?",
       "includeDeleted": "boolean?",
+      "pageSize": "integer 1~100",
       "page": "any",
+      "order": "any",
       "channelId": "any"
     },
     "via": [
@@ -148,7 +155,9 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   },
   "chat.mutes": {
     "params": {
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "order": "any"
     }
   },
   "chat.notice": {
@@ -240,10 +249,13 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "accountId": "string?",
       "search": "string?",
       "source": "string?",
+      "pageSize": "integer 1~100",
       "page": "any",
       "startDate": "any",
       "endDate": "any",
-      "fields": "any"
+      "fields": "any",
+      "order": "any",
+      "sortKey": "any"
     },
     "via": [
       "sanitizeSearchTerm"
@@ -252,7 +264,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "dataManagement.searchPlayers": {
     "params": {
       "search": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "friends.overview": {
@@ -341,9 +356,12 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
     "params": {
       "code": "string",
       "search": "string?",
+      "pageSize": "integer 1~100",
       "rotationCount": "any",
       "serverId": "any",
-      "page": "any"
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "leaderboard.setPlayerData": {
@@ -451,7 +469,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
     "params": {
       "search": "string?",
       "category": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "mails.getCategories": {
@@ -468,10 +489,13 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "search": "string?",
       "status": "string?",
       "category": "string?",
+      "pageSize": "integer 1~100",
       "startDate": "any",
       "endDate": "any",
       "batchId": "any",
-      "page": "any"
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "mails.getSchedules": {
@@ -538,7 +562,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "matchLobby.list": {
     "params": {
       "status": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "matchLobby.settingsGet": {
@@ -555,7 +582,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
     "params": {
       "accountId": "string",
       "gameCode": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "matchRewards.delete": {
@@ -639,7 +669,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
     "params": {
       "search": "string?",
       "bannedOnly": "boolean?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "players.profile": {
@@ -696,8 +729,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "test": "string?",
       "refundedOnly": "boolean?",
       "all": "boolean?",
+      "pageSize": "integer 1~100",
       "startDate": "any",
       "endDate": "any",
+      "order": "any",
       "page": "any"
     },
     "via": [
@@ -809,7 +844,10 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "status": "string?",
       "accountId": "string?",
       "role": "string?",
-      "page": "any"
+      "pageSize": "integer 1~100",
+      "page": "any",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "reports.setReasonLabel": {
@@ -935,7 +973,9 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
       "accountId": "string?",
       "search": "string?",
       "categoryId": "integer 1~2147483647",
-      "limit": "integer 1~200"
+      "limit": "integer 1~100",
+      "sortKey": "any",
+      "order": "any"
     }
   },
   "support.reply": {
@@ -1018,7 +1058,7 @@ export const AI_ACTION_PARAMS: Record<string, { params: Record<string, string>; 
   "userData.logs": {
     "params": {
       "accountId": "string",
-      "limit": "any"
+      "limit": "integer 1~100"
     }
   },
   "userData.reset": {

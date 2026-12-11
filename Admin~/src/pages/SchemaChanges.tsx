@@ -415,7 +415,7 @@ export default function SchemaChanges({
         description="게시한 변경을 버전마다 보고 되돌립니다."
         columns={[
           { key: 'id', header: '버전', kind: 'name', cell: (v) => `#${v.id}` },
-          { key: 'at', header: '게시 시각', kind: 'datetime', cell: (v) => formatDateTime(v.published_at) },
+          { key: 'at', header: '게시 시각', kind: 'datetime', sortValue: (v) => v.published_at, cell: (v) => formatDateTime(v.published_at) },
           { key: 'label', header: '이름', kind: 'text', cell: (v) => (v.label && !isAutoLabel(v.label) ? v.label : opsSummaryOf(v)) || null },
           { key: 'operator', header: '게시자', kind: 'name', cell: (v) => v.operator },
           { key: 'count', header: '변경 수', kind: 'number', cell: (v) => formatCount(v.op_count) },

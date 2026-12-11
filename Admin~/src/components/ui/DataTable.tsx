@@ -1,7 +1,8 @@
-import { Fragment, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight } from 'lucide-react'
 import { TableStatusRow } from './TableStatusRow'
 import { CardHeader, WhiteCard } from './Card'
+import { Button } from './Button'
 
 /**
  * 칸 종류. 종류가 폭·정렬·줄바꿈을 정한다 — 화면마다 칸 폭을 손으로 박으면 내용이 길어질 때 두 줄로 깨지거나
@@ -33,6 +34,69 @@ export type Column<T> = {
    * 안 정하면 "플레이어" 칸, 없으면 첫 이름(name) 칸이 제목이 된다.
    */
   cardTitle?: boolean
+  /**
+   * 머리 칸을 눌러 이 값으로 정렬한다(시각 칸). 날짜·시각 글자나 숫자를 준다 — 비면 방향과 상관없이 맨 뒤.
+   * 서버가 쪽을 나눠 주는 표는 이 쪽만 정렬하면 뜻이 틀어지므로 표의 `sort`(서버 정렬)로 넘긴다.
+   */
+  sortValue?: (row: T) => string | number | null | undefined
+}
+
+export type SortDir = 'asc' | 'desc'
+export type TableSort = { key: string; dir: SortDir }
+
+const sortNum = (v: string | number | null | undefined): number | string | null => {
+  if (v === null || v === undefined || v === '') return null
+  if (typeof v === 'number') return v
+  const t = Date.parse(v)
+  return Number.isNaN(t) ? v : t
+}
+
+/** 정렬 값으로 줄을 줄 세운다. 화면에서 쪽을 나누는 표는 자르기 전에 이걸로 정렬한다. */
+export function sortRows<T>(rows: T[], columns: Column<T>[], sort: TableSort | null): T[] {
+  const col = sort && columns.find((c) => c.key === sort.key && c.sortValue)
+  if (!sort || !col?.sortValue) return rows
+  const get = col.sortValue
+  const sign = sort.dir === 'asc' ? 1 : -1
+  return rows
+    .map((r, i) => ({ r, i, v: sortNum(get(r)) }))
+    .sort((a, b) => {
+      if (a.v === null || b.v === null) return a.v === null ? (b.v === null ? a.i - b.i : 1) : -1
+      const d = a.v < b.v ? -1 : a.v > b.v ? 1 : 0
+      return d === 0 ? a.i - b.i : d * sign
+    })
+    .map((x) => x.r)
+}
+
+/** 같은 칸을 누를 때마다 늦은 시각 먼저 → 이른 시각 먼저 → 원래 순서(null). 다른 칸을 누르면 그 칸 늦은 시각 먼저. */
+export const nextSort = (cur: TableSort | null, key: string): TableSort | null =>
+  cur?.key !== key ? { key, dir: 'desc' } : cur.dir === 'desc' ? { key, dir: 'asc' } : null
+
+// 지난 시각(가입·결제)과 다가올 시각(해제·마감·다음 발송)이 함께 쓰므로 「최신·오래된」이 아니라 시각의 앞뒤로 말한다.
+const SORT_TITLE: Record<SortDir | 'none', string> = {
+  desc: '늦은 시각 먼저 — 누르면 이른 시각 먼저',
+  asc: '이른 시각 먼저 — 누르면 원래 순서',
+  none: '정렬 안 함 — 누르면 늦은 시각 먼저',
+}
+
+/** 표 머리 칸은 글자 꼴 그대로, 휴대폰 카드 위에서는 공용 버튼 꼴(button). */
+function SortHeader({ label, dir, onClick, button = false }: { label: ReactNode; dir: SortDir | null; onClick: () => void; button?: boolean }) {
+  const Icon = dir === 'desc' ? ArrowDown : dir === 'asc' ? ArrowUp : ArrowUpDown
+  const icon = <Icon className={`h-3.5 w-3.5 ${dir ? 'text-brand' : button ? 'text-neutral-400' : 'text-neutral-300'}`} aria-hidden />
+  const title = SORT_TITLE[dir ?? 'none']
+  if (button) {
+    return <Button variant="outline" size="compact" onClick={onClick} title={title} aria-pressed={dir !== null}>{label}{icon}</Button>
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`inline-flex items-center gap-1 whitespace-nowrap hover:text-neutral-800 ${dir ? 'text-neutral-800' : ''}`}
+    >
+      {label}
+      {icon}
+    </button>
+  )
 }
 
 const HEAD: Record<ColumnKind, string> = {
@@ -111,6 +175,11 @@ export type DataTableProps<T> = {
   cards?: boolean
   /** 줄을 골라 한꺼번에 처리하는 표 — 맨 앞에 고르기 칸이 붙고 머리 칸은 이 쪽의 고를 수 있는 줄 전체를 고른다. 고른 줄은 rowKey 로 센다. */
   select?: RowSelect<T>
+  /**
+   * 정렬을 밖에서 쥘 때 — 서버가 정렬해 주는 표(쪽 넘김)나 화면에서 쪽을 나누는 표. 주면 표는 줄을 다시 세우지 않고
+   * 화살표만 보이고 누르면 onSortChange 를 부른다. 안 주면 표가 받은 줄을 sortValue 로 스스로 정렬한다.
+   */
+  sort?: { value: TableSort | null; onChange: (next: TableSort | null) => void }
 }
 
 export type RowSelect<T> = {
@@ -188,7 +257,16 @@ export function DataTable<T>({
   rowProps,
   cards = true,
   select,
+  sort,
 }: DataTableProps<T>) {
+  const [ownSort, setOwnSort] = useState<TableSort | null>(null)
+  const curSort = sort ? sort.value : ownSort
+  const clickSort = (key: string) => (sort ? sort.onChange(nextSort(sort.value, key)) : setOwnSort(nextSort(ownSort, key)))
+  const sortable = columns.filter((c) => c.sortValue)
+  const sortHead = (c: Column<T>, button = false) => (c.sortValue
+    ? <SortHeader label={c.header} dir={curSort?.key === c.key ? curSort.dir : null} onClick={() => clickSort(c.key)} button={button} />
+    : c.header)
+  rows = useMemo(() => (sort ? rows : sortRows(rows, columns, ownSort)), [sort, rows, columns, ownSort])
   const fill = wide || columns.some((c) => c.kind === 'text')
   const stretch = stretchKey(columns, wide)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -244,6 +322,12 @@ export function DataTable<T>({
   if (asCards) {
     return (
       <div ref={boxRef} className="min-w-0">
+        {/* 정렬이 걸려 있으면 1건이어도 보인다 — 서버 정렬로 한 쪽에 1건만 남아도 풀 수 있게. */}
+        {sortable.length > 0 && (rows.length > 1 || curSort !== null) && (
+          <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 px-4 py-2">
+            {sortable.map((c) => <Fragment key={c.key}>{sortHead(c, true)}</Fragment>)}
+          </div>
+        )}
         <CardList
           columns={columns} rows={rows} rowKey={rowKey} loading={loading} failed={failed} emptyText={emptyText}
           onRowClick={onRowClick} expand={expand} maxHeight={maxHeight} rowClassName={rowClassName}
@@ -263,7 +347,7 @@ export function DataTable<T>({
             {sel && <th className="w-8 pl-4 pr-0">{sel.allBox}</th>}
             {expand && <th className="w-8 pl-3 pr-0" aria-label="펼치기" />}
             {columns.map((c) => (
-              <th key={c.key} className={`px-4 py-2.5 font-medium whitespace-nowrap ${HEAD[c.kind]} ${c.key === stretch ? 'w-full' : ''}`}>{c.header}</th>
+              <th key={c.key} className={`px-4 py-2.5 font-medium whitespace-nowrap ${HEAD[c.kind]} ${c.key === stretch ? 'w-full' : ''}`} aria-sort={curSort?.key === c.key ? (curSort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>{sortHead(c)}</th>
             ))}
           </tr>
         </thead>

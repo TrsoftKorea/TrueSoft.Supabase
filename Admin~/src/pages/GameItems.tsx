@@ -423,7 +423,7 @@ export default function GameItems({
               </div>
             ) : own(GRANT_LABEL, it.grant_mode),
           },
-          { key: 'created', header: '등록 시각', kind: 'datetime', cell: (it) => formatDateTime(it.created_at) },
+          { key: 'created', header: '등록 시각', kind: 'datetime', sortValue: (it) => it.created_at, cell: (it) => formatDateTime(it.created_at) },
           {
             key: 'actions', header: '', kind: 'actions', cell: (it) => editingKey === it.key ? (
               <span className="inline-flex gap-1.5">

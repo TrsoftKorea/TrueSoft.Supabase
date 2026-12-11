@@ -64,8 +64,9 @@ export function useReasonLabels(target: ProjectTarget) {
   useEffect(() => { void reload() }, [reload])
 
   const labels = new Map((rows ?? []).filter((r) => r.label).map((r) => [r.code, r.label!]))
-  // 못 불러왔으면 운영자가 붙인 이름이 있는지 모른다 — 기본 이름·「이름 없음」으로 단정하지 않고 코드 그대로(화면이 알림을 띄운다).
+  // 아직 못 받았거나 못 불러왔으면 운영자가 붙인 이름이 있는지 모른다 — 기본 이름·「이름 없음」으로 단정하지 않고 코드 그대로
+  // (불러오는 중에 「이름 없음」이 잠깐 떴다가 바뀌지 않게, 실패면 화면이 알림을 띄운다).
   const labelOf = (code: string): ReactNode =>
-    failed ? <span className="font-mono">{code}</span> : reasonName(code, labels.get(code)) ?? <UnnamedReason code={code} />
+    failed || rows === null ? <span className="font-mono">{code}</span> : reasonName(code, labels.get(code)) ?? <UnnamedReason code={code} />
   return { rows, failed, loading, reload, labelOf }
 }

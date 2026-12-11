@@ -29,6 +29,13 @@ export default {
         night: 'rgb(var(--night) / <alpha-value>)',
         'brand-soft': 'rgb(var(--brand-soft) / <alpha-value>)',
         surface: 'rgb(var(--surface) / <alpha-value>)',
+        // 버튼 역할 색 — bg-btn-edit · border-btn-edit-border 꼴로 쓴다. 공용 Button 만 쓴다.
+        btn: Object.fromEntries(['plain', 'edit', 'danger'].flatMap((r) => [
+          [r, `rgb(var(--btn-${r}-bg) / <alpha-value>)`],
+          [`${r}-hover`, `rgb(var(--btn-${r}-bg-hover) / <alpha-value>)`],
+          [`${r}-border`, `rgb(var(--btn-${r}-border) / <alpha-value>)`],
+          [`${r}-text`, `rgb(var(--btn-${r}-text) / <alpha-value>)`],
+        ])),
         chart: {
           1: 'rgb(var(--chart-1) / <alpha-value>)',
           2: 'rgb(var(--chart-2) / <alpha-value>)',
@@ -38,6 +45,11 @@ export default {
           6: 'rgb(var(--chart-6) / <alpha-value>)',
           muted: 'rgb(var(--chart-muted) / <alpha-value>)',
         },
+      },
+      // 버튼 그림자 — 값은 src/theme.css 의 --btn-shadow(밝은·어두운 화면이 다르다). 공용 Button 만 쓴다.
+      boxShadow: {
+        btn: 'var(--btn-shadow)',
+        'btn-primary': 'var(--btn-shadow-primary)',
       },
       // 색을 안 적은 border·divide 의 기본색. Tailwind 기본(고정 회색)이면 어두운 화면에서 선만 밝게 튄다.
       borderColor: {

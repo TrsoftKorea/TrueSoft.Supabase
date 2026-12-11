@@ -209,7 +209,7 @@ function InvitesCard({ report }: { report: (e: unknown, fallback: string) => voi
             { key: 'email', header: '이메일', kind: 'name', cell: (r) => r.email },
             { key: 'name', header: '이름', kind: 'name', cell: (r) => r.display_name || null },
             { key: 'by', header: '초대한 사람', kind: 'name', cell: (r) => r.invited_by },
-            { key: 'at', header: '초대 시각', kind: 'datetime', cell: (r) => formatDateTime(r.invited_at) },
+            { key: 'at', header: '초대 시각', kind: 'datetime', sortValue: (r) => r.invited_at, cell: (r) => formatDateTime(r.invited_at) },
             {
               key: 'actions', header: '', kind: 'actions', cell: (r) => (
                 <span className="inline-flex gap-1.5">
@@ -457,7 +457,7 @@ function KeysCard({ report }: { report: (e: unknown, fallback: string) => void }
                 const hasKey = r.key?.status === 'ok'
                 return (
                   <span className="inline-flex gap-1.5">
-                    <Button size="sm" variant={hasKey ? 'outline' : 'primary'} className="w-[76px]"
+                    <Button size="sm" variant={hasKey ? 'edit' : 'primary'} className="w-[76px]"
                       onClick={() => { setValue(''); setSaveError(''); setEditing(r.target) }}>
                       {hasKey ? <Pencil className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                       {hasKey ? '바꾸기' : '입력'}

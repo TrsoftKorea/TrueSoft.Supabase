@@ -184,7 +184,7 @@ export function LegalTab({ target, report }: { target: ProjectTarget; report: (e
         }
         columns={[
           { key: 'version', header: '버전', kind: 'number', cell: (d) => d.version },
-          { key: 'date', header: '시행일', kind: 'datetime', cell: (d) => d.effective_date },
+          { key: 'date', header: '시행일', kind: 'datetime', sortValue: (d) => d.effective_date, cell: (d) => d.effective_date },
           {
             key: 'state', header: '상태', kind: 'status', cell: (d) => {
               const [text, tone] = STATE_TEXT[stateOf(d, rows ?? [])]
@@ -192,13 +192,13 @@ export function LegalTab({ target, report }: { target: ProjectTarget; report: (e
             },
           },
           { key: 'langs', header: '다른 언어', kind: 'name', cell: (d) => { const l = Object.keys(d.localized ?? {}).map(langLabel); return l.length ? <Tags items={l} /> : null } },
-          { key: 'updated', header: '마지막 수정', kind: 'datetime', cell: (d) => (d.updated_at ? formatDateTime(d.updated_at) : null) },
+          { key: 'updated', header: '마지막 수정', kind: 'datetime', sortValue: (d) => d.updated_at, cell: (d) => (d.updated_at ? formatDateTime(d.updated_at) : null) },
           {
             key: 'actions', header: '', kind: 'actions', cell: (d) => d.published_at
               ? <Button size="sm" onClick={() => setViewing(d)}><Eye className="w-3 h-3" />보기</Button>
               : (
                 <span className="inline-flex gap-1.5">
-                  <Button size="sm" onClick={() => openEdit(d)}><Pencil className="w-3 h-3" />수정</Button>
+                  <Button variant="edit" size="sm" onClick={() => openEdit(d)}><Pencil className="w-3 h-3" />수정</Button>
                   <Button size="sm" variant="primary" onClick={() => { setActionError(''); setPublishing(d) }}><Send className="w-3 h-3" />게시</Button>
                   <Button size="sm" variant="dangerOutline" onClick={() => { setActionError(''); setDeleting(d) }}><Trash2 className="w-3 h-3" />지우기</Button>
                 </span>

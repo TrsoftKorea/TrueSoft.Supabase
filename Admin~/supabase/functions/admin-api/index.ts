@@ -96,29 +96,77 @@ const bool = (p: Params, k: string): boolean => p[k] === true;
 const legacyParam = (p: Params, k: string): boolean => typeof p[k] === "string" && p[k] !== "";
 const legacyStr = (p: Params, k: string): string => (typeof p[k] === "string" ? p[k] as string : "");
 
+/**
+ * 목록 DB 함수의 정렬 인자 — 화면이 보낸 sortKey(칸)·order('asc' 면 이른 시각 먼저). 보낸 것만 넘긴다 —
+ * 정렬 인자가 없는 옛 DB 함수도 정렬을 고르지 않은 요청은 그대로 받게(안 보내면 함수 기본 순서).
+ */
+const sortArgs = (params: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  if (typeof params["sortKey"] === "string" && params["sortKey"]) out.p_sort = params["sortKey"];
+  if (params["order"] === "asc" || params["order"] === "desc") out.p_asc = params["order"] === "asc";
+  return out;
+};
+/** 목록 한 쪽의 줄 수 범위 — gen-ai-params 가 AI 인자 설명의 범위를 여기서 읽는다. */
+const PAGE_SIZE_MIN = 1;
+const PAGE_SIZE_MAX = 100;
+/** 목록 한 쪽의 줄 수 — 화면이 고른 pageSize(범위 안 정수)를 쓰고, 없거나 벗어나면 그 목록의 기본값(AI 경로는 앞에서 거절). */
+const pageSizeOf = (params: Record<string, unknown>, fallback: number): number => {
+  const v = params["pageSize"];
+  return typeof v === "number" && Number.isInteger(v) && v >= PAGE_SIZE_MIN && v <= PAGE_SIZE_MAX ? v : fallback;
+};
 type FieldCol = { column_name: string; data_type: string; column_default: string | null };
 
-/** `'-1'::integer`·`'1.5'::numeric` 처럼 따옴표 붙은 숫자 기본값을 PostgREST OpenAPI 가 빠뜨린다 — user_data 칸의 기본값으로 채운다. 식(now() 등)은 넣지 않는다. */
-async function fillOpenApiDefaults(db: SupabaseClient, text: string): Promise<string> {
+// JSON 숫자를 원문 글자째 읽고 쓰는 기능(JSON.parse 의 source · JSON.rawJSON). 없는 런타임이면 큰 숫자를 지키지 못해 고치지 않는다.
+type RawJson = { rawJSON?: (s: string) => unknown };
+type ReviverCtx = { source?: string };
+
+/**
+ * `'-1'::integer`·`'1.5'::numeric` 처럼 따옴표 붙은 숫자 기본값을 PostgREST OpenAPI 가 빠뜨린다 — user_data 칸의 기본값으로 채운다.
+ * 숫자는 글자 그대로("-1") 넣는다 — 숫자로 바꾸면 2^53 을 넘는 bigint·긴 numeric 이 바뀐다(생성기는 글자 기본값도 읽는다).
+ * 식(now() 등)은 넣지 않는다. 채우지 못하면 원문을 그대로 돌려준다 — 기본값 몇 개 때문에 생성기 전체를 막지 않는다.
+ * 그때 filled=false 와 까닭을 함께 돌려 응답(defaultsFilled·defaultsSkipped)에 싣는다 — 「채울 것이 없었다」와 갈리게.
+ */
+async function fillOpenApiDefaults(db: SupabaseClient, text: string): Promise<{ text: string; filled: boolean; skipped?: string }> {
+  const giveUp = (skipped: string, detail?: string) => {
+    console.error(`generator.getOpenApi: 칸 기본값을 채우지 못해 원문을 돌려준다 — ${skipped}`, detail ?? "");
+    return { text, filled: false, skipped };
+  };
+  const rawJSON = (JSON as unknown as RawJson).rawJSON;
+  let unsafe = false;
   let doc: { definitions?: Record<string, { properties?: Record<string, Record<string, unknown>> }> };
-  try { doc = JSON.parse(text); } catch { return text; }
+  try {
+    // 다시 쓸 때 다른 숫자(큰 정수·긴 소수)가 바뀌지 않게 원문 글자를 지킨다.
+    doc = JSON.parse(text, (_k, v: unknown, ctx?: ReviverCtx) => {
+      if (typeof v !== "number") return v;
+      // 원문을 못 보는 런타임: 안전한 정수만 그대로 믿는다.
+      if (ctx?.source === undefined) {
+        if (!Number.isSafeInteger(v)) unsafe = true;
+        return v;
+      }
+      if (String(v) === ctx.source) return v;
+      if (rawJSON) return rawJSON(ctx.source);
+      unsafe = true;
+      return v;
+    });
+  } catch (e) { return giveUp("openapi_parse_failed", e instanceof Error ? e.message : String(e)); }
+  if (unsafe) return giveUp("number_precision_unsupported", "이 실행기는 JSON 숫자 원문을 지킬 수 없다");
   const props = doc.definitions?.["user_data"]?.properties;
-  if (!props) return text;
+  if (!props) return { text, filled: true };
   const { data, error } = await db.rpc("ts_admin_user_data_columns");
-  if (error) throw new Error(error.message);
+  if (error) return giveUp("columns_read_failed", error.message);
   let changed = false;
   for (const c of (data as FieldCol[] | null) ?? []) {
     const p = props[c.column_name];
     if (!p || "default" in p || c.column_default == null) continue;
     const lit = c.column_default.trim().replace(/::[\w\s."]+(\[\])?$/, "").replace(/^\((.*)\)$/, "$1").replace(/^'(.*)'$/, "$1").trim();
-    let v: number | boolean | null = null;
+    let v: string | boolean | null = null;
     if (c.data_type === "boolean") v = lit === "true" ? true : lit === "false" ? false : null;
-    else if (/^(smallint|integer|bigint|numeric|real|double precision)$/.test(c.data_type) && /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(lit)) v = Number(lit);
+    else if (/^(smallint|integer|bigint|numeric|real|double precision)$/.test(c.data_type) && /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(lit)) v = lit;
     if (v === null) continue;
     p["default"] = v;
     changed = true;
   }
-  return changed ? JSON.stringify(doc) : text;
+  return { text: changed ? JSON.stringify(doc) : text, filled: true };
 }
 /** AI 가 준 타입 이름을 콘솔이 고르게 하는 타입으로. 데이터 필드의 JSON 은 리스트·딕셔너리 타입으로만 만든다(콘솔과 같다). */
 const fieldTypeOf = (t: string, allowJson: boolean): FieldType => {
@@ -694,6 +742,16 @@ Deno.serve(async (req) => {
   if (identity.generator && !GENERATOR_ACTIONS.has(action)) return fail("생성기 토큰으로는 할 수 없는 요청입니다.", 403);
   // AI 연결은 허용 목록(ai-actions.ts)만. 연결 서버도 막지만 그쪽이 뚫려도 여기서 한 번 더 막는다.
   if (identity.ai && !aiKindOf(action)) return fail("AI 연결로는 할 수 없는 요청입니다. 운영 콘솔에서 직접 해 주세요.", 403);
+  // 목록의 줄 수·정렬 방향 — 화면은 고르기 칸이라 틀린 값을 보내지 않고 벗어나면 기본값으로 둔다. AI 는 잘못 넣은 값이
+  // 조용히 기본값이 되면 「100개를 받았다」고 믿으니 거절해 다시 묻게 한다.
+  if (identity.ai) {
+    const ps = params["pageSize"];
+    if (ps != null && !(typeof ps === "number" && Number.isInteger(ps) && ps >= PAGE_SIZE_MIN && ps <= PAGE_SIZE_MAX)) {
+      return fail(`pageSize 는 ${PAGE_SIZE_MIN}에서 ${PAGE_SIZE_MAX} 사이의 정수여야 합니다.`, 400);
+    }
+    const ord = params["order"];
+    if (ord != null && ord !== "asc" && ord !== "desc") return fail('order 는 "asc" 또는 "desc" 입니다.', 400);
+  }
 
   // 트루베이스 저장소의 표로 받은 로그인은 그 표가 아직 유효해야 한다(비밀번호를 바꾸면 무효).
   // 마스터도 거친다 — 마스터는 비활성화가 안 되므로 이것이 그 로그인을 끊는 수단이다.
@@ -986,13 +1044,13 @@ async function handleAction(
       // ── AI 승인 대기 ──────────────────────────────────────────────────────────
       case "aiPending.list": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 30;
+        const pageSize = pageSizeOf(params, 30);
         const status = optStr(params, "status").trim();
         // 승인 실행 중 admin-api 가 끊기면 「실행 중」으로 남는다 — 10분 넘은 것은 「실패(결과 모름)」로 돌려 둔다.
         // 함수가 아직 없는 DB(배포 전)에서도 목록은 그대로 보이게 실패를 무시한다.
         const { error: expireError } = await db.rpc("ts_admin_ai_pending_expire_running", { p_minutes: 10 });
         if (expireError) console.error(`[admin-api] 오래된 실행 중 정리 실패: ${expireError.message}`);
-        const { data, error } = await db.rpc("ts_admin_ai_pending_list", {
+        const { data, error } = await db.rpc("ts_admin_ai_pending_list", { ...sortArgs(params),
           p_status: ["pending", "approved", "rejected", "failed", "running"].includes(status) ? status : null,
           p_offset: (page - 1) * pageSize, p_limit: pageSize,
         });
@@ -1074,13 +1132,13 @@ async function handleAction(
       }
 
       case "audit.list": {
-        const { data, error } = await db.rpc("ts_admin_audit_list", {
+        const { data, error } = await db.rpc("ts_admin_audit_list", { ...sortArgs(params),
           p_search: optStr(params, "search") || null,
           p_category: optStr(params, "category") || null,
           p_start_date: optStr(params, "startDate") || null,
           p_end_date: optStr(params, "endDate") || null,
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: typeof params["pageSize"] === "number" ? params["pageSize"] : 50,
+          p_page_size: pageSizeOf(params, 50),
           // 'ai' = AI 연결이 한 것만, 'console' = 콘솔에서 한 것만. 없으면 전부.
           ...(params["via"] === "ai" || params["via"] === "console" ? { p_via: params["via"] } : {}),
         });
@@ -1241,11 +1299,11 @@ async function handleAction(
       }
 
       case "players.list": {
-        const { data, error } = await db.rpc("ts_admin_search_players", {
+        const { data, error } = await db.rpc("ts_admin_search_players", { ...sortArgs(params),
           p_search: optStr(params, "search"),
           p_banned_only: bool(params, "bannedOnly"),
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: 20,
+          p_page_size: pageSizeOf(params, 20),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
@@ -1451,17 +1509,17 @@ async function handleAction(
       case "userData.logs": {
         const { data, error } = await db.rpc("ts_admin_user_data_logs", {
           p_account_id: str(params, "accountId"),
-          p_limit: typeof params["limit"] === "number" ? params["limit"] : 20,
+          p_limit: params["limit"] == null ? 20 : intInRange(params, "limit", "개수", 1, 100),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data: data ?? [] });
       }
 
       case "dataManagement.searchPlayers": {
-        const { data, error } = await db.rpc("ts_admin_search_user_data_players", {
+        const { data, error } = await db.rpc("ts_admin_search_user_data_players", { ...sortArgs(params),
           p_search: optStr(params, "search"),
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: 20,
+          p_page_size: pageSizeOf(params, 20),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
@@ -1482,8 +1540,8 @@ async function handleAction(
               "id, account_id, user_id, product_id, order_id, package_name, store, price_amount, price_currency, price_amount_krw, verified_at, refunded_at, refund_reason, is_test, is_free",
               { count: "exact" },
             )
-            .order("verified_at", { ascending: false })
-            .order("id", { ascending: false })
+            .order("verified_at", { ascending: params["order"] === "asc" })
+            .order("id", { ascending: params["order"] === "asc" })
             .range(from, to);
           if (bool(params, "refundedOnly")) query = query.not("refunded_at", "is", null);
           // 시험 결제: only = 시험만, exclude = 시험 빼고(모름은 실제로 친다), 그 밖 = 전부.
@@ -1518,7 +1576,7 @@ async function handleAction(
         }
 
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 20;
+        const pageSize = pageSizeOf(params, 20);
         const from = (page - 1) * pageSize;
         const { data, error, count } = await filtered(from, from + pageSize - 1);
         if (error) throw new Error(error.message);
@@ -1719,7 +1777,7 @@ async function handleAction(
 
       case "dataLogs.list": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 30;
+        const pageSize = pageSizeOf(params, 30);
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
         const empty = () => json({ ok: true, data: { rows: [], total: 0, pageSize } });
@@ -1765,7 +1823,7 @@ async function handleAction(
               ids = m.ids.length ? m.ids : null;
             }
           } else if (accountId) ids = [accountId];
-          const call = (offset: number, limit: number) => db.rpc("ts_admin_data_logs_list", {
+          const call = (offset: number, limit: number) => db.rpc("ts_admin_data_logs_list", { ...sortArgs(params),
             p_fields: fields, p_account_lo: lo, p_account_hi: hi, p_account_ids: ids,
             p_start: start, p_end: end, p_offset: offset, p_limit: limit,
           });
@@ -1786,7 +1844,7 @@ async function handleAction(
         let query = db
           .from("user_data_logs")
           .select("id, account_id, diff, source, created_at", { count: "exact" })
-          .order("id", { ascending: false })
+          .order("id", { ascending: params["order"] === "asc" })
           .range(from, to);
         if (accountId) query = query.eq("account_id", accountId);
 
@@ -1862,14 +1920,14 @@ async function handleAction(
 
       case "chat.messages": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 30;
+        const pageSize = pageSizeOf(params, 30);
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
 
         let query = db
           .from("chat_messages")
           .select("id, channel_id, scope_key, account_id, user_id, display_name, content, created_at, deleted_at, deleted_by, is_notice", { count: "exact" })
-          .order("id", { ascending: false })
+          .order("id", { ascending: params["order"] === "asc" })
           .range(from, to);
 
         const channelId = params["channelId"];
@@ -1939,14 +1997,17 @@ async function handleAction(
 
       case "chat.mutes": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 30;
+        const pageSize = pageSizeOf(params, 30);
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
 
         const { data, error, count } = await db
           .from("chat_mutes")
           .select("id, account_id, channel_id, until, reason, created_by, created_at", { count: "exact" })
-          .order("created_at", { ascending: false })
+          // 화면이 해제 시각 정렬을 고르면 그 순서로, 아니면 등록한 순서(최신 먼저).
+          .order(params["order"] === "asc" || params["order"] === "desc" ? "until" : "created_at", { ascending: params["order"] === "asc" })
+          // 해제 시각이 같은 줄이 쪽 경계에서 겹치거나 빠지지 않게.
+          .order("id", { ascending: params["order"] === "asc" })
           .range(from, to);
         if (error) throw new Error(error.message);
         return json({ ok: true, data: { rows: await withDisplayNames(db, data ?? []), total: count ?? 0, pageSize } });
@@ -1985,11 +2046,11 @@ async function handleAction(
       // 플레이어 신고 — 목록(상태·대상·신고자로 거름), 신고받은 플레이어별 모음, 처리 상태, 플레이어 상세 요약.
       case "reports.list": {
         const page = typeof params["page"] === "number" && params["page"] > 0 ? params["page"] : 1;
-        const pageSize = 30;
+        const pageSize = pageSizeOf(params, 30);
         const status = optStr(params, "status");
         const accountId = optStr(params, "accountId");
         const asReporter = optStr(params, "role") === "reporter";
-        const { data, error } = await db.rpc("ts_admin_player_reports_list", {
+        const { data, error } = await db.rpc("ts_admin_player_reports_list", { ...sortArgs(params),
           p_status: status === "all" ? null : status || "open",
           p_target: accountId && !asReporter ? accountId : null,
           p_reporter: accountId && asReporter ? accountId : null,
@@ -2206,7 +2267,8 @@ async function handleAction(
         });
         const text = await res.text();
         if (!res.ok) throw new Error(`테이블 구조를 읽지 못했습니다(HTTP ${res.status}).`);
-        return json({ ok: true, data: { openApi: await fillOpenApiDefaults(db, text) } });
+        const filled = await fillOpenApiDefaults(db, text);
+        return json({ ok: true, data: { openApi: filled.text, defaultsFilled: filled.filled, ...(filled.skipped ? { defaultsSkipped: filled.skipped } : {}) } });
       }
 
       // 원격 설정 생성기 — 키·값·설명.
@@ -2454,11 +2516,11 @@ async function handleAction(
         // 플레이어로 거를 때는 전체 ID 만 받는다 — 검색 함수는 일부도 찾아서 다른 사람 문의가 섞인다.
         const accountId = optStr(params, "accountId").trim();
         if (accountId && !UUID_RE.test(accountId)) return json({ ok: true, data: { rows: [], total: 0 } });
-        const { data, error } = await db.rpc("ts_admin_support_tickets", {
+        const { data, error } = await db.rpc("ts_admin_support_tickets", { ...sortArgs(params),
           p_status: status || null,
           p_category: categoryId,
           p_search: accountId || optStr(params, "search") || null,
-          p_limit: intInRange(params, "limit", "개수", 1, 200),
+          p_limit: intInRange(params, "limit", "개수", 1, 100),
           p_offset: intInRange(params, "offset", "시작 위치", 0, 1_000_000),
         });
         if (error) throw new Error(error.message);
@@ -2701,10 +2763,10 @@ async function handleAction(
 
       case "matchLobby.list": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 20;
+        const pageSize = pageSizeOf(params, 20);
         const status = optStr(params, "status").trim();
 
-        const { data, error } = await db.rpc("ts_admin_match_lobby_list", {
+        const { data, error } = await db.rpc("ts_admin_match_lobby_list", { ...sortArgs(params),
           p_status: status === "" ? null : status,
           p_limit: pageSize,
           p_offset: (page - 1) * pageSize,
@@ -2755,10 +2817,10 @@ async function handleAction(
 
       case "matchRecords.player": {
         const page = typeof params["page"] === "number" ? params["page"] : 1;
-        const pageSize = 20;
+        const pageSize = pageSizeOf(params, 20);
         const gameCode = optStr(params, "gameCode").trim();
 
-        const { data, error } = await db.rpc("ts_admin_match_player_records", {
+        const { data, error } = await db.rpc("ts_admin_match_player_records", { ...sortArgs(params),
           p_account_id: str(params, "accountId"),
           p_game_code: gameCode === "" ? null : gameCode,
           p_limit: pageSize,
@@ -3005,11 +3067,11 @@ async function handleAction(
       }
 
       case "mails.getBatches": {
-        const { data, error } = await db.rpc("ts_admin_list_mail_batches", {
+        const { data, error } = await db.rpc("ts_admin_list_mail_batches", { ...sortArgs(params),
           p_search: optStr(params, "search"),
           p_category: optStr(params, "category"),
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: 20,
+          p_page_size: pageSizeOf(params, 20),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
@@ -3048,7 +3110,7 @@ async function handleAction(
       }
 
       case "mails.getRecords": {
-        const { data, error } = await db.rpc("ts_admin_search_mails", {
+        const { data, error } = await db.rpc("ts_admin_search_mails", { ...sortArgs(params),
           p_search: optStr(params, "search"),
           p_status: optStr(params, "status") || null,
           p_category: optStr(params, "category"),
@@ -3056,7 +3118,7 @@ async function handleAction(
           p_end_date: params["endDate"] ?? null,
           p_batch_id: params["batchId"] ?? null,
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: 20,
+          p_page_size: pageSizeOf(params, 20),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });
@@ -3168,13 +3230,13 @@ async function handleAction(
       }
 
       case "leaderboard.scores": {
-        const { data, error } = await db.rpc("ts_admin_leaderboard_scores", {
+        const { data, error } = await db.rpc("ts_admin_leaderboard_scores", { ...sortArgs(params),
           p_code: str(params, "code"),
           p_rotation_count: params["rotationCount"] ?? null,
           p_server_id: params["serverId"] ?? null,
           p_search: optStr(params, "search"),
           p_page: typeof params["page"] === "number" ? params["page"] : 1,
-          p_page_size: 20,
+          p_page_size: pageSizeOf(params, 20),
         });
         if (error) throw new Error(error.message);
         return json({ ok: true, data });

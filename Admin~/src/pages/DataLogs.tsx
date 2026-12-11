@@ -4,9 +4,9 @@ import { callAdmin, NotAuthenticatedError } from '../lib/api'
 import type { ProjectTarget } from '../lib/projectTarget'
 import { WhiteCard } from '../components/ui/Card'
 import { inputCls } from '../components/ui/Input'
-import { TableFooter } from '../components/ui/TableFooter'
+import { TableFooter, usePageSize } from '../components/ui/TableFooter'
 import { PageHeader } from '../components/ui/PageHeader'
-import { TableCard } from '../components/ui/DataTable'
+import { TableCard, type TableSort } from '../components/ui/DataTable'
 import { DateRangePicker } from '../components/ui/DateRangePicker'
 import { ErrorBanner } from '../components/ui/ErrorBanner'
 import { formatDateTime, diffPairs, diffSummary, formatTotal } from '../components/ui/format'
@@ -38,6 +38,8 @@ export default function DataLogs({
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('dataLogs')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   useOnChange(filter.accountId, () => setPage(1))
   const [data, setData] = useState<LogData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -61,7 +63,7 @@ export default function DataLogs({
     setLoading(true)
     setFailed(false)
     try {
-      const res = await callAdmin<LogData>(target, 'dataLogs.list', {
+      const res = await callAdmin<LogData>(target, 'dataLogs.list', { pageSize: rowsPerPage, order: timeSort?.dir ?? null,
         accountId: filter.accountId || null, search: filter.accountId ? '' : player, fields, startDate: dateFrom || null, endDate: dateTo || null, page,
       })
       if (req === loadReq.current) setData(res)
@@ -73,7 +75,7 @@ export default function DataLogs({
     } finally {
       if (req === loadReq.current) setLoading(false)
     }
-  }, [target, filter.accountId, player, fields, dateFrom, dateTo, page, report])
+  }, [target, filter.accountId, player, fields, dateFrom, dateTo, page, timeSort, rowsPerPage, report])
 
   useEffect(() => { void load() }, [load])
 
@@ -98,7 +100,7 @@ export default function DataLogs({
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 30
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   const submitSearch = () => { setPlayer(playerInput.trim()); setPage(1) }
@@ -186,7 +188,7 @@ export default function DataLogs({
       <TableCard
         wide
         columns={[
-          { key: 'at', header: '시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
+          { key: 'at', header: '시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
           { key: 'player', header: '플레이어', kind: 'name', cell: (r) => <PlayerLink accountId={r.account_id} name={r.display_name} /> },
           { key: 'account', header: '계정 ID', kind: 'name', cell: (r) => <AccountIdCell accountId={r.account_id} /> },
           { key: 'source', header: '출처', kind: 'name', cell: (r) => r.source },
@@ -195,10 +197,11 @@ export default function DataLogs({
         ]}
         rows={rows}
         rowKey={(r) => String(r.id)}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={loading}
         failed={failed}
         emptyText="데이터 로그가 없습니다."
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
     </div>
   )

@@ -13,7 +13,7 @@ import { Tabs } from '../components/ui/Tabs'
 import { SubTabs, useSubTab } from '../components/ui/SubTabs'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EditDialog } from '../components/ui/EditDialog'
-import { Button } from '../components/ui/Button'
+import { Button, buttonClassName } from '../components/ui/Button'
 import { Switch } from '../components/ui/Switch'
 import { formatDateTime } from '../components/ui/format'
 import { LastEdited } from '../components/ui/LastEdited'
@@ -590,7 +590,7 @@ function StoreStatusCard({
                               입력
                             </Button>
                           ) : (
-                            <Button size="sm" className="w-[76px]" onClick={() => open(k.key, false)} disabled={!rows}>
+                            <Button variant="edit" size="sm" className="w-[76px]" onClick={() => open(k.key, false)} disabled={!rows}>
                               <Pencil className="w-3 h-3" />
                               바꾸기
                             </Button>
@@ -968,7 +968,7 @@ function ConsoleIdentityCard({
           {icon
             ? <img src={icon} alt="" className="w-14 h-14 rounded-xl object-cover border border-neutral-200" />
             : <ProjectIcon target={target} size={56} />}
-          <label className={`inline-flex items-center h-9 px-3 rounded-md border border-neutral-300 text-sm text-neutral-700 hover:bg-neutral-50 whitespace-nowrap ${current ? 'cursor-pointer' : 'opacity-40 pointer-events-none'}`}>
+          <label className={`${buttonClassName()} ${current ? 'cursor-pointer' : 'opacity-40 pointer-events-none'}`}>
             이미지 고르기
             <input
               type="file"

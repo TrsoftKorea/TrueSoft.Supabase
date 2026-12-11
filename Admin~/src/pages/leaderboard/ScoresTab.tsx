@@ -5,8 +5,8 @@ import { callAdmin, NotAuthenticatedError } from '../../lib/api'
 import type { ProjectTarget } from '../../lib/projectTarget'
 import { WhiteCard } from '../../components/ui/Card'
 import { inputCls, inputCompactCls } from '../../components/ui/Input'
-import { TableFooter } from '../../components/ui/TableFooter'
-import { TableCard } from '../../components/ui/DataTable'
+import { TableFooter, usePageSize } from '../../components/ui/TableFooter'
+import { TableCard, type TableSort } from '../../components/ui/DataTable'
 import { formatCount, formatDateTime, formatScore, formatTotal } from '../../components/ui/format'
 import { pgTypeLabel as typeText } from '../../lib/schemaLabels'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
@@ -83,6 +83,8 @@ export default function ScoresTab({
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [rowsPerPage, setRowsPerPage] = usePageSize('leaderboard.scores')
+  const [timeSort, setTimeSort] = useState<TableSort | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editScore, setEditScore] = useState('')
   const [dataEditRow, setDataEditRow] = useState<ScoreRow | null>(null)
@@ -181,7 +183,7 @@ export default function ScoresTab({
     setScoresLoading(true)
     setScoresFailed(false)
     try {
-      const result = await callAdmin<ScoresData>(target, 'leaderboard.scores', {
+      const result = await callAdmin<ScoresData>(target, 'leaderboard.scores', { pageSize: rowsPerPage, order: timeSort?.dir ?? null, sortKey: timeSort ? 'achieved' : null,
         code: selectedCode,
         rotationCount: selectedRotation,
         search,
@@ -198,7 +200,7 @@ export default function ScoresTab({
     } finally {
       if (reqId === scoresReqRef.current) setScoresLoading(false)
     }
-  }, [target, selectedCode, selectedRotation, search, page, selectedServerId, isServerScoped, report])
+  }, [target, selectedCode, selectedRotation, search, page, selectedServerId, isServerScoped, timeSort, rowsPerPage, report])
 
   useEffect(() => { void loadScores() }, [loadScores])
 
@@ -213,7 +215,7 @@ export default function ScoresTab({
 
   const rows: ScoreRow[] = data?.rows ?? []
   const total = data?.total ?? 0
-  const pageSize = data?.pageSize ?? 20
+  const pageSize = data?.pageSize ?? rowsPerPage
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const maxRotation = data?.maxRotation ?? null
   const displayedRotation = data?.rotationCount ?? null
@@ -427,7 +429,7 @@ export default function ScoresTab({
             ) : formatScore(r.score),
           },
           { key: 'count', header: '기록 수', kind: 'number', cell: (r) => formatCount(r.score_count) },
-          { key: 'achieved', header: '점수 달성', kind: 'datetime', cell: (r) => r.score_achieved_at ? formatDateTime(r.score_achieved_at) : null },
+          { key: 'achieved', header: '점수 달성', kind: 'datetime', sortValue: (r) => r.score_achieved_at, cell: (r) => r.score_achieved_at ? formatDateTime(r.score_achieved_at) : null },
           ...attachedCols.map((c) => ({
             key: `col:${c.name}`, header: c.name, kind: 'name' as const, cell: (r: ScoreRow) => cell(r[c.name]),
           })),
@@ -465,10 +467,11 @@ export default function ScoresTab({
         ]}
         rows={rows}
         rowKey={(r) => r.account_id}
+        sort={{ value: timeSort, onChange: (s) => { setTimeSort(s); setPage(1) } }}
         loading={scoresLoading}
         failed={scoresFailed}
         emptyText={selectedCode ? '기록이 없습니다.' : '리더보드 미선택'}
-        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} />}
+        footer={<TableFooter summary={formatTotal(total)} page={page} totalPages={totalPages} onPageChange={setPage} pageSize={rowsPerPage} onPageSizeChange={(s) => { setRowsPerPage(s); setPage(1) }} />}
       />
 
       {/* 플레이어 데이터 수정 모달 */}

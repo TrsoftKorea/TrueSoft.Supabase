@@ -145,7 +145,7 @@ export default function OperatorAccountsCard({ target, report }: { target: Proje
           </Button>
         }
         columns={[
-          { key: 'created_at', header: '추가 시각', kind: 'datetime', cell: (r) => formatDateTime(r.created_at) },
+          { key: 'created_at', header: '추가 시각', kind: 'datetime', sortValue: (r) => r.created_at, cell: (r) => formatDateTime(r.created_at) },
           // 계정이 사라졌으면 비운다 — 옆 유저 ID 칸과 같은 글자가 두 번 보인다.
           { key: 'player', header: '플레이어', kind: 'name', cell: (r) => (r.account_id ? <PlayerLink accountId={r.account_id} name={r.display_name} userId={r.user_id} /> : null) },
           { key: 'user_id', header: '유저 ID', kind: 'mono', cell: (r) => r.user_id },
@@ -155,7 +155,7 @@ export default function OperatorAccountsCard({ target, report }: { target: Proje
           {
             key: 'actions', header: '', kind: 'actions', cell: (r) => (
               <span className="inline-flex gap-1.5">
-                <Button variant="outline" size="compact" onClick={() => open(r)}>
+                <Button variant="edit" size="compact" onClick={() => open(r)}>
                   <Pencil className="w-3.5 h-3.5" />수정
                 </Button>
                 <Button variant="dangerOutline" size="compact" onClick={() => { setDialogError(''); setRemoving(r) }}>
